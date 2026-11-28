@@ -1,3 +1,4 @@
+import { omitUndefined } from '@my-hub/shared/utils';
 import type { Db } from './db';
 import { categoryOf } from './store';
 
@@ -14,6 +15,10 @@ export interface NoteHeader {
   /** Text of the first entry, else the first non-empty body line, else null. */
   firstLine: string | null;
   reviewed: boolean;
+  /** Set only when the note has a note-level expiry condition. */
+  expiresWhen?: string;
+  /** Set only on expired notes (with `includeExpired`): `YYYY-MM-DD reason`. */
+  expired?: string;
   /** Rank score, set only on ranked results (search-based browse, review suggestions). */
   score?: number;
   matchedBy?: string[];
@@ -27,10 +32,24 @@ export interface HeaderFilter {
   unreviewedOnly?: boolean;
   /** Restrict to these note paths. */
   paths?: string[];
+  /** Also list expired notes (and count their expired entries). Default false. */
+  includeExpired?: boolean;
+  /**
+   * Only stale notes: a date-based expiry condition (note or active entry) whose date is before `today`, or a
+   * `price` entry older than 90 days with no condition on it or on the note.
+   */
+  staleOnly?: boolean;
+  /** The user's local date (YYYY-MM-DD) for `staleOnly`. Defaults to the database's current date. */
+  today?: string;
 }
+
+/** Days after which a `price` entry with no expiry condition counts as stale. */
+export const STALE_PRICE_DAYS = 90;
 
 /** SQL for a note's last-update day: the frontmatter date, else the day it was indexed. */
 const UPDATED_DAY_SQL = 'COALESCE(n.fm_updated, n.updated_at::date)';
+/** `$8` = includeExpired: entries counted for a header. */
+const LIVE_ENTRY_SQL = `e.note_id = n.id AND e.entry_key <> '_body' AND ($8::boolean OR e.expired_on IS NULL)`;
 
 interface Row {
   path: string;
@@ -42,6 +61,8 @@ interface Row {
   updated: string | null;
   first_line: string | null;
   reviewed: boolean;
+  expires_when: string | null;
+  expired: string | null;
 }
 
 /** A category folder with the number of notes in it. */
@@ -74,9 +95,12 @@ export async function fetchHeaders(
 ): Promise<NoteHeader[]> {
   const res = await db.query<Row>(
     `SELECT n.path, n.title, n.category, n.aliases, n.tags, n.reviewed, n.fm_updated::text AS updated,
-            (SELECT count(*) FROM entries e WHERE e.note_id = n.id AND e.entry_key <> '_body')::text AS n,
+            n.expires_when,
+            CASE WHEN n.expired_on IS NULL THEN NULL
+                 ELSE concat_ws(' ', n.expired_on::text, NULLIF(n.expired_reason, '')) END AS expired,
+            (SELECT count(*) FROM entries e WHERE ${LIVE_ENTRY_SQL})::text AS n,
             COALESCE(
-              (SELECT e.text FROM entries e WHERE e.note_id = n.id AND e.entry_key <> '_body' ORDER BY e.id LIMIT 1),
+              (SELECT e.text FROM entries e WHERE ${LIVE_ENTRY_SQL} ORDER BY e.id LIMIT 1),
               (SELECT NULLIF(split_part(e.text, E'\\n', 1), '') FROM entries e WHERE e.note_id = n.id AND e.entry_key = '_body')
             ) AS first_line
      FROM notes n
@@ -86,6 +110,13 @@ export async function fetchHeaders(
        AND ($4::date IS NULL OR ${UPDATED_DAY_SQL} >= $4::date)
        AND (NOT $5::boolean OR NOT n.reviewed)
        AND ($6::text[] IS NULL OR n.path = ANY($6))
+       AND ($8::boolean OR n.expired_on IS NULL)
+       AND (NOT $9::boolean OR EXISTS (
+             SELECT 1 FROM conditions c WHERE c.note_id = n.id AND c.due_date < COALESCE($10::date, current_date))
+           OR (n.expires_when IS NULL AND EXISTS (
+             SELECT 1 FROM entries e WHERE e.note_id = n.id AND e.type = 'price' AND e.expires_when IS NULL
+               AND e.expired_on IS NULL
+               AND e.entry_date < COALESCE($10::date, current_date) - ${STALE_PRICE_DAYS})))
      ORDER BY ${opts.oldestFirst ? `${UPDATED_DAY_SQL}, n.updated_at, n.path` : 'n.category, n.title, n.path'}
      LIMIT $7`,
     [
@@ -96,6 +127,9 @@ export async function fetchHeaders(
       filter.unreviewedOnly ?? false,
       filter.paths ?? null,
       opts.limit ?? 200,
+      filter.includeExpired ?? false,
+      filter.staleOnly ?? false,
+      filter.today ?? null,
     ],
   );
   return res.rows.map(r => ({
@@ -108,5 +142,6 @@ export async function fetchHeaders(
     updated: r.updated,
     firstLine: r.first_line,
     reviewed: r.reviewed,
+    ...omitUndefined({ expiresWhen: r.expires_when ?? undefined, expired: r.expired ?? undefined }),
   }));
 }

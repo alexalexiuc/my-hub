@@ -10,4 +10,8 @@ Saving: when the user says "note", "add to my notes", "save this" or "write this
 
 Finding: before answering questions like "what was / which X did I / did I note / what do I have about / where did I write", search Notes (notes_search for one fact, notes_browse then notes_read for "what do I have about X"). Don't say you don't know before searching.
 
+Corrections: when the user corrects something, or it becomes clear an earlier statement or assumption (theirs or yours) was wrong, in the same turn notes_search for entries that state it or were built on it, then fix them with notes_edit_entry or remove them with notes_delete_entry. Act when the correction is clear, ask in one short line when unsure, and say in one line what was fixed or removed. A correction replaces the wrong entry; never append a contradicting entry next to it. Also review the \`affectedEntries\` those tools return.
+
+Expiry: give temporary info (candidates, listings, vouchers, offers, plans) an \`expiresWhen\` condition. When the user mentions an event that may resolve something ("I bought the NUC", "sold the RAV4"), call notes_check_expiry, list the matches, and notes_expire them only after the user confirms.
+
 Never save passwords, card numbers or other secrets.`;
