@@ -34,17 +34,9 @@ export interface HeaderFilter {
   paths?: string[];
   /** Also list expired notes (and count their expired entries). Default false. */
   includeExpired?: boolean;
-  /**
-   * Only stale notes: a date-based expiry condition (note or active entry) whose date is before `today`, or a
-   * `price` entry older than 90 days with no condition on it or on the note.
-   */
-  staleOnly?: boolean;
-  /** The user's local date (YYYY-MM-DD) for `staleOnly`. Defaults to the database's current date. */
-  today?: string;
+  /** Only notes with an active expiry condition (on the note or an active entry), for the caller to judge. */
+  expiringOnly?: boolean;
 }
-
-/** Days after which a `price` entry with no expiry condition counts as stale. */
-export const STALE_PRICE_DAYS = 90;
 
 /** SQL for a note's last-update day: the frontmatter date, else the day it was indexed. */
 const UPDATED_DAY_SQL = 'COALESCE(n.fm_updated, n.updated_at::date)';
@@ -111,12 +103,7 @@ export async function fetchHeaders(
        AND (NOT $5::boolean OR NOT n.reviewed)
        AND ($6::text[] IS NULL OR n.path = ANY($6))
        AND ($8::boolean OR n.expired_on IS NULL)
-       AND (NOT $9::boolean OR EXISTS (
-             SELECT 1 FROM conditions c WHERE c.note_id = n.id AND c.due_date < COALESCE($10::date, current_date))
-           OR (n.expires_when IS NULL AND EXISTS (
-             SELECT 1 FROM entries e WHERE e.note_id = n.id AND e.type = 'price' AND e.expires_when IS NULL
-               AND e.expired_on IS NULL
-               AND e.entry_date < COALESCE($10::date, current_date) - ${STALE_PRICE_DAYS})))
+       AND (NOT $9::boolean OR EXISTS (SELECT 1 FROM conditions c WHERE c.note_id = n.id))
      ORDER BY ${opts.oldestFirst ? `${UPDATED_DAY_SQL}, n.updated_at, n.path` : 'n.category, n.title, n.path'}
      LIMIT $7`,
     [
@@ -128,8 +115,7 @@ export async function fetchHeaders(
       filter.paths ?? null,
       opts.limit ?? 200,
       filter.includeExpired ?? false,
-      filter.staleOnly ?? false,
-      filter.today ?? null,
+      filter.expiringOnly ?? false,
     ],
   );
   return res.rows.map(r => ({

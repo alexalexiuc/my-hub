@@ -584,32 +584,30 @@ describe.skipIf(!url)('NotesService (integration, FakeProvider)', () => {
       });
     });
 
-    it('matches an event against the conditions and leaves unrelated ones out', async () => {
-      const { pc } = await seed();
-      const matches = await svc().checkExpiry('I bought a mini PC', { today });
-      expect(matches.map(m => m.path)).toEqual([pc.path]);
-      expect(matches[0]).toMatchObject({ condition: 'Alex buys a mini PC', dueDate: null });
-      expect(matches[0]).not.toHaveProperty('entryId');
-      expect(matches[0]!.matchedBy).toContain('words');
+    it('returns the closest conditions as candidates, without a threshold or a verdict', async () => {
+      const { pc, car } = await seed();
+      const matches = await svc().checkExpiry('I bought a mini PC');
+      expect(matches[0]).toEqual({
+        path: pc.path,
+        title: 'Home server mini PC',
+        condition: 'Alex buys a mini PC',
+        similarity: expect.any(Number),
+      });
+      // Every active condition is a candidate; judging them is the caller's job.
+      expect(matches).toHaveLength(3);
+      expect(matches[0]).not.toHaveProperty('matchedBy');
 
-      const sold = await svc().checkExpiry('sold the car', { today });
-      expect(sold.map(m => [m.path, m.entryId, m.text])).toEqual([
-        ['car/toyota-rav4.md', expect.any(String), 'Winter tyres: Nokian'],
-      ]);
+      const sold = await svc().checkExpiry('sold the car', { limit: 1 });
+      expect(sold.map(m => [m.path, m.entryId, m.text])).toEqual([[car.path, car.entryId, 'Winter tyres: Nokian']]);
     });
 
-    it('matches a dated condition once its date has passed, whatever the event', async () => {
+    it('does not decide anything from dates in a condition', async () => {
       const { voucher } = await seed();
-      expect(await svc().checkExpiry('went for a walk', { today: '2026-12-31' })).toEqual([]);
-      const late = await svc().checkExpiry('went for a walk', { today: '2027-01-01' });
-      expect(late).toEqual([
-        expect.objectContaining({
-          path: voucher.path,
-          entryId: voucher.entryId,
-          dueDate: '2026-12-31',
-          matchedBy: ['date'],
-        }),
-      ]);
+      const late = await svc().checkExpiry('went for a walk');
+      expect(late.find(m => m.entryId === voucher.entryId)).toMatchObject({
+        condition: 'voucher used or after 2026-12-31',
+      });
+      expect(late[0]).not.toHaveProperty('dueDate');
     });
 
     it('hides expired notes and entries by default and shows them with includeExpired', async () => {
@@ -641,7 +639,7 @@ describe.skipIf(!url)('NotesService (integration, FakeProvider)', () => {
       expect((await svc().recent(50, { includeExpired: true })).map(e => e.id)).toContain(voucher.entryId);
 
       // Resolved conditions no longer match.
-      expect(await svc().checkExpiry('I bought a mini PC', { today: '2027-06-01' })).toEqual([]);
+      expect((await svc().checkExpiry('I bought a mini PC')).map(m => m.path)).not.toContain(pc.path);
       await expect(svc().expire(pc.path, undefined, 'again', { today })).rejects.toThrow(/already expired/);
       // A new note on the same subject starts fresh instead of appending to the archived one.
       expect((await remember('Home server mini PC', 'Bought: NUC8', { category: 'home' })).path).not.toBe(pc.path);
@@ -652,34 +650,25 @@ describe.skipIf(!url)('NotesService (integration, FakeProvider)', () => {
       await svc().editEntry(r.path, r.entryId, { expiresWhen: 'offer ends 2026-12-15' });
       expect((await svc().entries(r.path))[0]!.expiresWhen).toBe('offer ends 2026-12-15');
       await svc().setExpiry(r.path, undefined, 'ventilation installed');
-      const matches = await svc().checkExpiry('ventilation installed', { today });
+      const matches = await svc().checkExpiry('ventilation installed');
       expect(matches.find(m => m.entryId === undefined)).toMatchObject({ condition: 'ventilation installed' });
       await svc().setExpiry(r.path, undefined, null);
       await svc().editEntry(r.path, r.entryId, { expiresWhen: null });
       expect((await svc().read(r.path)).content).not.toMatch(/expires/);
-      expect(await svc().checkExpiry('offer ends', { today: '2027-01-01' })).toEqual([]);
+      expect((await svc().checkExpiry('offer ends')).map(m => m.path)).not.toContain(r.path);
     });
 
-    it('browses stale notes: passed dated conditions and old prices without a condition', async () => {
-      await seed();
+    it('browses notes with an active condition, whatever their dates', async () => {
+      const { pc, voucher, car } = await seed();
       await remember('Dishwasher capsules', 'Fairy 96 pcs: 99.95 RON', {
         category: 'home',
         type: 'price',
         date: '2026-07-01',
       });
-      await remember('Car wash', 'Wash 150 MDL', {
-        category: 'car',
-        type: 'price',
-        date: '2026-07-01',
-        expiresWhen: 'price changes',
-      });
-      await remember('Barber', '150 MDL', { category: 'services', type: 'price', date: '2026-11-01' });
-      const stale = (d: string) =>
-        svc()
-          .browse({ staleOnly: true, today: d })
-          .then(h => h.map(n => n.path));
-      expect(await stale(today)).toEqual(['home/dishwasher-capsules.md']);
-      expect(await stale('2027-01-01')).toEqual(['home/dishwasher-capsules.md', 'home/miele-dryer-voucher.md']);
+      const expiring = async () => (await svc().browse({ expiringOnly: true })).map(n => n.path);
+      expect(await expiring()).toEqual([car.path, pc.path, voucher.path]);
+      await svc().expire(voucher.path, voucher.entryId, 'used', { today });
+      expect(await expiring()).toEqual([car.path, pc.path]);
     });
   });
 

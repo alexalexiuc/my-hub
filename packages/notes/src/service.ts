@@ -24,7 +24,7 @@ import {
   setFrontmatterList,
   setFrontmatterScalar,
 } from './markdown';
-import { checkExpiry, type ExpiryMatch } from './expiry';
+import { findExpiryCandidates, type ExpiryCandidate } from './expiry';
 import { findExactNote, findNameOwners } from './resolve';
 import {
   ENTRY_EXTRA_COLS,
@@ -123,7 +123,7 @@ export interface MoveResult {
 
 export interface BrowseOptions extends Pick<
   HeaderFilter,
-  'category' | 'tag' | 'updatedSince' | 'unreviewedOnly' | 'includeExpired' | 'staleOnly' | 'today'
+  'category' | 'tag' | 'updatedSince' | 'unreviewedOnly' | 'includeExpired' | 'expiringOnly'
 > {
   /** 1-5 phrasings; when given, notes are ranked by hybrid search instead of ordered by category and title. */
   queries?: string[];
@@ -498,16 +498,13 @@ export class NotesService {
   }
 
   /**
-   * Active expiry conditions that the event may have resolved: semantically close to `event`, sharing its words,
-   * or naming a date before `today`. Nothing is changed; expire the confirmed ones with `expire`.
+   * The active expiry conditions closest to `event`, for the caller to judge. Nothing is decided or changed here;
+   * expire the ones the user confirms with `expire`.
    */
-  async checkExpiry(event: string, opts: { today?: string; limit?: number } = {}): Promise<ExpiryMatch[]> {
+  async checkExpiry(event: string, opts: { limit?: number } = {}): Promise<ExpiryCandidate[]> {
     if (!event.trim()) throw new UserInputError('event must not be empty');
     await this.ready();
-    return checkExpiry(this.rt.db, this.rt.embedder, this.userId, event, {
-      today: opts.today ?? utcToday(),
-      limit: opts.limit,
-    });
+    return findExpiryCandidates(this.rt.db, this.rt.embedder, this.userId, event, opts);
   }
 
   /**
@@ -659,14 +656,13 @@ export class NotesService {
       updatedSince: opts.updatedSince,
       unreviewedOnly: opts.unreviewedOnly,
       includeExpired: opts.includeExpired,
-      staleOnly: opts.staleOnly,
-      today: opts.today,
+      expiringOnly: opts.expiringOnly,
     });
     if (!opts.queries?.length) return fetchHeaders(this.rt.db, this.userId, filter, { limit });
 
     // The search takes the category; the other filters are applied to its (widened) result list.
     const postFilters =
-      filter.tag !== undefined || filter.updatedSince !== undefined || filter.unreviewedOnly || filter.staleOnly;
+      filter.tag !== undefined || filter.updatedSince !== undefined || filter.unreviewedOnly || filter.expiringOnly;
     const { hits } = await searchNotes(this.rt.db, this.rt.embedder, this.userId, {
       queries: opts.queries,
       category: opts.category,
@@ -920,4 +916,4 @@ export class NotesService {
 }
 
 export { ENTRY_TYPES };
-export type { ExpiryMatch };
+export type { ExpiryCandidate };

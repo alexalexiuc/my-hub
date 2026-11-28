@@ -566,8 +566,15 @@ _Changed 2026-11-23:_ notes are English-only, and the full-text leg now uses the
   note-level expiry columns; new `conditions` table (one row per active condition, `entry_key = '_note'` for a
   note-level one) with the condition, its context (condition + note title + aliases), the earliest YYYY-MM-DD date
   in it, an English tsvector and an embedding. The version bump rebuilds the index from the files on deploy.
-- `notes_check_expiry` legs: vector similarity ≥ 0.84 (measured with real e5: matching events 0.87-0.92, unrelated
-  ≤ 0.83), English full text over the context (so an alias like "NUC" matches), and due date < today.
+- ~~`notes_check_expiry` legs: vector similarity ≥ 0.84, English full text, and due date < today.~~ Superseded below.
 - `notes_move` renames the `notes` row in place, so entry rows and embeddings are kept.
 - `notes_merge` keeps entry ids; new ids avoid every id the user already has, so a bare id in `basedOn` resolves
   across notes.
+
+_Changed 2026-11-28 (later):_ the model judges conditions, the server never does. Whether "Alex buys a mini PC" is
+resolved by "I picked up a Beelink yesterday" can't be decided by a similarity threshold or a date parser, so:
+`notes_check_expiry` returns the closest active conditions as `candidates` (shared words first, then cosine; no
+threshold, no `matchedBy`, no due date, default 5), and Claude judges them against the conversation and today's date;
+search hits and browse headers carry `expiresWhen` so Claude judges a condition whenever it sees one; `notes_browse`
+`staleOnly` (passed dates, 90-day prices) is replaced by `expiringOnly` (any active condition). Expiring still needs
+the user's confirmation. Schema version 6 drops `conditions.due_date`.

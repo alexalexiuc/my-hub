@@ -55,8 +55,11 @@ const CORRECTIONS =
 /** Shared by the tools that save or browse: temporary info gets a condition, events trigger a check. */
 const EXPIRY =
   'EXPIRY: when saving temporary info (candidates, listings, vouchers, offers, plans), set `expiresWhen` (entry) ' +
-  'or `noteExpiresWhen` (whole note). When the user mentions an event that may resolve something ("I bought the ' +
-  'NUC", "sold the RAV4"), call notes_check_expiry, list the matches, and notes_expire them only after the user ' +
+  'or `noteExpiresWhen` (whole note): a plain-language condition for when it stops applying ("Alex buys a mini ' +
+  'PC", "voucher used or after 2026-12-31"). The server never decides a condition is met; you do. Whenever a ' +
+  "note or entry you get back carries `expiresWhen`, judge it against the conversation and today's date. When " +
+  'the user mentions an event that may resolve something ("I bought the NUC", "sold the RAV4"), call ' +
+  'notes_check_expiry. If a condition looks met, say so in one line and notes_expire it only after the user ' +
   'confirms.';
 
 const notesTools = [
@@ -168,10 +171,11 @@ const notesTools = [
     name: 'notes_check_expiry',
     description:
       'Call when the user mentions an event that may resolve saved temporary info ("I bought the NUC", "sold the ' +
-      'RAV4", "used the voucher"). Matches the event against every active `expiresWhen` condition by meaning and ' +
-      'by words, and also returns conditions whose date has passed. Each match has path, title, the condition, ' +
-      'and entryId/text for an entry (no entryId = the whole note). Changes nothing: list the matches to the user ' +
-      'and call notes_expire only for the ones they confirm.',
+      'RAV4", "used the voucher"). Returns the active `expiresWhen` conditions closest to the event (shared words ' +
+      'first, then meaning): candidates, not verdicts, so most may be unrelated. Each has path, title, the ' +
+      'condition, and entryId/text for an entry (no entryId = the whole note). Judge each against the event and ' +
+      "today's date yourself; mention only those that look met, and call notes_expire only for the ones the " +
+      'user confirms. Changes nothing.',
     inputSchema: CheckExpirySchema.shape,
     annotations: { readOnlyHint: true },
     callback: checkExpiryTool,
@@ -209,12 +213,11 @@ const notesTools = [
     name: 'notes_browse',
     description:
       'Note headers (title, category, aliases, tags, entry count, first line), filtered by category, tag, ' +
-      'updatedSince, unreviewedOnly, staleOnly, and ranked by `queries` when given (up to 200). For "what is on my list / ' +
+      'updatedSince, unreviewedOnly, expiringOnly, and ranked by `queries` when given (up to 200). For "what is on my list / ' +
       'what do I have about X": browse, pick the relevant headers, then notes_read them. The result also has ' +
       '`categories` ({name, notes}: every category with its note count, unfiltered): check it before choosing a ' +
       '`category` for notes_remember. Expired notes are hidden unless `includeExpired`; headers show a note-level ' +
-      '`expiresWhen`. `staleOnly` lists notes whose dated condition has passed or whose price entries are over 90 ' +
-      'days old with no condition.',
+      '`expiresWhen`: judge it. `expiringOnly` lists notes with any active condition, for a clean-up you judge.',
     inputSchema: BrowseNotesSchema.shape,
     annotations: { readOnlyHint: true },
     callback: browseNotesTool,

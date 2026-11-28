@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import { isIsoDateStr, logger } from '@my-hub/shared/utils';
-import { bodyText, conditionDueDate, listEntries, parseNote, readFrontmatter, type Frontmatter } from './markdown';
+import { bodyText, listEntries, parseNote, readFrontmatter, type Frontmatter } from './markdown';
 import { toVectorLiteral, type Db } from './db';
 import type { EmbeddingProvider } from './embeddings';
 import { normalizeForMatch } from './slug';
@@ -102,7 +102,7 @@ export class Indexer {
           ...entries.flatMap(e => (e.expiresWhen && !e.expired ? [{ key: e.key, condition: e.expiresWhen }] : [])),
         ].map(c => {
           const text = conditionContext(c.condition, fm.title, fm.aliases);
-          return { ...c, text, due: conditionDueDate(c.condition), hash: sha1(text) };
+          return { ...c, text, hash: sha1(text) };
         });
 
     const noteId = existing.rows[0]?.id;
@@ -180,12 +180,12 @@ export class Indexer {
       for (let i = 0; i < changedConditions.length; i++) {
         const c = changedConditions[i]!;
         await client.query(
-          `INSERT INTO conditions (note_id, entry_key, condition, context, due_date, line_hash, embedding)
-           VALUES ($1, $2, $3, $7, $4, $5, $6::vector)
+          `INSERT INTO conditions (note_id, entry_key, condition, context, line_hash, embedding)
+           VALUES ($1, $2, $3, $6, $4, $5::vector)
            ON CONFLICT (note_id, entry_key) DO UPDATE
-             SET condition = EXCLUDED.condition, context = EXCLUDED.context, due_date = EXCLUDED.due_date, line_hash = EXCLUDED.line_hash,
+             SET condition = EXCLUDED.condition, context = EXCLUDED.context, line_hash = EXCLUDED.line_hash,
                  embedding = EXCLUDED.embedding`,
-          [id, c.key, c.condition, c.due, c.hash, toVectorLiteral(conditionVectors[i]!), c.text],
+          [id, c.key, c.condition, c.hash, toVectorLiteral(conditionVectors[i]!), c.text],
         );
       }
       await client.query('COMMIT');

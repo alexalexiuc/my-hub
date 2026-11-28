@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   appendEntry,
   bodyText,
-  conditionDueDate,
   createNoteText,
   listEntries,
   newEntryId,
@@ -267,12 +266,5 @@ describe('markdown parser', () => {
     const renamed = appendEntry(note, { date: '2026-01-03', type: 'fact', text: 'c', id: 'ab12' }, ['zz99']);
     expect(renamed).not.toBe('ab12');
     expect(listEntries(note).map(e => e.id)).toEqual(['ab12', 'cd34', renamed]);
-  });
-
-  it('finds the earliest real date in a condition', () => {
-    expect(conditionDueDate('voucher used or after 2026-12-31')).toBe('2026-12-31');
-    expect(conditionDueDate('between 2027-02-01 and 2026-12-01')).toBe('2026-12-01');
-    expect(conditionDueDate('Alex buys a mini PC')).toBeNull();
-    expect(conditionDueDate('after 2026-02-30')).toBeNull();
   });
 });
