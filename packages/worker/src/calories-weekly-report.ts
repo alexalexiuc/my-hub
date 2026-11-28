@@ -22,7 +22,7 @@ export async function sendCaloriesWeeklyReports(): Promise<void> {
     try {
       logger.info(`[calories-weekly-report] Processing user ${userId}...`);
 
-      const data = await fetchWeeklyReportCaloriesData(userId, weekStart);
+      const data = await fetchWeeklyReportCaloriesData(userId, weekStart, { periodOver: true });
       if (!data) {
         skipped++;
         continue;

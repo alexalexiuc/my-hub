@@ -142,7 +142,7 @@ test.describe('Finances – Accounts', () => {
 
     // Type is a FinancialDropdown (not a native select) — click the trigger button, then pick the option
     await page.getByText('Type', { exact: true }).locator('..').getByRole('button').click();
-    await page.getByRole('button', { name: '🤝 Borrowed / Lent', exact: true }).click();
+    await page.getByRole('option', { name: '🤝 Borrowed / Lent', exact: true }).click();
 
     await page.getByPlaceholder('John Doe').fill('John Doe');
     // Direction defaults to "Lent (gave)"

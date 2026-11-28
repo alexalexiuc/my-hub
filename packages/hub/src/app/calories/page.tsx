@@ -165,13 +165,14 @@ export default function TodayPage() {
             goalProtein={goalProtein}
           />
 
-          <LastSevenDays proteinGoalG={goalProtein} />
+          <LastSevenDays proteinGoalG={goalProtein} selectedDate={selectedDate} />
 
           {totals && (
             <MacroChart
               protein={totals.protein}
               carbs={totals.carbs}
               fat={totals.fat}
+              kcal={totals.kcal}
               goalProtein={goalProtein}
               goalCarbs={profile?.goalCarbs ?? null}
               goalFat={profile?.goalFat ?? null}

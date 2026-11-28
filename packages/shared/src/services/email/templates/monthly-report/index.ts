@@ -147,7 +147,7 @@ function buildSummary(data: BuildMonthlyReportHtmlData): string {
         <div style="${CARD}">
           <div class="stat-label">Days on target</div>
           <div class="stat-value">${data.daysOnTarget}<span class="stat-unit">/ ${data.daysLogged}</span></div>
-          <div class="stat-sub">of ${data.totalDaysInMonth} days</div>
+          <div class="stat-sub">of ${data.finishedDays ?? data.totalDaysInMonth} days${data.finishedDays !== undefined ? ' so far' : ''}</div>
         </div>
       </td>
       <td style="padding-left:5px;vertical-align:top;width:33%;">
@@ -457,10 +457,10 @@ function buildConsistency(data: BuildMonthlyReportHtmlData): string {
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
       <div>
         <div style="font-size:11px; color:#4b5a6b; margin-bottom:4px;">Days logged</div>
-        <div style="font-family:'IBM Plex Mono','Courier New',monospace; font-size:20px; color:#e4eaf2;">${data.daysLogged}<span style="font-size:13px; color:#4b5a6b;"> / ${data.totalDaysInMonth}</span></div>
+        <div style="font-family:'IBM Plex Mono','Courier New',monospace; font-size:20px; color:#e4eaf2;">${data.daysLogged}<span style="font-size:13px; color:#4b5a6b;"> / ${data.finishedDays ?? data.totalDaysInMonth}</span></div>
       </div>
       <div>
-        <div style="font-size:11px; color:#4b5a6b; margin-bottom:4px;">Longest streak</div>
+        <div style="font-size:11px; color:#4b5a6b; margin-bottom:4px;">Best on-target streak</div>
         <div style="font-family:'IBM Plex Mono','Courier New',monospace; font-size:20px; color:#e4eaf2;">${data.longestStreak}<span style="font-size:13px; color:#4b5a6b;"> days</span></div>
       </div>
     </div>

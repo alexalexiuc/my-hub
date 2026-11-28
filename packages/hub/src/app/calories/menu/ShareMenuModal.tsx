@@ -33,6 +33,7 @@ export function ShareMenuModal({ menu, gymDays, gymTime, onClose }: ShareMenuMod
   );
   const [scope, setScope] = useState<string>(WHOLE_WEEK);
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
 
   const text = useMemo(() => {
     if (scope === WHOLE_WEEK) return formatMenuAsText(menu, gymDays, gymTime);
@@ -40,10 +41,14 @@ export function ShareMenuModal({ menu, gymDays, gymTime, onClose }: ShareMenuMod
   }, [scope, menu, gymDays, gymTime]);
 
   function copy() {
-    void navigator.clipboard.writeText(text).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
+    setCopyFailed(false);
+    navigator.clipboard.writeText(text).then(
+      () => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      },
+      () => setCopyFailed(true),
+    );
   }
 
   return (
@@ -79,6 +84,11 @@ export function ShareMenuModal({ menu, gymDays, gymTime, onClose }: ShareMenuMod
           <ClipboardIcon className="size-3.5" />
           {copied ? 'Copied!' : 'Copy to clipboard'}
         </Button>
+        {copyFailed && (
+          <p role="alert" className="-mt-2 text-xs text-[var(--red)]">
+            Your browser blocked clipboard access — select the text above and copy it instead.
+          </p>
+        )}
 
         <p className="text-[10px] text-[var(--subtle)] text-center border-t border-[var(--border)] pt-3">
           More ways to share — directly with someone in the app — are coming soon.

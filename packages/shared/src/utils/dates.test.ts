@@ -25,7 +25,23 @@ import {
   isIsoDateStr,
   weekStartStr,
   formatDayHeadingLong,
+  latestPossibleTodayStr,
+  earliestPossibleTodayStr,
 } from './dates';
+
+describe('latestPossibleTodayStr', () => {
+  it('is already tomorrow (UTC) once UTC+14 has passed midnight', () => {
+    expect(latestPossibleTodayStr(new Date('2026-11-25T10:00:00Z'))).toBe('2026-11-26');
+    expect(latestPossibleTodayStr(new Date('2026-11-25T09:00:00Z'))).toBe('2026-11-25');
+  });
+});
+
+describe('earliestPossibleTodayStr', () => {
+  it('is still yesterday (UTC) until UTC−12 reaches midnight', () => {
+    expect(earliestPossibleTodayStr(new Date('2026-11-25T11:00:00Z'))).toBe('2026-11-24');
+    expect(earliestPossibleTodayStr(new Date('2026-11-25T12:00:00Z'))).toBe('2026-11-25');
+  });
+});
 
 beforeEach(() => {
   vi.useFakeTimers();

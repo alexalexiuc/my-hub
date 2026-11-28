@@ -8,7 +8,7 @@ import { Button, Card, ConfirmModal, SwipeRow } from '@/components';
 import { PencilIcon, PlusOutlineIcon, TrashOutlineIcon } from '@/components/icons';
 import type { GymTime } from '@my-hub/shared/constants';
 import { MACRO_COLORS, MEAL_LABEL } from './constants';
-import { formatDateLabel, groupByMealType, sumMealTotals } from './calories.utils';
+import { formatDateInSentence, groupByMealType, sumMealTotals } from './calories.utils';
 import { MealModal } from './MealModal';
 import { copyMeals } from './copyMeals';
 
@@ -61,7 +61,8 @@ export function MealsSection({
     try {
       const copied = await copyMeals(previousDay, selectedDate, true);
       if (copied.length === 0) {
-        setCopyNote(`Nothing logged on ${formatDateLabel(previousDay).toLowerCase()} to copy.`);
+        const day = formatDateInSentence(previousDay);
+        setCopyNote(`Nothing logged ${day === 'yesterday' ? day : 'on ' + day} to copy.`);
         return;
       }
       onChanged();
@@ -139,7 +140,7 @@ export function MealsSection({
               disabled={copying}
               className="rounded-md border border-[var(--border)] px-2.5 py-1 text-xs text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-50"
             >
-              {copying ? 'Copying…' : `Copy meals from ${formatDateLabel(previousDay).toLowerCase()}`}
+              {copying ? 'Copying…' : `Copy meals from ${formatDateInSentence(previousDay)}`}
             </button>
             {copyNote && <p className="text-xs text-[var(--subtle)]">{copyNote}</p>}
           </div>
@@ -177,11 +178,11 @@ export function MealsSection({
                         className="group hidden items-center justify-between gap-3 px-5 py-2.5 hover:bg-[var(--card2)] md:flex"
                       >
                         <MealRowContent meal={meal} />
-                        <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                        <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                           <button
                             type="button"
                             onClick={() => setEditingMeal(meal)}
-                            className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--card3)] hover:text-[var(--accent)]"
+                            className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--card3)] hover:text-[var(--accent)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
                             aria-label="Edit meal"
                           >
                             <PencilIcon className="size-3.5" />
@@ -189,7 +190,7 @@ export function MealsSection({
                           <button
                             type="button"
                             onClick={() => setDeletingMeal(meal)}
-                            className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--card3)] hover:text-[var(--red)]"
+                            className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--card3)] hover:text-[var(--red)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
                             aria-label="Delete meal"
                           >
                             <TrashOutlineIcon className="size-3.5" />

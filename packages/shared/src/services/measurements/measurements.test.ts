@@ -5,6 +5,7 @@ import {
   deleteMeasurement,
   getLatestMeasurementsPerType,
   logMeasurement,
+  logMeasurementsBatch,
   updateMeasurement,
 } from './measurements';
 
@@ -13,9 +14,11 @@ vi.mock('../../db/client.js', () => ({
 }));
 
 vi.mock('../calories/day-targets', () => ({ freezeDayTargets: vi.fn().mockResolvedValue(0) }));
+vi.mock('../users/users', () => ({ findUserById: vi.fn().mockResolvedValue(undefined) }));
 
 import { db } from '../../db/client.js';
 import { freezeDayTargets } from '../calories/day-targets';
+import { findUserById } from '../users/users';
 
 const ROW = {
   id: 7,
@@ -45,15 +48,15 @@ describe('updateMeasurement', () => {
   it('drops undefined fields and keeps an explicit null', async () => {
     const set = mockUpdate([{ ...ROW, notes: null }]);
 
-    await updateMeasurement(7, 'user-1', { value: 76, date: undefined, notes: null });
+    await updateMeasurement(7, 'user-1', { typeKey: 'weight', value: 76, date: undefined, notes: null });
 
-    expect(set).toHaveBeenCalledWith({ value: 76, notes: null });
+    expect(set).toHaveBeenCalledWith({ typeKey: 'weight', value: 76, notes: null });
   });
 
   it('returns null when the row belongs to someone else', async () => {
     mockUpdate([]);
 
-    expect(await updateMeasurement(7, 'other-user', { value: 76 })).toBeNull();
+    expect(await updateMeasurement(7, 'other-user', { typeKey: 'weight', value: 76 })).toBeNull();
   });
 
   // Matches the meal PATCH: routes reject an empty patch before it reaches the service, so the
@@ -61,10 +64,76 @@ describe('updateMeasurement', () => {
   it('sends whatever survives filtering, without a fallback read', async () => {
     const set = mockUpdate([ROW]);
 
-    await updateMeasurement(7, 'user-1', { typeKey: 'weight' });
+    await updateMeasurement(7, 'user-1', { notes: 'after the gym' });
 
-    expect(set).toHaveBeenCalledWith({ typeKey: 'weight' });
+    expect(set).toHaveBeenCalledWith({ notes: 'after the gym' });
     expect(vi.mocked(db).select).not.toHaveBeenCalled();
+  });
+
+  // Like a new entry, so float noise from an edit (77.1 + 0.2) isn't stored or shown.
+  it('rounds an edited value the way a logged one is rounded', async () => {
+    const set = mockUpdate([{ ...ROW, value: 77.1 + 0.2 }]);
+
+    const row = await updateMeasurement(7, 'user-1', { typeKey: 'weight', value: 77.1 + 0.2 });
+
+    expect(set).toHaveBeenCalledWith({ typeKey: 'weight', value: 77.3 });
+    expect(row?.value).toBe(77.3);
+  });
+});
+
+describe('measurement validation', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  // The date column is text: 'garbage' sorted after every real date and became the latest
+  // weigh-in, and a weight of -90 then set every calorie target.
+  it.each([
+    [{ value: -90 }, /between 20 and 400 kg/],
+    [{ typeKey: 'body_fat', value: 150 }, /between 1 and 75 %/],
+    [{ date: 'garbage' }, /not a real date/],
+    [{ date: '' }, /not a real date/],
+    [{ date: '2026-02-30' }, /not a real date/],
+    [{ date: '2999-01-01' }, /future/],
+  ])('refuses %o without writing', async (override, message) => {
+    await expect(logMeasurement({ ...ROW, ...override } as any)).rejects.toThrow(message);
+    await expect(logMeasurementsBatch('user-1', [{ ...ROW, ...override } as any], 'automation')).rejects.toThrow(
+      message,
+    );
+    expect(vi.mocked(db).insert).not.toHaveBeenCalled();
+    expect(freezeDayTargets).not.toHaveBeenCalled();
+  });
+
+  // Judged by the user's own today: at 20:00 on Monday in New York it is already Tuesday in
+  // UTC+14, and that bound let Tuesday's weigh-in through.
+  it('refuses a date that is still tomorrow in the user’s timezone', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-07-14T00:00:00Z'));
+    vi.mocked(findUserById).mockResolvedValueOnce({ id: 'user-1', timezone: 'America/New_York' } as any);
+    try {
+      await expect(logMeasurement({ ...ROW, date: '2026-07-14' } as any)).rejects.toThrow(/future/);
+      expect(vi.mocked(db).insert).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("judges a patched value against the stored row's type when the patch has none", async () => {
+    vi.mocked(db).select.mockReturnValueOnce({
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockResolvedValue([{ typeKey: 'waist' }]),
+    } as any);
+
+    await expect(updateMeasurement(7, 'user-1', { value: 0 })).rejects.toThrow(/Waist must be between/);
+    expect(vi.mocked(db).update).not.toHaveBeenCalled();
+  });
+
+  it("judges a patched type against the stored row's value when the patch has none", async () => {
+    vi.mocked(db).select.mockReturnValueOnce({
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockResolvedValue([{ typeKey: 'steps', value: 8000 }]),
+    } as any);
+
+    await expect(updateMeasurement(7, 'user-1', { typeKey: 'weight' })).rejects.toThrow(/Weight must be between/);
+    expect(vi.mocked(db).update).not.toHaveBeenCalled();
   });
 });
 

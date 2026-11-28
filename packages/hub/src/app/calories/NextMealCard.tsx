@@ -61,6 +61,8 @@ export function NextMealCard({ date, loggedMeals, remainingKcal }: NextMealCardP
     apiFetch('/api/calories/menu/today', {
       query: { date: requested },
       responseSchema: TodayPlanResponseSchema,
+      // The card just stays hidden without a plan; a toast on every refresh that fails is noise.
+      silentToast: true,
     })
       .then(plan => {
         if (shownDateRef.current !== requested) return;

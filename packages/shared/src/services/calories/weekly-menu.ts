@@ -3,8 +3,9 @@
  *
  * Named exports:
  * - `WeeklyMenu`, `WeeklyMenuMeal`, `WeeklyMenuMealInput`, `CreateWeeklyMenuInput`, `UpdateWeeklyMenuMealInput`, `LogMenuMealInput` — service types
+ * - `MenuInputError` — a write the plan's rules forbid (a past day's plan, an empty or future slot logged)
  * - `hasAccessToMenu(userId, menuId)` — ownership check (1s promise cache)
- * - `createWeeklyMenu(input)` — transactionally create (or replace, per user+week) a menu with its meals and optional shopping list
+ * - `createWeeklyMenu(input)` — transactionally create (or re-plan, per user+week) a menu with its meals and optional shopping list; a re-plan keeps the days that have passed
  * - `updateWeeklyMenu(userId, menuId, { title?, notes? })` — patch a menu's title/prep notes without touching meals
  * - `getWeeklyMenus(userId)` — all menus, ascending by weekStart, without meal rows
  * - `getWeeklyMenu(userId, menuId)` / `getWeeklyMenuByWeek(userId, weekStart)` — single menu with meals
@@ -24,7 +25,7 @@
  * journal entry is the desync `logMenuMeal`'s transaction exists to prevent, and a slot marked
  * that way would count towards adherence while never appearing in the calorie journal.
  */
-import { and, asc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, lte, notExists, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
 import {
   weeklyMenus,
@@ -33,11 +34,26 @@ import {
   weeklyMenuShoppingItems,
   mealLogs,
 } from '../../db/schema/calories';
+import { users } from '../../db/schema/users';
 import type { MealType } from '../../constants/calories';
 import type { DayOfWeek } from '../../constants/weekly-menu';
 import type { ShoppingListItem } from './shopping-list';
 import { PromiseCacheX } from 'promise-cachex';
-import { dayOfWeekMon0, dedupeTrimmed, logger, omitUndefined, shiftDateStr, weekStartStr } from '../../utils';
+import {
+  currentDateString,
+  dayOfWeekMon0,
+  dedupeTrimmed,
+  firstPlannableDay,
+  logger,
+  omitUndefined,
+  shiftDateStr,
+  trimOrNull,
+  weekStartStr,
+} from '../../utils';
+import { UserInputError } from '../../utils/errors';
+
+/** Thrown for a menu write the plan's rules forbid: editing a day that has passed, or logging an empty or future slot. */
+export class MenuInputError extends UserInputError {}
 
 const menuAccessCache = new PromiseCacheX<boolean>({ ttl: 1000 }); // 1 second
 
@@ -107,19 +123,62 @@ export interface WeeklyMenu {
 // Service functions
 // ---------------------------------------------------------------------------
 
-/**
- * True when `loggedDate` really is the calendar date that `dayOfWeek` falls on in this menu's
- * week. The date is supplied by the caller, so without this a wrong or replayed request could
- * journal meals against an unrelated day while the menu still showed the slot as logged.
- */
-async function isDateInMenuWeek(menuId: string, dayOfWeek: DayOfWeek, loggedDate: string): Promise<boolean> {
+/** The menu's week and its owner's own today, or undefined when the menu doesn't exist. */
+async function menuWeekAndOwnerToday(menuId: string): Promise<{ weekStart: string; today: string } | undefined> {
   const [menu] = await db
-    .select({ weekStart: weeklyMenus.weekStart })
+    .select({ weekStart: weeklyMenus.weekStart, timezone: users.timezone })
     .from(weeklyMenus)
+    .innerJoin(users, eq(users.id, weeklyMenus.userId))
     .where(eq(weeklyMenus.menuId, menuId));
+  return menu && { weekStart: menu.weekStart, today: currentDateString(menu.timezone) };
+}
 
-  if (!menu) return false;
-  return shiftDateStr(menu.weekStart, dayOfWeek) === loggedDate;
+/**
+ * FR-24: a day that has passed is read-only as a plan, so adherence can't be scored against a
+ * plan rewritten to match. The Hub disables the controls; this is the same rule for the API,
+ * judged by the menu owner's own today, as the Hub and the MCP tools judge it.
+ */
+async function assertDayStillPlannable(menuId: string, dayOfWeek: DayOfWeek): Promise<void> {
+  const menu = await menuWeekAndOwnerToday(menuId);
+  if (menu && dayOfWeek < firstPlannableDay(menu.weekStart, menu.today)) {
+    const date = shiftDateStr(menu.weekStart, dayOfWeek);
+    throw new MenuInputError(`${date} has already passed, and a past day's plan is read-only`);
+  }
+}
+
+/**
+ * Checks the date a menu day is logged for. False when `loggedDate` is not the calendar date that
+ * `dayOfWeek` falls on in this menu's week (or there is no such menu): the date is supplied by the
+ * caller, so a wrong or replayed request could journal meals against an unrelated day while the
+ * menu showed the slot as logged. Throws for a day that hasn't happened yet — judged by the menu
+ * owner's own today, like the past-day rule (a UTC+14 bound let a user in UTC−5 tick Tuesday's
+ * meals on Monday evening).
+ */
+async function isLoggableMenuDate(menuId: string, dayOfWeek: DayOfWeek, loggedDate: string): Promise<boolean> {
+  const menu = await menuWeekAndOwnerToday(menuId);
+  if (!menu || shiftDateStr(menu.weekStart, dayOfWeek) !== loggedDate) return false;
+  if (loggedDate > menu.today) {
+    throw new MenuInputError(`${loggedDate} hasn't happened yet, so its meals can't be logged as eaten`);
+  }
+  return true;
+}
+
+/**
+ * Logging an empty slot used to journal a dish that was never on the menu and mark the slot as
+ * eaten; a single slot must have a planned meal to log.
+ */
+async function assertSlotPlanned(menuId: string, dayOfWeek: DayOfWeek, mealType: MealType): Promise<void> {
+  const [planned] = await db
+    .select({ id: weeklyMenuMeals.id })
+    .from(weeklyMenuMeals)
+    .where(
+      and(
+        eq(weeklyMenuMeals.menuId, menuId),
+        eq(weeklyMenuMeals.dayOfWeek, dayOfWeek),
+        eq(weeklyMenuMeals.mealType, mealType),
+      ),
+    );
+  if (!planned) throw new MenuInputError('Nothing is planned for that meal slot, so there is nothing to log');
 }
 
 export async function hasAccessToMenu(userId: string, menuId: string): Promise<boolean> {
@@ -135,61 +194,107 @@ export async function hasAccessToMenu(userId: string, menuId: string): Promise<b
 
 /**
  * Create a new weekly menu with its meals — and optionally its shopping list — for a user.
- * If a menu for the same weekStart already exists, it is replaced (delete + insert).
+ * If a menu for the same weekStart already exists, it is re-planned in place (same menuId): its
+ * title, notes and shopping list are replaced, and so are the meals from today onwards — except a
+ * slot already ticked as eaten, which keeps its meal and tick: dropping the tick orphaned the
+ * journal entry it wrote, and ticking the slot again counted the meal twice.
+ * FR-24: days that have passed (by the user's own today) are left as they are — the input's meals
+ * for them are ignored — so adherence is still scored against the plan the user actually had. A
+ * week that has passed entirely is refused rather than saved with none of its meals.
  * Duplicate (dayOfWeek, mealType) slots in the input collapse to the first occurrence
  * (enforced by the `uq_weekly_menu_meal_slot` unique constraint + onConflictDoNothing).
  *
- * The whole replacement runs in one transaction, so a failure part-way through cannot
- * leave the user with their old menu deleted and nothing in its place.
+ * The whole write runs in one transaction, so a failure part-way through cannot leave the
+ * user with half of the old plan and half of the new one.
  */
 export async function createWeeklyMenu(
   input: CreateWeeklyMenuInput,
 ): Promise<WeeklyMenu & { shoppingList: ShoppingListItem[] }> {
-  const menuId = crypto.randomUUID();
+  // FR-15: day numbers count from the week's Monday, so any other start maps every meal to the wrong date.
+  if (weekStartStr(input.weekStart) !== input.weekStart) {
+    throw new MenuInputError(`${input.weekStart} is not a Monday; a menu's week starts on its Monday`);
+  }
   const shoppingTexts = dedupeTrimmed(input.shoppingList ?? []);
 
-  const { menu, meals, shoppingList, replaced } = await db.transaction(async tx => {
-    // Delete any existing menu for this user + week (one menu per week)
-    const replaced = await tx
-      .delete(weeklyMenus)
-      .where(and(eq(weeklyMenus.userId, input.userId), eq(weeklyMenus.weekStart, input.weekStart)))
-      .returning({ menuId: weeklyMenus.menuId });
+  return db.transaction(async tx => {
+    // The user's own today, and the week's menu if it already has one (one menu per week). Locking
+    // the user's row serialises their plans: two concurrent calls for a new week each saw no menu
+    // and created one, and two re-plans each cleared the week and then merged their slots.
+    const [owner] = await tx
+      .select({ timezone: users.timezone, menuId: weeklyMenus.menuId })
+      .from(users)
+      .leftJoin(weeklyMenus, and(eq(weeklyMenus.userId, users.id), eq(weeklyMenus.weekStart, input.weekStart)))
+      .where(eq(users.id, input.userId))
+      .for('update', { of: users });
+    const firstOpen = firstPlannableDay(input.weekStart, currentDateString(owner?.timezone));
+    if (firstOpen === 7) {
+      throw new MenuInputError(
+        `The week of ${input.weekStart} has already passed, and a past week's plan is read-only`,
+      );
+    }
+    const openFrom = firstOpen as DayOfWeek;
+    const existingId = owner?.menuId ?? null;
+    const menuId = existingId ?? crypto.randomUUID();
+    // FR-28: a blank title or note is stored as null, whichever client sent it.
+    const details = { title: trimOrNull(input.title) ?? null, notes: trimOrNull(input.notes) ?? null };
 
-    const [menu] = await tx
-      .insert(weeklyMenus)
-      .values({
-        menuId,
-        userId: input.userId,
-        weekStart: input.weekStart,
-        title: input.title ?? null,
-        notes: input.notes ?? null,
-      })
-      .returning();
+    const [menu] = existingId
+      ? await tx
+          .update(weeklyMenus)
+          .set({ ...details, updatedAt: new Date() })
+          .where(eq(weeklyMenus.menuId, menuId))
+          .returning()
+      : await tx
+          .insert(weeklyMenus)
+          .values({ menuId, userId: input.userId, weekStart: input.weekStart, ...details })
+          .returning();
+    if (!menu) throw new Error('Menu write did not return a row');
 
-    if (!menu) throw new Error('Insert did not return a row');
+    if (existingId) {
+      // A ticked slot keeps its meal, so the insert below skips that slot (onConflictDoNothing).
+      const ticked = tx
+        .select({ id: weeklyMenuDayLogs.id })
+        .from(weeklyMenuDayLogs)
+        .where(
+          and(
+            eq(weeklyMenuDayLogs.menuId, weeklyMenuMeals.menuId),
+            eq(weeklyMenuDayLogs.dayOfWeek, weeklyMenuMeals.dayOfWeek),
+            eq(weeklyMenuDayLogs.mealType, weeklyMenuMeals.mealType),
+          ),
+        );
+      await tx
+        .delete(weeklyMenuMeals)
+        .where(and(eq(weeklyMenuMeals.menuId, menuId), gte(weeklyMenuMeals.dayOfWeek, openFrom), notExists(ticked)));
+      await tx.delete(weeklyMenuShoppingItems).where(eq(weeklyMenuShoppingItems.menuId, menuId));
+    }
 
-    const meals =
-      input.meals.length > 0
-        ? await tx
-            .insert(weeklyMenuMeals)
-            .values(
-              input.meals.map(m => ({
-                menuId,
-                dayOfWeek: m.dayOfWeek,
-                mealType: m.mealType,
-                description: m.description,
-                ingredients: normalizeIngredients(m.ingredients),
-                kcal: m.kcal ?? null,
-                protein: m.protein ?? null,
-                carbs: m.carbs ?? null,
-                fat: m.fat ?? null,
-              })),
-            )
-            .onConflictDoNothing()
-            .returning()
-        : [];
+    const newMeals = input.meals.filter(m => m.dayOfWeek >= openFrom);
+    if (newMeals.length > 0) {
+      await tx
+        .insert(weeklyMenuMeals)
+        .values(
+          newMeals.map(m => ({
+            menuId,
+            dayOfWeek: m.dayOfWeek,
+            mealType: m.mealType,
+            description: m.description,
+            ingredients: normalizeIngredients(m.ingredients),
+            kcal: m.kcal ?? null,
+            protein: m.protein ?? null,
+            carbs: m.carbs ?? null,
+            fat: m.fat ?? null,
+          })),
+        )
+        .onConflictDoNothing();
+    }
+    // The whole week, kept days included, in the order every read of a menu returns it.
+    const meals = await tx
+      .select()
+      .from(weeklyMenuMeals)
+      .where(eq(weeklyMenuMeals.menuId, menuId))
+      .orderBy(weeklyMenuMeals.dayOfWeek, weeklyMenuMeals.mealType);
 
-    // The menu is brand new, so there is nothing to clear and no ownership to re-check.
+    // The old list (if any) was cleared above and the menu is this user's, so no ownership to re-check.
     const shoppingList =
       shoppingTexts.length > 0
         ? await tx
@@ -198,17 +303,8 @@ export async function createWeeklyMenu(
             .returning()
         : [];
 
-    return { menu, meals, shoppingList, replaced };
+    return { ...menu, meals, shoppingList };
   });
-
-  // Evict the replaced menu's cached access grant once the delete is actually visible — a
-  // stale `true` within the TTL would let an in-flight write insert child rows referencing
-  // the deleted menu (FK violation).
-  for (const row of replaced) {
-    menuAccessCache.delete(`${input.userId}:${row.menuId}`);
-  }
-
-  return { ...menu, meals, shoppingList };
 }
 
 export interface UpdateWeeklyMenuInput {
@@ -231,7 +327,7 @@ export async function updateWeeklyMenu(
     return null;
   }
 
-  const patch = omitUndefined({ title: updates.title, notes: updates.notes });
+  const patch = omitUndefined({ title: trimOrNull(updates.title), notes: trimOrNull(updates.notes) });
   if (Object.keys(patch).length === 0) {
     const [row] = await db.select().from(weeklyMenus).where(eq(weeklyMenus.menuId, menuId));
     return row ?? null;
@@ -294,6 +390,7 @@ export async function addMealToMenu(
     logger.warn(`Unauthorized addMeal attempt by user ${userId} to menu ${menuId}`);
     return null;
   }
+  await assertDayStillPlannable(menuId, meal.dayOfWeek);
 
   const [inserted] = await db
     .insert(weeklyMenuMeals)
@@ -353,6 +450,7 @@ export async function updateWeeklyMenuMeal(
     logger.warn(`Unauthorized update attempt by user ${userId} to menu ${menuId}`);
     return null;
   }
+  await assertDayStillPlannable(menuId, dayOfWeek);
 
   // A swap replaces the whole dish, so unspecified macros and ingredients are cleared (null)
   // rather than inherited from the previous meal — otherwise "Plain oats" would keep the old
@@ -399,6 +497,8 @@ export async function upsertMenuMeal(
     logger.warn(`Unauthorized upsertMeal attempt by user ${userId} to menu ${menuId}`);
     return null;
   }
+  // The MCP `calories_set_menu_meal` path: a past day's plan is read-only there too.
+  await assertDayStillPlannable(menuId, meal.dayOfWeek);
 
   const values = {
     ingredients: normalizeIngredients(meal.ingredients),
@@ -439,6 +539,7 @@ export async function deleteWeeklyMenuMeal(
     logger.warn(`Unauthorized delete-meal attempt by user ${userId} to menu ${menuId}`);
     return false;
   }
+  await assertDayStillPlannable(menuId, dayOfWeek);
 
   const deleted = await db
     .delete(weeklyMenuMeals)
@@ -528,10 +629,11 @@ export async function logMenuMeal(
     return false;
   }
 
-  if (!(await isDateInMenuWeek(menuId, dayOfWeek, loggedDate))) {
+  if (!(await isLoggableMenuDate(menuId, dayOfWeek, loggedDate))) {
     logger.warn(`Rejected log for menu ${menuId}: ${loggedDate} is not day ${dayOfWeek} of its week`);
     return false;
   }
+  await assertSlotPlanned(menuId, dayOfWeek, mealType);
 
   await db.transaction(async tx => {
     // Marker first: its unique slot constraint is what makes this call idempotent, and inserting
@@ -628,7 +730,7 @@ export async function logMenuDay(
     return null;
   }
 
-  if (!(await isDateInMenuWeek(menuId, dayOfWeek, loggedDate))) {
+  if (!(await isLoggableMenuDate(menuId, dayOfWeek, loggedDate))) {
     logger.warn(`Rejected day-log for menu ${menuId}: ${loggedDate} is not day ${dayOfWeek} of its week`);
     return null;
   }

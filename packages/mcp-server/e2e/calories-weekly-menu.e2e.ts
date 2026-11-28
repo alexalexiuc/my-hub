@@ -57,7 +57,7 @@ interface MutationResult {
  */
 describe('calories — weekly menu lifecycle', () => {
   let client: McpClient;
-  /** Reassigned whenever plan_week replaces the week — the replacement gets a fresh menuId. */
+  /** The week's menu. A second plan_week re-plans it in place, so the id stays the same. */
   let menuId = '';
 
   const weekStart = '2099-01-05';
@@ -350,11 +350,10 @@ describe('calories — weekly menu lifecycle', () => {
     });
 
     const data = parseToolResult<PlanWeekResult>(result);
-    expect(data.menuId).not.toBe(previousMenuId);
+    // The week hasn't started, so every day is replaced — in the same menu, never a second one.
+    expect(data.menuId).toBe(previousMenuId);
     expect(data.totalMeals).toBe(1);
-    menuId = data.menuId;
 
-    // One menu per week: the old one and all its meals are gone, not orphaned alongside.
     const menu = parseToolResult<GetMenuResult>(
       await client.callTool({ name: 'calories_get_weekly_menu', arguments: { weekStart } }),
     );
@@ -364,7 +363,7 @@ describe('calories — weekly menu lifecycle', () => {
     const list = parseToolResult<ListMenusResult>(
       await client.callTool({ name: 'calories_get_weekly_menu', arguments: {} }),
     );
-    expect(list.menus.some(m => m.menuId === previousMenuId)).toBe(false);
+    expect(list.menus.filter(m => m.weekStart === weekStart)).toHaveLength(1);
   });
 
   it('deletes the menu and reports failure on a second delete', async () => {

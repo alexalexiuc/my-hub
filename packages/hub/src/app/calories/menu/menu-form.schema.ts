@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import { MealTypesValues } from '@my-hub/shared/constants';
+import { CalorieInputLimits, MealTypesValues } from '@my-hub/shared/constants';
 import type { MealType } from '@my-hub/shared/constants';
 import { dedupeTrimmed } from '@my-hub/shared/utils';
 import { optionalNumber } from '@/lib/schemas/common';
+import { mealDescriptionField } from '../meals-form.schema';
 import type { WeeklyMenuMeal } from './types';
 
 /** One editable meal row in the create-menu form. Shared by the day editor and the modal's week totals. */
@@ -53,8 +54,8 @@ export function parseIngredientLines(text: string): string[] | undefined {
  */
 export const INGREDIENT_LINE_HINT = 'One ingredient per line — two on the same line are saved as a single entry.';
 
-/** A planned meal of 0 kcal is a slot someone forgot to fill, unlike a logged meal, which may genuinely be zero. */
-const positiveNumericString = (label: string) => optionalNumber(label, { allowZero: false });
+/** Grams of one macro. Zero is a real amount (a fruit bowl has 0 g fat), unlike a 0 kcal plan. */
+const macroGramsString = (label: string) => optionalNumber(label, { max: CalorieInputLimits.mealMacroG });
 
 /**
  * The single meal-detail form, used both to add a meal to an empty slot and to edit an existing
@@ -63,12 +64,14 @@ const positiveNumericString = (label: string) => optionalNumber(label, { allowZe
  */
 export const MenuMealFormSchema = z.object({
   mealType: z.enum(MealTypesValues as [MealType, ...MealType[]]),
-  description: z.string().trim().min(1, 'Description is required'),
+  description: mealDescriptionField,
   ingredients: z.string(),
-  kcal: positiveNumericString('Calories'),
-  protein: positiveNumericString('Protein'),
-  carbs: positiveNumericString('Carbs'),
-  fat: positiveNumericString('Fat'),
+  // Whole kcal only, like the API: 321.7 used to be rounded to 322 without a word. A planned meal
+  // of 0 kcal is a slot someone forgot to fill, unlike a logged meal, which may genuinely be zero.
+  kcal: optionalNumber('Calories', { allowZero: false, integer: true, max: CalorieInputLimits.mealKcal }),
+  protein: macroGramsString('Protein'),
+  carbs: macroGramsString('Carbs'),
+  fat: macroGramsString('Fat'),
 });
 
 export type MenuMealFormValues = z.infer<typeof MenuMealFormSchema>;
@@ -79,17 +82,17 @@ export function newMenuMealFormValues(mealType: MealType): MenuMealFormValues {
 }
 
 /**
- * Prefills the macro and ingredient fields from the meal being edited so a description-only
- * edit keeps them — the PATCH clears anything that is omitted, so the form must always carry
- * the current values unless the user deliberately empties a field. `description` stays blank
- * on purpose: the modal shows the current dish above it as the reference to replace.
+ * Prefills every field from the meal being edited — the PATCH replaces the whole slot, so the
+ * form must carry the current values unless the user deliberately changes or empties one. The
+ * description is prefilled too: leaving it blank meant fixing only the calories required retyping
+ * the dish's name, since Save stayed disabled until it was filled.
  */
 export function existingMenuMealFormValues(
-  meal: Pick<WeeklyMenuMeal, 'mealType' | 'ingredients' | 'kcal' | 'protein' | 'carbs' | 'fat'>,
+  meal: Pick<WeeklyMenuMeal, 'mealType' | 'description' | 'ingredients' | 'kcal' | 'protein' | 'carbs' | 'fat'>,
 ): MenuMealFormValues {
   return {
     mealType: meal.mealType,
-    description: '',
+    description: meal.description,
     ingredients: meal.ingredients?.join('\n') ?? '',
     kcal: meal.kcal?.toString() ?? '',
     protein: meal.protein?.toString() ?? '',
@@ -108,7 +111,7 @@ export function menuMealFormToBody(values: MenuMealFormValues) {
     mealType: values.mealType,
     description: values.description.trim(),
     ingredients: parseIngredientLines(values.ingredients) ?? null,
-    kcal: values.kcal ? Math.round(parseFloat(values.kcal)) : null,
+    kcal: values.kcal ? Number(values.kcal) : null,
     protein: values.protein ? parseFloat(values.protein) : null,
     carbs: values.carbs ? parseFloat(values.carbs) : null,
     fat: values.fat ? parseFloat(values.fat) : null,

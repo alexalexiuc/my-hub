@@ -2,14 +2,15 @@ import { z } from 'zod';
 import { route } from '@/lib/api/route';
 import { addFavouriteMeal, getFavouriteMeals } from '@my-hub/shared/services';
 import { MealTypesValues } from '@my-hub/shared/constants';
+import { MealDescriptionSchema, MealKcalSchema, MealMacroSchema } from '../meals.schemas';
 
 const FavouriteMealBodySchema = z.object({
-  description: z.string().trim().min(1),
+  description: MealDescriptionSchema,
   mealType: z.enum(MealTypesValues),
-  kcal: z.number().int().nonnegative().nullable(),
-  protein: z.number().nonnegative().nullable(),
-  carbs: z.number().nonnegative().nullable(),
-  fat: z.number().nonnegative().nullable(),
+  kcal: MealKcalSchema.nullable(),
+  protein: MealMacroSchema.nullable(),
+  carbs: MealMacroSchema.nullable(),
+  fat: MealMacroSchema.nullable(),
 });
 
 /** The user's pinned meals, for the log-a-meal quick-pick row. */

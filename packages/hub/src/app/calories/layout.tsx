@@ -32,7 +32,9 @@ export default function CaloriesLayout({ children }: { children: React.ReactNode
           <CaloriesSidebar />
         </div>
         {/* Narrower gutters on phones: 28px a side took 17% of a 320px screen away from content. */}
-        <div className="flex-1 overflow-y-auto px-4 pb-20 pt-5 md:px-7 md:pb-12">{children}</div>
+        <div className="flex-1 overflow-y-auto px-(--page-gutter) pb-20 pt-5 [--page-gutter:1rem] md:pb-12 md:[--page-gutter:1.75rem]">
+          {children}
+        </div>
       </div>
 
       {/* Mobile bottom nav — hidden at md and above */}

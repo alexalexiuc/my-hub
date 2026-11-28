@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import { Card } from '@/components';
 import { MACRO_COLORS } from './constants';
-import { macroCalorieSplit, pctOfTotal } from './calories.utils';
+import { macroCalorieSplit, macroGoalState, pctOfTotal } from './calories.utils';
 
 interface Props {
   protein: number;
@@ -13,27 +13,38 @@ interface Props {
   goalProtein: number | null;
   goalCarbs: number | null;
   goalFat: number | null;
+  /**
+   * The day's logged calories, shown in the centre. The macros' own kcal (4/4/9 per gram) rarely
+   * matches what was logged, and showing that figure there put 1,023 beside a logged 1,045.
+   */
+  kcal: number;
   /** Use the bordered-card-at-all-sizes style instead of the default mobile full-bleed — for
    * embedding inside a modal or another card, where full-bleed would break out of the parent's
    * own padding. */
   compact?: boolean;
 }
 
-export function MacroChart({ protein, carbs, fat, goalProtein, goalCarbs, goalFat, compact }: Props) {
+export function MacroChart({ protein, carbs, fat, goalProtein, goalCarbs, goalFat, kcal, compact }: Props) {
   const { proteinCal, carbsCal, fatCal, total } = macroCalorieSplit(protein, carbs, fat);
 
   const data = [
-    { name: 'Carbs', value: carbsCal, grams: carbs, goal: goalCarbs, color: MACRO_COLORS.carbs, goalIsFloor: false },
-    // Protein's goal is a floor to reach; carbs and fat goals are caps not to pass.
+    {
+      name: 'Carbs',
+      macro: 'carbs' as const,
+      value: carbsCal,
+      grams: carbs,
+      goal: goalCarbs,
+      color: MACRO_COLORS.carbs,
+    },
     {
       name: 'Protein',
+      macro: 'protein' as const,
       value: proteinCal,
       grams: protein,
       goal: goalProtein,
       color: MACRO_COLORS.protein,
-      goalIsFloor: true,
     },
-    { name: 'Fat', value: fatCal, grams: fat, goal: goalFat, color: MACRO_COLORS.fat, goalIsFloor: false },
+    { name: 'Fat', macro: 'fat' as const, value: fatCal, grams: fat, goal: goalFat, color: MACRO_COLORS.fat },
   ];
 
   const pct = (val: number) => pctOfTotal(val, total);
@@ -81,7 +92,7 @@ export function MacroChart({ protein, carbs, fat, goalProtein, goalCarbs, goalFa
               </PieChart>
             </ResponsiveContainer>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-lg font-bold">{total}</span>
+              <span className="text-lg font-bold">{kcal}</span>
               <span className="text-[10px] text-[var(--subtle)]">kcal</span>
             </div>
           </div>
@@ -89,8 +100,9 @@ export function MacroChart({ protein, carbs, fat, goalProtein, goalCarbs, goalFa
           {/* Legend */}
           <div className="flex-1 space-y-3">
             {data.map(entry => {
-              const reachedFloor = entry.goalIsFloor && entry.goal !== null && entry.grams >= entry.goal;
-              const exceeded = !entry.goalIsFloor && entry.goal !== null && entry.grams > entry.goal;
+              const state = macroGoalState(entry.macro, entry.grams, entry.goal);
+              const reachedFloor = state === 'reached';
+              const exceeded = state === 'exceeded';
               const barColor = exceeded ? 'var(--red)' : reachedFloor ? 'var(--green)' : entry.color;
               return (
                 <div key={entry.name} className="flex items-center gap-2">
@@ -108,7 +120,10 @@ export function MacroChart({ protein, carbs, fat, goalProtein, goalCarbs, goalFa
                               : 'text-[var(--subtle)]',
                         )}
                       >
-                        {entry.goal !== null ? `${entry.grams}g / ${entry.goal}g` : `${pct(entry.value)}%`}
+                        {/* Grams first for every macro, so the three rows read alike. */}
+                        {entry.goal !== null
+                          ? `${entry.grams}g / ${entry.goal}g`
+                          : `${entry.grams}g · ${pct(entry.value)}%`}
                       </span>
                     </div>
                     <div className="mt-0.5 h-1.5 w-full rounded-full bg-[var(--card2)] overflow-hidden">

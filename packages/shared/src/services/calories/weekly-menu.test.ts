@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createWeeklyMenu,
+  updateWeeklyMenu,
   addMealToMenu,
   updateWeeklyMenuMeal,
   upsertMenuMeal,
@@ -11,7 +12,11 @@ import {
   logMenuDay,
   unlogMenuDay,
   getMenuStatusForRange,
+  MenuInputError,
 } from './weekly-menu';
+import { sql } from 'drizzle-orm';
+import { weeklyMenuDayLogs, weeklyMenuMeals, weeklyMenus, weeklyMenuShoppingItems } from '../../db/schema/calories';
+import { users } from '../../db/schema/users';
 
 // ---------------------------------------------------------------------------
 // Mock the DB client
@@ -51,11 +56,24 @@ const MEAL_ROW = {
   createdAt: new Date(),
 };
 
-/** Make db.select() resolve the menu's weekStart for the log-date guard. */
-function mockSelectMenuWeek(weekStart: string) {
+/** Make db.select() resolve the menu's weekStart (and its owner's timezone) for the log-date guard. */
+function mockSelectMenuWeek(weekStart: string, timezone: string | null = null) {
   vi.mocked(db).select.mockReturnValueOnce({
     from: vi.fn().mockReturnThis(),
-    where: vi.fn().mockResolvedValue([{ weekStart }]),
+    innerJoin: vi.fn().mockReturnThis(),
+    where: vi.fn().mockResolvedValue([{ weekStart, timezone }]),
+  } as any);
+}
+
+/**
+ * Answers every select not queued with a `mockReturnValueOnce`: the menu's week (one in the future, so the
+ * past-day guard lets the write through) and a planned meal in the slot being logged.
+ */
+function mockSelectFallback() {
+  vi.mocked(db).select.mockReturnValue({
+    from: vi.fn().mockReturnThis(),
+    innerJoin: vi.fn().mockReturnThis(),
+    where: vi.fn().mockResolvedValue([{ weekStart: '2099-01-05', id: 1 }]),
   } as any);
 }
 
@@ -114,44 +132,61 @@ function mockUpsertReturning(rows: unknown[]) {
 // ---------------------------------------------------------------------------
 
 /**
- * Transaction handle for createWeeklyMenu: one delete (the replaced menu) and up to
- * three inserts (menu row, meals, shopping items), each read back via `.returning()`.
+ * Transaction handle for createWeeklyMenu: the owner lookup (the user's timezone and the week's
+ * menu, if any, under a row lock), the menu row's insert — or, on a re-plan, its update, the
+ * ticked-slot subquery and two deletes — the meals insert, the read-back of the week's meals, and
+ * the shopping-list insert.
  */
 function makeCreateTx({
-  replacedRows = [] as unknown[],
-  menuRows = [{ menuId: 'menu-new', weekStart: '2026-07-13' }] as unknown[],
-  mealRows = [] as unknown[],
+  existingMenuId = null as string | null,
+  timezone = null as string | null,
+  meals = [] as unknown[],
   shoppingRows = [] as unknown[],
 } = {}) {
-  const values = (rows: unknown[]) => ({
-    values: vi.fn().mockReturnValue({
-      onConflictDoNothing: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue(rows) }),
-      returning: vi.fn().mockResolvedValue(rows),
-    }),
-  });
+  const menuRow = { menuId: existingMenuId ?? 'menu-new', weekStart: '2026-07-13' };
+  const returning = (rows: unknown[]) => ({ returning: vi.fn().mockResolvedValue(rows) });
+  const lock = vi.fn().mockResolvedValue([{ timezone, menuId: existingMenuId }]);
+
+  const select = vi.fn().mockReturnValueOnce({ from: () => ({ leftJoin: () => ({ where: () => ({ for: lock }) }) }) });
+  if (existingMenuId) select.mockReturnValueOnce({ from: () => ({ where: () => sql`ticked` }) });
+  select.mockReturnValueOnce({ from: () => ({ where: () => ({ orderBy: vi.fn().mockResolvedValue(meals) }) }) });
 
   return {
-    delete: vi.fn().mockReturnValue({
-      where: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue(replacedRows) }),
-    }),
-    insert: vi
-      .fn()
-      .mockReturnValueOnce(values(menuRows) as any)
-      .mockReturnValueOnce(values(mealRows) as any)
-      .mockReturnValueOnce(values(shoppingRows) as any),
+    lock,
+    select,
+    update: vi.fn().mockReturnValue({ set: () => ({ where: () => returning([menuRow]) }) }),
+    delete: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
+    insert: vi.fn((table: unknown) => ({
+      values: vi.fn((_rows: unknown) => ({
+        onConflictDoNothing: vi.fn().mockResolvedValue(undefined),
+        ...returning(table === weeklyMenuShoppingItems ? shoppingRows : [menuRow]),
+      })),
+    })),
   };
 }
+
+/** The rows a createWeeklyMenu transaction inserted into `table`, or undefined when it inserted none. */
+function insertedInto(tx: ReturnType<typeof makeCreateTx>, table: unknown): unknown {
+  const i = tx.insert.mock.calls.findIndex(([t]) => t === table);
+  return i < 0 ? undefined : tx.insert.mock.results[i]!.value.values.mock.calls[0]![0];
+}
+
+const lunchOn = (dayOfWeek: 0 | 1 | 2 | 3) => ({
+  dayOfWeek,
+  mealType: 'lunch' as const,
+  description: `Day ${dayOfWeek}`,
+});
 
 describe('createWeeklyMenu', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-07-08T12:00:00Z')); // the week before 2026-07-13
   });
+  afterEach(() => vi.useRealTimers());
 
   it('writes the menu, its meals and its shopping list in one transaction', async () => {
-    const tx = makeCreateTx({
-      mealRows: [MEAL_ROW],
-      shoppingRows: [{ id: 1, text: '1kg chicken breast' }],
-    });
+    const tx = makeCreateTx({ meals: [MEAL_ROW], shoppingRows: [{ id: 1, text: '1kg chicken breast' }] });
     vi.mocked(db).transaction.mockImplementationOnce(async (fn: any) => fn(tx));
 
     const result = await createWeeklyMenu({
@@ -162,29 +197,117 @@ describe('createWeeklyMenu', () => {
     });
 
     // Everything goes through the tx handle — nothing is written outside it
-    expect(tx.delete).toHaveBeenCalledTimes(1);
-    expect(tx.insert).toHaveBeenCalledTimes(3); // menu + meals + shopping items
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(tx.delete).not.toHaveBeenCalled(); // no menu for the week yet, so nothing to clear
+    expect(insertedInto(tx, weeklyMenuMeals)).toEqual([expect.objectContaining({ dayOfWeek: 0 })]);
     expect(vi.mocked(db).insert).not.toHaveBeenCalled();
     expect(result.meals).toEqual([MEAL_ROW]);
     expect(result.shoppingList).toEqual([{ id: 1, text: '1kg chicken breast' }]);
+  });
+
+  // FR-15 for every caller, the MCP plan-the-week tool included: a Tuesday start shifts every day.
+  it('refuses a week that does not start on a Monday, before writing anything', async () => {
+    await expect(createWeeklyMenu({ userId: 'u1', weekStart: '2026-07-14', meals: [] })).rejects.toBeInstanceOf(
+      MenuInputError,
+    );
+    expect(vi.mocked(db).transaction).not.toHaveBeenCalled();
+  });
+
+  // FR-24: a re-plan on Wednesday must not erase Monday's and Tuesday's meals and ticks — judged by
+  // the user's own today. At 10:00 on Wednesday in Bucharest it is still Tuesday at UTC−12, and a
+  // bound that lenient deleted Tuesday's plan, which no client re-sends.
+  it('re-plans an existing menu in place from the user’s own today, leaving the past days alone', async () => {
+    vi.setSystemTime(new Date('2026-07-15T07:00:00Z'));
+    const week = [MEAL_ROW, { ...MEAL_ROW, id: 2, dayOfWeek: 3 }];
+    const tx = makeCreateTx({ existingMenuId: 'menu-old', timezone: 'Europe/Bucharest', meals: week });
+    vi.mocked(db).transaction.mockImplementationOnce(async (fn: any) => fn(tx));
+
+    const result = await createWeeklyMenu({
+      userId: 'user-1',
+      weekStart: '2026-07-13',
+      meals: [lunchOn(0), lunchOn(1), lunchOn(2), lunchOn(3)],
+    });
+
+    expect(result.menuId).toBe('menu-old');
+    expect(tx.update).toHaveBeenCalledTimes(1);
+    expect(tx.delete).toHaveBeenCalledTimes(2); // the unticked meals from Wednesday on, and the shopping list
+    expect(insertedInto(tx, weeklyMenuMeals)).toEqual([
+      expect.objectContaining({ dayOfWeek: 2 }),
+      expect.objectContaining({ dayOfWeek: 3 }),
+    ]);
+    expect(result.meals).toEqual(week); // the whole week, kept days included
+  });
+
+  // Deleting today's ticks orphaned the journal entries they wrote: the slot read as unlogged, and
+  // ticking it again counted the meal twice. A ticked slot keeps its meal and its tick.
+  it('keeps the ticked slots on a re-plan: their ticks are not deleted', async () => {
+    vi.setSystemTime(new Date('2026-07-15T07:00:00Z'));
+    const tx = makeCreateTx({ existingMenuId: 'menu-old', timezone: 'Europe/Bucharest' });
+    vi.mocked(db).transaction.mockImplementationOnce(async (fn: any) => fn(tx));
+
+    await createWeeklyMenu({ userId: 'user-1', weekStart: '2026-07-13', meals: [lunchOn(2)] });
+
+    const deleted = tx.delete.mock.calls.map(([table]) => table);
+    expect(deleted).toEqual([weeklyMenuMeals, weeklyMenuShoppingItems]);
+    expect(deleted).not.toContain(weeklyMenuDayLogs);
+  });
+
+  // Two concurrent plans for one week created two menus, or merged their slots.
+  it('locks the user’s row before reading the week’s menu', async () => {
+    const tx = makeCreateTx();
+    vi.mocked(db).transaction.mockImplementationOnce(async (fn: any) => fn(tx));
+
+    await createWeeklyMenu({ userId: 'user-1', weekStart: '2026-07-13', meals: [] });
+
+    expect(tx.lock).toHaveBeenCalledWith('update', { of: users });
+  });
+
+  // An entirely past week used to be saved with none of its meals, and reported as saved.
+  it('refuses a week that has passed entirely, writing nothing', async () => {
+    vi.setSystemTime(new Date('2026-07-21T12:00:00Z')); // the Tuesday after the week
+    const tx = makeCreateTx({ existingMenuId: 'menu-old' });
+    vi.mocked(db).transaction.mockImplementationOnce(async (fn: any) => fn(tx));
+
+    await expect(
+      createWeeklyMenu({ userId: 'user-1', weekStart: '2026-07-13', meals: [lunchOn(0)], shoppingList: ['Eggs'] }),
+    ).rejects.toBeInstanceOf(MenuInputError);
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(tx.delete).not.toHaveBeenCalled();
+    expect(tx.insert).not.toHaveBeenCalled();
+  });
+
+  it('replaces every day of a week that has not started', async () => {
+    const tx = makeCreateTx({ existingMenuId: 'menu-old', meals: [MEAL_ROW] });
+    vi.mocked(db).transaction.mockImplementationOnce(async (fn: any) => fn(tx));
+
+    await createWeeklyMenu({ userId: 'user-1', weekStart: '2026-07-13', meals: [lunchOn(0)] });
+
+    expect(insertedInto(tx, weeklyMenuMeals)).toEqual([expect.objectContaining({ dayOfWeek: 0 })]);
+  });
+
+  it('gives a new menu for a week under way no plan for the days that have passed', async () => {
+    vi.setSystemTime(new Date('2026-07-15T12:00:00Z')); // Wednesday
+    const tx = makeCreateTx();
+    vi.mocked(db).transaction.mockImplementationOnce(async (fn: any) => fn(tx));
+
+    await createWeeklyMenu({ userId: 'user-1', weekStart: '2026-07-13', meals: [lunchOn(0), lunchOn(3)] });
+
+    expect(tx.delete).not.toHaveBeenCalled();
+    expect(insertedInto(tx, weeklyMenuMeals)).toEqual([expect.objectContaining({ dayOfWeek: 3 })]);
   });
 
   it('skips the shopping-list insert when no list is given', async () => {
     const tx = makeCreateTx();
     vi.mocked(db).transaction.mockImplementationOnce(async (fn: any) => fn(tx));
 
-    const result = await createWeeklyMenu({
-      userId: 'user-1',
-      weekStart: '2026-07-13',
-      meals: [],
-    });
+    const result = await createWeeklyMenu({ userId: 'user-1', weekStart: '2026-07-13', meals: [] });
 
-    expect(tx.insert).toHaveBeenCalledTimes(1); // menu row only
+    expect(insertedInto(tx, weeklyMenuShoppingItems)).toBeUndefined();
     expect(result.shoppingList).toEqual([]);
   });
 
   it('trims and case-insensitively dedupes the shopping list before inserting', async () => {
-    const tx = makeCreateTx({ shoppingRows: [{ id: 1 }] });
+    const tx = makeCreateTx();
     vi.mocked(db).transaction.mockImplementationOnce(async (fn: any) => fn(tx));
 
     await createWeeklyMenu({
@@ -194,10 +317,33 @@ describe('createWeeklyMenu', () => {
       shoppingList: ['  Eggs  ', 'eggs', '', '   '],
     });
 
-    const shoppingInsert = tx.insert.mock.results[1]?.value;
-    expect(shoppingInsert.values).toHaveBeenCalledWith([
+    expect(insertedInto(tx, weeklyMenuShoppingItems)).toEqual([
       { menuId: expect.any(String), userId: 'user-1', text: 'Eggs' },
     ]);
+  });
+
+  // FR-28 for every caller: the MCP tools send the model's text as it is.
+  it('stores a blank title or note as null', async () => {
+    const tx = makeCreateTx();
+    vi.mocked(db).transaction.mockImplementationOnce(async (fn: any) => fn(tx));
+
+    await createWeeklyMenu({ userId: 'user-1', weekStart: '2026-07-13', meals: [], title: '  ', notes: '' });
+
+    expect(insertedInto(tx, weeklyMenus)).toMatchObject({ title: null, notes: null });
+  });
+});
+
+describe('updateWeeklyMenu', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('trims the title and stores a blank note as null', async () => {
+    mockSelectOwnership([ACCESS_GRANTED_ROW]);
+    mockUpdateReturning([{ menuId: 'menu-trim' }]);
+
+    await updateWeeklyMenu('user-1', 'menu-trim', { title: ' Week 1 ', notes: '   ' });
+
+    const { set } = vi.mocked(db).update.mock.results[0]!.value;
+    expect(set).toHaveBeenCalledWith(expect.objectContaining({ title: 'Week 1', notes: null }));
   });
 });
 
@@ -208,7 +354,9 @@ describe('createWeeklyMenu', () => {
 describe('addMealToMenu', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSelectFallback();
   });
+  afterEach(() => vi.mocked(db).select.mockReset());
 
   it('returns null when menu is not found for the user', async () => {
     mockSelectOwnership([ACCESS_DENIED_ROW]); // count=0 → ownership check fails
@@ -337,7 +485,9 @@ describe('addMealToMenu', () => {
 describe('upsertMenuMeal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSelectFallback();
   });
+  afterEach(() => vi.mocked(db).select.mockReset());
 
   it('returns null when menu is not found for the user', async () => {
     mockSelectOwnership([ACCESS_DENIED_ROW]);
@@ -377,7 +527,9 @@ describe('upsertMenuMeal', () => {
 describe('updateWeeklyMenuMeal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSelectFallback();
   });
+  afterEach(() => vi.mocked(db).select.mockReset());
 
   it('returns null when menu is not found for the user', async () => {
     mockSelectOwnership([ACCESS_DENIED_ROW]);
@@ -698,7 +850,9 @@ describe('unlogMenuDay', () => {
 describe('deleteWeeklyMenuMeal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSelectFallback();
   });
+  afterEach(() => vi.mocked(db).select.mockReset());
 
   it('returns false when menu is not found for the user', async () => {
     mockSelectOwnership([ACCESS_DENIED_ROW]);
@@ -761,7 +915,9 @@ function makeTx(dayLogRows: unknown[]) {
 describe('logMenuMeal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSelectFallback();
   });
+  afterEach(() => vi.mocked(db).select.mockReset());
 
   it('returns false without writing when the menu is not the user’s', async () => {
     mockSelectOwnership([ACCESS_DENIED_ROW]);
@@ -810,6 +966,21 @@ describe('logMenuMeal', () => {
 
     expect(result).toBe(false);
     expect(vi.mocked(db).transaction).not.toHaveBeenCalled();
+  });
+
+  // Judged by the owner's own today: at 20:00 on Monday in New York, Tuesday has begun in UTC+14,
+  // and that bound let Tuesday's meals be ticked as eaten before they happened.
+  it('refuses a day that is still tomorrow in the owner’s timezone', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-07-14T00:00:00Z')); // Monday 20:00 in New York
+    mockSelectOwnership([ACCESS_GRANTED_ROW]);
+    mockSelectMenuWeek('2026-07-13', 'America/New_York');
+
+    await expect(
+      logMenuMeal('user-log-5', 'menu-abc', 1, 'breakfast', '2026-07-14', { description: 'Oats' }),
+    ).rejects.toBeInstanceOf(MenuInputError);
+    expect(vi.mocked(db).transaction).not.toHaveBeenCalled();
+    vi.useRealTimers();
   });
 });
 
@@ -870,5 +1041,47 @@ describe('getMenuStatusForRange', () => {
     const result = await getMenuStatusForRange('user-1', '2026-08-01', '2026-08-31');
 
     expect(result).toEqual({});
+  });
+});
+
+describe('menu write guards', () => {
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(() => vi.mocked(db).select.mockReset());
+
+  // FR-24 at the API: the Hub disables these controls, but the endpoints used to accept them.
+  it.each([
+    ['add', () => addMealToMenu('user-guard-1', 'menu-abc', { dayOfWeek: 0, mealType: 'lunch', description: 'Soup' })],
+    ['change', () => updateWeeklyMenuMeal('user-guard-2', 'menu-abc', 0, 'lunch', { description: 'Soup' })],
+    ['remove', () => deleteWeeklyMenuMeal('user-guard-3', 'menu-abc', 0, 'lunch')],
+    // The MCP set-meal path too.
+    ['set', () => upsertMenuMeal('user-guard-6', 'menu-abc', { dayOfWeek: 0, mealType: 'lunch', description: 'Soup' })],
+  ])('refuses to %s a meal on a day that has passed', async (_name, call) => {
+    mockSelectOwnership([ACCESS_GRANTED_ROW]);
+    mockSelectMenuWeek('2020-01-06');
+    await expect(call()).rejects.toBeInstanceOf(MenuInputError);
+    expect(vi.mocked(db).insert).not.toHaveBeenCalled();
+    expect(vi.mocked(db).delete).not.toHaveBeenCalled();
+  });
+
+  it('refuses to log a slot with nothing planned in it', async () => {
+    mockSelectOwnership([ACCESS_GRANTED_ROW]);
+    mockSelectMenuWeek('2026-07-13');
+    vi.mocked(db).select.mockReturnValueOnce({
+      from: vi.fn().mockReturnThis(),
+      where: vi.fn().mockResolvedValue([]),
+    } as any);
+
+    await expect(
+      logMenuMeal('user-guard-4', 'menu-abc', 5, 'pre_workout', '2026-07-18', { description: 'Banana' }),
+    ).rejects.toThrow(/Nothing is planned/);
+    expect(vi.mocked(db).transaction).not.toHaveBeenCalled();
+  });
+
+  it('refuses to log a day that has not happened yet', async () => {
+    mockSelectOwnership([ACCESS_GRANTED_ROW]);
+    mockSelectMenuWeek('2099-01-05');
+
+    await expect(logMenuDay('user-guard-5', 'menu-abc', 0, '2099-01-05')).rejects.toBeInstanceOf(MenuInputError);
+    expect(vi.mocked(db).transaction).not.toHaveBeenCalled();
   });
 });

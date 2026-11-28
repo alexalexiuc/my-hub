@@ -18,11 +18,11 @@ import { omitNullish, latestWeightKg, localDateString, localHour } from '@my-hub
 import { rowToMealEntry } from '../models/meals';
 import { toDayTargetFields } from '../models/targets';
 import { MealEntry } from '../types';
-import { MealTypes } from '@my-hub/shared/constants';
+import { CalorieInputLimits, MealTypes } from '@my-hub/shared/constants';
 
 export const MealItemSchema = z.object({
   name: z.string().describe('Name of the food item, e.g. "grilled chicken breast"'),
-  calories: z.number().int().positive().describe('Estimated calories for this item'),
+  calories: z.number().int().positive().max(CalorieInputLimits.mealKcal).describe('Estimated calories for this item'),
   proteinG: z.number().nonnegative().optional().describe('Estimated protein in grams'),
   carbsG: z.number().nonnegative().optional().describe('Estimated carbs in grams'),
   fatG: z.number().nonnegative().optional().describe('Estimated fat in grams'),
@@ -44,6 +44,7 @@ export const LogMealSchema = z.object({
     .number()
     .int()
     .positive()
+    .max(CalorieInputLimits.mealKcal)
     .describe(
       'Total estimated calorie content of the meal. If analyzing a photo, estimate based on visible portion sizes and typical nutritional values. When items are provided this should equal the sum of all item calories.',
     ),

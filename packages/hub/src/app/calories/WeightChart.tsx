@@ -4,7 +4,14 @@ import { useMemo } from 'react';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { Card } from '@/components';
 import { buildWeightTrend } from '@my-hub/shared/utils';
-import { averageWeeklyWeights, dateToTs, formatAxisDate, timeAxisTicks, type WeightPoint } from './calories.utils';
+import {
+  averageWeeklyWeights,
+  dateToTs,
+  formatAxisDate,
+  formatMonthDay,
+  timeAxisTicks,
+  type WeightPoint,
+} from './calories.utils';
 import { WEIGHT_CHART_WEEKLY_AVERAGE_THRESHOLD, WEIGHT_RANGE_OPTIONS, type WeightRangeKey } from './constants';
 import { RangeChips } from './ui';
 
@@ -96,7 +103,10 @@ export function WeightChart({ data, from, to, range, onRangeChange }: WeightChar
                 fontSize: 13,
                 color: 'var(--text)',
               }}
-              labelFormatter={label => points.find(p => p.ts === label)?.date ?? formatAxisDate(label as number)}
+              labelFormatter={label => {
+                const date = points.find(p => p.ts === label)?.date;
+                return date ? formatMonthDay(date) : formatAxisDate(label as number);
+              }}
               formatter={(value, name) => [
                 `${(value as number).toFixed(1)} kg`,
                 SERIES_LABELS[name as string] ?? (name as string),

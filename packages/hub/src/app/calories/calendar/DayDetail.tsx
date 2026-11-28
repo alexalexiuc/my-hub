@@ -163,6 +163,7 @@ export function DayDetail({ date, summary, profile }: DayDetailProps) {
             protein={Math.round(summary?.protein ?? 0)}
             carbs={Math.round(summary?.carbs ?? 0)}
             fat={Math.round(summary?.fat ?? 0)}
+            kcal={Math.round(summary?.kcal ?? 0)}
             goalProtein={profile?.goalProtein ?? null}
             goalCarbs={profile?.goalCarbs ?? null}
             goalFat={profile?.goalFat ?? null}

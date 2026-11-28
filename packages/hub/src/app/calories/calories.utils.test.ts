@@ -6,6 +6,8 @@ import {
   dateToTs,
   formatAxisDate,
   formatDateLabel,
+  formatDateInSentence,
+  formatMonthDay,
   formatEtaDate,
   timeAxisTicks,
   groupByMealType,
@@ -34,7 +36,29 @@ describe('formatDateLabel', () => {
   // A fixed date in the past, deliberately far from now: a date near today would start matching
   // the "Today"/"Yesterday" branches as the calendar moves and fail on its own anniversary.
   it('falls back to a short weekday-and-date form for anything older', () => {
-    expect(formatDateLabel('2020-03-14')).toBe('Sat, Mar 14');
+    expect(formatDateLabel('2020-03-14')).toBe('Sat, Mar 14, 2020');
+  });
+
+  it('leaves the year off for a date in the current year', () => {
+    const year = new Date().getFullYear();
+    expect(formatDateLabel(`${year}-01-01`)).not.toContain(String(year));
+  });
+});
+
+describe('formatDateInSentence', () => {
+  it('lowercases only the relative words, never a date', () => {
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    expect(formatDateInSentence(dateToString(yesterday))).toBe('yesterday');
+    expect(formatDateInSentence('2020-11-13')).toBe('Fri, Nov 13, 2020');
+  });
+});
+
+describe('formatMonthDay', () => {
+  it('adds the year only when it is not the current one', () => {
+    const now = new Date('2026-11-25T12:00:00Z');
+    expect(formatMonthDay('2026-09-05', { now })).toBe('Sep 5');
+    expect(formatMonthDay('2025-09-05', { now })).toBe('Sep 5, 2025');
   });
 });
 
@@ -56,16 +80,16 @@ describe('groupByMealType', () => {
 describe('calcCalorieDonutState', () => {
   it('is green inside the range', () => {
     const state = calcCalorieDonutState(1500, 2000, 1200);
-    expect(state).toMatchObject({ isOver: false, isUnder: false, remaining: 500, arcColor: '#4ade80' });
+    expect(state).toMatchObject({ isOver: false, isUnder: false, remaining: 500, arcColor: 'var(--green)' });
   });
 
   it('turns amber below the minimum', () => {
-    expect(calcCalorieDonutState(900, 2000, 1200)).toMatchObject({ isUnder: true, arcColor: '#facc15' });
+    expect(calcCalorieDonutState(900, 2000, 1200)).toMatchObject({ isUnder: true, arcColor: 'var(--amber)' });
   });
 
   it('turns red past the cap and stops counting down at zero', () => {
     const state = calcCalorieDonutState(2400, 2000, 1200);
-    expect(state).toMatchObject({ isOver: true, remaining: 0, arcColor: '#ef4444' });
+    expect(state).toMatchObject({ isOver: true, remaining: 0, arcColor: 'var(--red)' });
     // The overflow ring shows the excess, capped at one full turn.
     expect(state.overflowData[0]).toEqual({ value: 400, key: 'overflow' });
   });
@@ -76,7 +100,7 @@ describe('calcCalorieDonutState', () => {
 
   it('renders a neutral empty ring when no cap is set', () => {
     const state = calcCalorieDonutState(1500, null);
-    expect(state).toMatchObject({ isOver: false, remaining: null, arcColor: '#3f3f46' });
+    expect(state).toMatchObject({ isOver: false, remaining: null, arcColor: 'var(--card3)' });
     expect(state.chartData).toEqual([{ value: 1, key: 'empty' }]);
   });
 });
@@ -424,12 +448,12 @@ describe('timeAxisTicks', () => {
 
 describe('dateToTs / formatAxisDate', () => {
   it('round-trips a date through UTC midnight', () => {
-    expect(formatAxisDate(dateToTs('2026-09-18'))).toBe('09-18');
+    expect(formatAxisDate(dateToTs('2026-09-18'))).toBe('Sep 18');
   });
 
   it('does not drift a day in either direction across a month boundary', () => {
-    expect(formatAxisDate(dateToTs('2026-08-31'))).toBe('08-31');
-    expect(formatAxisDate(dateToTs('2026-09-01'))).toBe('09-01');
+    expect(formatAxisDate(dateToTs('2026-08-31'))).toBe('Aug 31');
+    expect(formatAxisDate(dateToTs('2026-09-01'))).toBe('Sep 1');
   });
 });
 

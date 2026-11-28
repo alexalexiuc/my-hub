@@ -79,12 +79,14 @@ describe('ProfileCard', () => {
     }
   });
 
-  it('keeps range limits even though granularity is unconstrained', () => {
+  // The same failure from the other side: a native max="2" made a stored rate of 2.5 block Save
+  // silently. Ranges are the schema's job, with a message; the form never validates natively.
+  it('checks ranges in the schema, never with native constraints that block submit silently', () => {
     renderEditing();
 
     const rate = screen.getByLabelText(/rate \(kg\/week\)/i, INPUT) as HTMLInputElement;
-    expect(rate.min).toBe('0.1');
-    expect(rate.max).toBe('2');
+    expect(rate.max).toBe('');
+    expect(rate.closest('form')!.noValidate).toBe(true);
   });
 
   it('pre-fills the goal weight from the profile', () => {

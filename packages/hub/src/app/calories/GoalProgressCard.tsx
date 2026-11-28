@@ -5,10 +5,11 @@ import { ComposedChart, Line, XAxis, YAxis, ResponsiveContainer, Tooltip as Rech
 import type { TooltipContentProps, TooltipPayloadEntry } from 'recharts';
 import { Card, ConfirmModal, ProgressBar } from '@/components';
 import { GoalTypes } from '@my-hub/shared/constants';
-import { dateToString, formatSigned, isAheadOfGoal, shiftDateStr } from '@my-hub/shared/utils';
+import { dateToString, formatSigned, isAheadOfGoal, resolveGoalAnchor, shiftDateStr } from '@my-hub/shared/utils';
 import {
   buildGoalProgressView,
   formatAxisDate,
+  formatMonthDay,
   formatEtaDate,
   timeAxisTicks,
   type GoalProgressView,
@@ -48,7 +49,7 @@ function CustomTooltip({ active, payload, label }: TooltipContentProps<number, s
 
   return (
     <div className="rounded-lg border border-[var(--border)] bg-[var(--card2)] px-3 py-2 text-[13px] text-[var(--text)]">
-      <p className="mb-1 text-[var(--muted)]">{String(date)}</p>
+      <p className="mb-1 text-[var(--muted)]">{typeof date === 'string' ? formatMonthDay(date) : String(date)}</p>
       {payload.map((entry: TooltipPayloadEntry) => (
         <p key={entry.name as string} className="mb-0.5" style={{ color: (entry.color as string) ?? 'var(--text)' }}>
           {SERIES_LABELS[entry.name as string] ?? (entry.name as string)}:{' '}
@@ -108,7 +109,10 @@ export function GoalProgressCard({
     // for the first hours after local midnight in any positive-offset timezone.
     const today = dateToString(new Date());
     const days = WEIGHT_RANGE_OPTIONS.find(o => o.key === range)?.days ?? null;
-    const windowStart = days === null ? (goalStartDate ?? '0000-01-01') : shiftDateStr(today, -days);
+    // "All" starts where the goal line does — the baseline, else the first weigh-in. A year-0 start
+    // squeezed every point against the right edge and reported ~739,000 days without weigh-ins.
+    const anchor = resolveGoalAnchor({ goalStartDate, goalStartWeightKg }, weightHistory);
+    const windowStart = days === null ? (anchor?.date ?? today) : shiftDateStr(today, -days);
 
     return buildGoalProgressView({
       weightHistory,
@@ -184,7 +188,7 @@ export function GoalProgressCard({
           ? `${fmtRate(view.actualRateKgPerWeek)} actual vs ${fmtRate(view.goalRateKgPerWeek)} goal`
           : `goal ${fmtRate(view.goalRateKgPerWeek)}`}
         {view.weeklyChangeKg !== null && ` · ${fmtSignedKg(view.weeklyChangeKg)} this week`} ·{' '}
-        {fmtSignedKg(view.totalChangeKg)} since {view.anchor.date}
+        {fmtSignedKg(view.totalChangeKg)} since {formatMonthDay(view.anchor.date)}
       </p>
 
       <div className="h-52">
@@ -271,8 +275,8 @@ export function GoalProgressCard({
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--subtle)]">
         <span>
           {view.anchor.source === 'inferred'
-            ? `Baseline estimated from your earliest weigh-in (${view.anchor.date}).`
-            : `Goal started ${view.anchor.date} at ${fmtKg(view.anchor.weightKg)}.`}
+            ? `Baseline estimated from your earliest weigh-in (${formatMonthDay(view.anchor.date)}).`
+            : `Goal started ${formatMonthDay(view.anchor.date)} at ${fmtKg(view.anchor.weightKg)}.`}
           {/* The plan's own date is shown alongside, because the gap between the two is the point:
               it says how much the achieved rate is costing in time. */}
           {view.etaAtActualRate && ` At this rate you reach it ${formatEtaDate(view.etaAtActualRate)}`}
@@ -294,7 +298,7 @@ export function GoalProgressCard({
           <button
             type="button"
             onClick={() => setConfirmingReset(true)}
-            className="rounded-md border border-[var(--border)] px-2 py-1 text-[11px] text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+            className="min-h-10 rounded-md border border-[var(--border)] px-3 py-1 text-[11px] text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--accent)] md:min-h-7"
           >
             Restart from today…
           </button>

@@ -1,5 +1,6 @@
 'use client';
 
+import { useId } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { apiFetch } from '@/lib/utils';
@@ -8,6 +9,7 @@ import { DAY_LABELS } from '@my-hub/shared/constants';
 import type { DayOfWeek, MealType } from '@my-hub/shared/constants';
 import { MenuMealResponseSchema, MenuMealWriteSchema } from '@/app/api/calories/menu/menu.schemas';
 import { MEAL_LABEL } from '@/app/calories/constants';
+import { FieldErrorText } from '@/app/calories/ui';
 import { mealTypeOptions } from './menu.utils';
 import {
   INGREDIENT_LINE_HINT,
@@ -39,8 +41,11 @@ export function MealEditorModal(props: MealEditorModalProps) {
   const { menuId, dayOfWeek, onClose, onSaved } = props;
   const dayLabel = DAY_LABELS[dayOfWeek];
 
+  const formId = useId();
   const form = useForm<MenuMealFormValues>({
     resolver: zodResolver(MenuMealFormSchema),
+    // Validated while typing: Save is disabled on an invalid form, so the reason has to show then too.
+    mode: 'onChange',
     defaultValues:
       props.mode === 'edit'
         ? existingMenuMealFormValues(props.meal)
@@ -65,19 +70,23 @@ export function MealEditorModal(props: MealEditorModalProps) {
     onClose();
   }
 
+  const { errors } = form.formState;
+  // One line under the amounts row: the four inputs share it, and a per-input message would not fit.
+  const amountError = errors.kcal?.message ?? errors.protein?.message ?? errors.carbs?.message ?? errors.fat?.message;
+
   // The submit reads "Add", not "Add meal": the modal renders inside the day card's DOM, where
   // the trigger button already carries that label — two identical accessible names in one subtree.
   return (
     <Modal
       title={props.mode === 'edit' ? 'Edit meal' : 'Add meal'}
       onClose={onClose}
-      onSubmit={form.handleSubmit(handleSubmit)}
+      formId={formId}
       submitLabel={props.mode === 'edit' ? 'Save' : 'Add'}
       submitDisabled={!form.formState.isValid}
       submitLoading={form.formState.isSubmitting}
       className="md:max-w-sm"
     >
-      <form onSubmit={form.handleSubmit(handleSubmit)} className="flex flex-col gap-4">
+      <form id={formId} noValidate onSubmit={form.handleSubmit(handleSubmit)} className="flex flex-col gap-4">
         <p className="-mt-2 text-xs text-[var(--muted)]">
           {props.mode === 'edit' ? `${dayLabel} · ${MEAL_LABEL[props.meal.mealType]}` : dayLabel}
         </p>
@@ -105,15 +114,17 @@ export function MealEditorModal(props: MealEditorModalProps) {
             </Field>
           )}
 
-          <label className="text-xs font-medium text-[var(--text)]">
-            {props.mode === 'edit' ? 'New meal' : 'What will you eat?'}
-          </label>
-          <Textarea
-            {...form.register('description')}
-            placeholder={props.mode === 'edit' ? 'e.g. Grilled sea bass with roasted vegetables' : 'What will you eat?'}
-            rows={2}
-            className="resize-none text-sm"
-          />
+          <Field label={props.mode === 'edit' ? 'Meal' : 'What will you eat?'}>
+            <Textarea
+              {...form.register('description')}
+              placeholder={
+                props.mode === 'edit' ? 'e.g. Grilled sea bass with roasted vegetables' : 'What will you eat?'
+              }
+              rows={2}
+              className="resize-none text-sm"
+            />
+          </Field>
+          <FieldErrorText message={errors.description?.message} />
 
           <div className="flex gap-1.5">
             <Field label="kcal" className="flex-1">
@@ -129,11 +140,12 @@ export function MealEditorModal(props: MealEditorModalProps) {
               <Input {...form.register('fat')} inputMode="decimal" placeholder="F g" className="text-xs" />
             </Field>
           </div>
+          <FieldErrorText message={amountError} />
 
           <Field label="Ingredients (optional)">
             <Textarea
               {...form.register('ingredients')}
-              placeholder={'200g chicken breast\n1 red pepper\n1 tbsp olive oil'}
+              placeholder="One per line"
               rows={3}
               className="resize-none text-xs"
             />
@@ -151,7 +163,7 @@ export function MealEditorModal(props: MealEditorModalProps) {
             <span className="italic">
               {props.mode === 'edit'
                 ? `"Change my ${dayLabel} ${MEAL_LABEL[props.meal.mealType].toLowerCase()} to something different"`
-                : `"Add a ${dayLabel} snack to my menu"`}
+                : `"Add a ${dayLabel} ${MEAL_LABEL[props.availableTypes[0] ?? 'snack'].toLowerCase()} to my menu"`}
             </span>{' '}
             — Claude will update it automatically.
           </p>

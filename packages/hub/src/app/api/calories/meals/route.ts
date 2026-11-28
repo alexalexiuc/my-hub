@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { route, created } from '@/lib/api/route';
 import { getMeals, getMealsForDateRange, logMeal } from '@my-hub/shared/services';
 import { MealTypesValues } from '@my-hub/shared/constants';
+import { MealCreateSchema } from './meals.schemas';
 import { isoDateSchema } from '@/lib/schemas/common';
 
 const MealQuerySchema = z.object({
@@ -10,17 +11,6 @@ const MealQuerySchema = z.object({
   dateTo: isoDateSchema.optional(),
   mealType: z.enum(MealTypesValues).optional(),
   limit: z.coerce.number().int().positive().optional(),
-});
-
-const MealCreateSchema = z.object({
-  description: z.string().trim().min(1, 'description is required'),
-  mealType: z.enum(MealTypesValues),
-  date: isoDateSchema.optional(),
-  kcal: z.number().int().nonnegative().optional(),
-  protein: z.number().nonnegative().optional(),
-  carbs: z.number().nonnegative().optional(),
-  fat: z.number().nonnegative().optional(),
-  notes: z.string().optional(),
 });
 
 export const GET = route({ query: MealQuerySchema })(async ({ user, query }) => {

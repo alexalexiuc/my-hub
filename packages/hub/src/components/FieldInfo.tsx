@@ -95,6 +95,8 @@ export function FieldInfo({ children, label, className }: FieldInfoProps) {
 
     function handleEscape(event: KeyboardEvent) {
       if (event.key !== 'Escape') return;
+      // Handled here, so an enclosing Modal does not close on the same key press.
+      event.preventDefault();
       setOpen(false);
       triggerRef.current?.focus();
     }

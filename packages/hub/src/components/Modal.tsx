@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
 import { usePortalTheme } from '@/hooks/usePortalTheme';
@@ -9,8 +9,12 @@ import { Button } from '@/components/Button';
 import { IconButton } from '@/components/IconButton';
 import { XOutlineIcon } from '@/components/icons/XOutlineIcon';
 
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export type ModalProps = {
-  onClose: () => void;
+  /** Called by every close gesture; return `false` when the modal stays open (e.g. it asks "Discard?" first). */
+  onClose: () => void | boolean;
   title: string;
   children: React.ReactNode;
   /** Tailwind class to constrain max-width on desktop, e.g. "md:max-w-[420px]" */
@@ -22,6 +26,11 @@ export type ModalProps = {
   scrollable?: boolean;
   /** When provided, renders a Cancel + Submit footer. */
   onSubmit?: () => void;
+  /**
+   * The id of the `<form>` inside the modal. Its Submit becomes that form's submit button, so Enter
+   * in a field submits too, through the form's own handler — pass it instead of `onSubmit`.
+   */
+  formId?: string;
   submitLabel?: string;
   submitDisabled?: boolean;
   submitLoading?: boolean;
@@ -31,7 +40,8 @@ export type ModalProps = {
  * Responsive modal wrapper.
  * - Mobile (<md): full-screen with header (close button + title), scrollable body, and optional pinned footer.
  * - Desktop (≥md): centred overlay card with backdrop click-to-close and optional inline footer.
- * Locks body scroll while open.
+ * Locks body scroll while open. A labelled `role="dialog"`: Escape closes it, Tab stays inside
+ * it, and focus returns to the opener on close.
  * On mobile the modal always fills the full screen; the keyboard overlays the content and the
  * user scrolls as needed. No viewport-resize tracking — it caused jumpy layout on Android.
  */
@@ -42,14 +52,72 @@ export function Modal({
   className,
   scrollable = true,
   onSubmit,
+  formId,
   submitLabel = 'Save',
   submitDisabled,
   submitLoading,
 }: ModalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const hasFooter = !!onSubmit || !!formId;
+  // The footer sits outside the form: `form` ties the button to it, so the form's handler runs.
+  const submitProps = formId
+    ? ({ type: 'submit', form: formId } as const)
+    : ({ type: 'button', onClick: onSubmit } as const);
   const [themeAnchorRef, themeClassName] = usePortalTheme();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
-  useCloseOnBackButton(onClose);
+  const isTopOverlay = useCloseOnBackButton(onClose);
+
+  /*
+   * Escape closes the topmost overlay only, by the same stack the back button uses. Listened for
+   * on `window`, after `document`, so a dropdown or popover inside the modal that consumes Escape
+   * (and marks it `defaultPrevented`) closes itself without taking the whole form with it.
+   */
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || !isTopOverlay()) return;
+      e.preventDefault();
+      onCloseRef.current();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isTopOverlay]);
+
+  // Focus moves into the dialog on open (unless a field inside already took it with autoFocus)
+  // and goes back to whatever opened it on close, so a keyboard user isn't left on the page behind.
+  // The opener is read during the first render: by the time effects run, a child's autoFocus has
+  // already moved focus into the dialog.
+  const [opener] = useState(() => (typeof document === 'undefined' ? null : (document.activeElement as HTMLElement)));
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const el = containerRef.current;
+      if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [opener]);
+
+  /** Keeps Tab inside the dialog: from the last control it wraps to the first, and back. */
+  function trapTab(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.key !== 'Tab' || !containerRef.current) return;
+    const focusable = [...containerRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+      el => el.getClientRects().length > 0,
+    );
+    if (focusable.length === 0) return;
+    const first = focusable[0]!;
+    const last = focusable[focusable.length - 1]!;
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || active === containerRef.current)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && active === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
 
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -90,9 +158,14 @@ export function Modal({
       {createPortal(
         <div
           ref={containerRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label={title}
+          tabIndex={-1}
+          onKeyDown={trapTab}
           className={cn(
             themeClassName,
-            'modal-shell fixed inset-x-0 top-0 h-dvh z-1000 flex flex-col bg-[var(--card)] md:inset-0 md:h-auto md:items-center md:justify-center md:bg-[var(--overlay)] md:p-4',
+            'modal-shell fixed inset-x-0 top-0 h-dvh z-1000 flex flex-col bg-[var(--card)] outline-hidden md:inset-0 md:h-auto md:items-center md:justify-center md:bg-[var(--overlay)] md:p-4',
           )}
         >
           {/* Desktop backdrop — absolute so it doesn't affect flex layout */}
@@ -126,7 +199,7 @@ export function Modal({
             {/* Desktop title */}
             <div data-layout="desktop" className="mb-4 hidden text-base font-bold text-[var(--text)] md:block">
               <div className="flex items-center justify-between">
-                {title}
+                <h2>{title}</h2>
                 <IconButton
                   variant="ghost"
                   label="Close"
@@ -138,7 +211,7 @@ export function Modal({
             </div>
             {children}
             {/* Desktop footer — inside scrollable card, after content */}
-            {onSubmit && (
+            {hasFooter && (
               <div data-layout="desktop" className="mt-4 hidden gap-2 md:flex">
                 <Button
                   type="button"
@@ -150,13 +223,12 @@ export function Modal({
                   Cancel
                 </Button>
                 <Button
-                  type="button"
+                  {...submitProps}
                   size="sm"
                   variant="accent"
                   className="flex-2 py-2.5 text-[13px]"
                   disabled={submitDisabled}
                   loading={submitLoading}
-                  onClick={onSubmit}
                 >
                   {submitLabel}
                 </Button>
@@ -165,7 +237,7 @@ export function Modal({
           </div>
 
           {/* Mobile footer — pinned at bottom of full-screen, outside scrollable area */}
-          {onSubmit && (
+          {hasFooter && (
             <div data-layout="mobile" className="flex shrink-0 gap-2 border-t border-[var(--border)] p-2 md:hidden">
               <Button
                 type="button"
@@ -177,13 +249,12 @@ export function Modal({
                 Cancel
               </Button>
               <Button
-                type="button"
+                {...submitProps}
                 variant="accent"
                 size="sm"
                 className="flex-2 py-2.5 text-[13px]"
                 disabled={submitDisabled}
                 loading={submitLoading}
-                onClick={onSubmit}
               >
                 {submitLabel}
               </Button>

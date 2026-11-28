@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { DatePicker } from './DatePicker';
 
@@ -62,5 +62,30 @@ describe('DatePicker', () => {
     render(<DatePicker month="2026-06-01" dateMode="week" onChange={vi.fn()} minMonth="2026-06-01" />);
     const prevBtn = screen.getByLabelText('Previous week') as HTMLButtonElement;
     expect(prevBtn.disabled).toBe(true);
+  });
+});
+
+describe('DatePicker popover', () => {
+  function openPicker(onChange = vi.fn()) {
+    render(<DatePicker month="2026-06" onChange={onChange} extendedFilters />);
+    fireEvent.click(screen.getByText('2026-06'));
+    expect(screen.getByRole('button', { name: 'Date range' })).toBeTruthy();
+  }
+
+  // It used to stay open over the new period, still showing the old one's picker.
+  it('closes when the arrows step to another period', () => {
+    openPicker();
+    fireEvent.click(screen.getByLabelText('Previous month'));
+    expect(screen.queryByRole('button', { name: 'Date range' })).toBeNull();
+  });
+
+  it('closes on Escape and marks the key handled, so an enclosing modal stays open', () => {
+    openPicker();
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    act(() => {
+      document.dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Date range' })).toBeNull();
   });
 });

@@ -4,8 +4,16 @@ import { upsertCalorieProfile, getLatestMeasurementsPerType } from '@my-hub/shar
 import { omitUndefined } from '@my-hub/shared/utils';
 import { z } from 'zod';
 import { toolResponse } from '../../shared/toolsUtils';
+import { yyyyMmDdSchema } from '../../shared/schemas';
 import { rowToProfile, profileToTargets, buildProfileSnapshot } from '../models/profile';
-import { ActivityLevels, GoalTypes, GymTimesValues, MeasurementTypes, Sexes } from '@my-hub/shared/constants';
+import {
+  ActivityLevels,
+  CalorieInputLimits,
+  GoalTypes,
+  GymTimesValues,
+  MeasurementTypes,
+  Sexes,
+} from '@my-hub/shared/constants';
 import type { GymTime } from '@my-hub/shared/constants';
 
 export const getProfileTool: ToolHandler = async (_input, context) => {
@@ -13,11 +21,18 @@ export const getProfileTool: ToolHandler = async (_input, context) => {
 };
 
 export const UpdateProfileSchema = z.object({
-  age: z.number().int().positive().optional().describe('Age in years'),
+  age: z
+    .number()
+    .int()
+    .min(CalorieInputLimits.ageMin)
+    .max(CalorieInputLimits.ageMax)
+    .optional()
+    .describe('Age in years'),
   sex: z.enum(Sexes).optional().describe('Biological sex for BMR calculation: "male" | "female"'),
   heightCm: z
     .number()
-    .positive()
+    .min(CalorieInputLimits.heightCmMin)
+    .max(CalorieInputLimits.heightCmMax)
     .optional()
     .describe('Height in centimeters (e.g. 175). Stored on profile — only needs to be set once.'),
   activityLevel: z
@@ -34,15 +49,13 @@ export const UpdateProfileSchema = z.object({
     ),
   goalWeeklyRateKg: z
     .number()
-    .positive()
-    .max(2)
+    .min(CalorieInputLimits.weeklyRateKgMin)
+    .max(CalorieInputLimits.weeklyRateKgMax)
     .optional()
     .describe(
       'Weekly loss or gain rate in kg (e.g. 0.5 for half a kg/week). Required when goalType is weight_loss or weight_gain.',
     ),
-  goalStartDate: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
+  goalStartDate: yyyyMmDdSchema
     .optional()
     .describe(
       'YYYY-MM-DD the current goal run started from. This is the fixed point progress is measured against, so a ' +
@@ -52,12 +65,14 @@ export const UpdateProfileSchema = z.object({
     ),
   goalStartWeightKg: z
     .number()
-    .positive()
+    .min(CalorieInputLimits.weightKgMin)
+    .max(CalorieInputLimits.weightKgMax)
     .optional()
     .describe('Weight in kg at goalStartDate. Pass together with goalStartDate when restarting a goal run.'),
   goalTargetWeightKg: z
     .number()
-    .positive()
+    .min(CalorieInputLimits.weightKgMin)
+    .max(CalorieInputLimits.weightKgMax)
     .optional()
     .nullable()
     .describe(
@@ -70,6 +85,7 @@ export const UpdateProfileSchema = z.object({
     .number()
     .int()
     .positive()
+    .max(CalorieInputLimits.dailyKcalMax)
     .optional()
     .nullable()
     .describe('Override: explicit minimum daily calories floor (optional). Pass null to clear.'),
@@ -77,6 +93,7 @@ export const UpdateProfileSchema = z.object({
     .number()
     .int()
     .positive()
+    .max(CalorieInputLimits.dailyKcalMax)
     .optional()
     .nullable()
     .describe(
@@ -86,6 +103,7 @@ export const UpdateProfileSchema = z.object({
     .number()
     .int()
     .positive()
+    .max(CalorieInputLimits.dailyMacroGMax)
     .optional()
     .nullable()
     .describe('Daily protein target in grams (e.g. 150). Pass null to clear.'),
@@ -93,6 +111,7 @@ export const UpdateProfileSchema = z.object({
     .number()
     .int()
     .positive()
+    .max(CalorieInputLimits.dailyMacroGMax)
     .optional()
     .nullable()
     .describe('Daily carbohydrate target in grams (e.g. 250). Pass null to clear.'),
@@ -100,6 +119,7 @@ export const UpdateProfileSchema = z.object({
     .number()
     .int()
     .positive()
+    .max(CalorieInputLimits.dailyMacroGMax)
     .optional()
     .nullable()
     .describe('Daily fat target in grams (e.g. 80). Pass null to clear.'),
@@ -114,6 +134,7 @@ export const UpdateProfileSchema = z.object({
     .number()
     .int()
     .nonnegative()
+    .max(CalorieInputLimits.dailyKcalMax)
     .optional()
     .nullable()
     .describe(

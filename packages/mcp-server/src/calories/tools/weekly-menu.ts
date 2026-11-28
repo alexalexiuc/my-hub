@@ -12,6 +12,7 @@ import {
   replaceShoppingListItems,
 } from '@my-hub/shared/services';
 import {
+  CalorieInputLimits,
   MealTypesValues,
   DaysOfWeek,
   DAY_LABELS_SHORT,
@@ -26,13 +27,13 @@ import type { ToolHandler } from '../../shared/types';
 import { rowToProfile, profileToTargets } from '../models/profile';
 import {
   localDateString,
-  startOfWeekMonday,
-  dateToString,
   dayOfWeekMon0,
+  firstPlannableDay,
   weekdayCalorieTargets,
   dayTargetStatus,
   hasDuplicateMealSlot,
   logger,
+  UserInputError,
 } from '@my-hub/shared/utils';
 
 // ---------------------------------------------------------------------------
@@ -52,7 +53,10 @@ const MenuMealSchema = z.object({
     .enum(DaysOfWeek)
     .describe('Day of week: 0=Monday, 1=Tuesday, 2=Wednesday, 3=Thursday, 4=Friday, 5=Saturday, 6=Sunday'),
   mealType: mealTypeSchema,
-  description: z.string().describe('What to eat, e.g. "Grilled salmon with quinoa and broccoli"'),
+  description: z
+    .string()
+    .max(CalorieInputLimits.descriptionLength)
+    .describe('What to eat, e.g. "Grilled salmon with quinoa and broccoli"'),
   ingredients: z
     .array(z.string())
     .optional()
@@ -62,10 +66,10 @@ const MenuMealSchema = z.object({
         'the week (that is what shoppingList is for). Optional, but include it whenever the dish needs cooking so ' +
         'the user can shop and cook from the menu itself.',
     ),
-  kcal: z.number().int().positive().optional().describe('Estimated calories'),
-  protein: z.number().positive().optional().describe('Protein in grams'),
-  carbs: z.number().positive().optional().describe('Carbohydrates in grams'),
-  fat: z.number().positive().optional().describe('Fat in grams'),
+  kcal: z.number().int().positive().max(CalorieInputLimits.mealKcal).optional().describe('Estimated calories'),
+  protein: z.number().nonnegative().max(CalorieInputLimits.mealMacroG).optional().describe('Protein in grams'),
+  carbs: z.number().nonnegative().max(CalorieInputLimits.mealMacroG).optional().describe('Carbohydrates in grams'),
+  fat: z.number().nonnegative().max(CalorieInputLimits.mealMacroG).optional().describe('Fat in grams'),
 });
 
 const menuIdSchema = z.string().describe('The menuId of the weekly menu. Get it from calories_get_weekly_menu.');
@@ -87,8 +91,12 @@ export const PlanWeekSchema = z.object({
   weekStart: yyyyMmDdSchema.describe(
     'The Monday of the target week in YYYY-MM-DD format. Use the upcoming Monday for "next week", or the current Monday for "this week".',
   ),
-  title: z.string().optional().describe('Optional menu title, e.g. "High protein week"'),
-  prepNotes: z.string().optional().describe(`${PREP_NOTES_DESC} Optional.`),
+  title: z
+    .string()
+    .max(CalorieInputLimits.notesLength)
+    .optional()
+    .describe('Optional menu title, e.g. "High protein week"'),
+  prepNotes: z.string().max(CalorieInputLimits.notesLength).optional().describe(`${PREP_NOTES_DESC} Optional.`),
   shoppingList: z
     .array(z.string())
     .optional()
@@ -152,10 +160,8 @@ export const planWeekTool: ToolHandler<typeof PlanWeekSchema.shape> = async (inp
   // Compute today's date and day-of-week in the user's timezone
   const todayDate = localDateString(context.timezone);
   const todayDayOfWeek = dayOfWeekMon0(todayDate);
-  const currentWeekStart = dateToString(startOfWeekMonday(new Date(todayDate + 'T00:00:00')));
-  const isCurrentWeek = input.weekStart === currentWeekStart;
-  // For the current week, only plan from today onwards; for future weeks, plan all 7 days
-  const planFromDayOfWeek = isCurrentWeek ? todayDayOfWeek : 0;
+  // The service's cutoff: from today onwards this week, all 7 days of a future week, none of a past one
+  const planFromDayOfWeek = firstPlannableDay(input.weekStart, todayDate);
 
   // Fetch the user's calorie profile and latest weight to compute their daily targets
   const [profileRow, latestMeasurements] = await Promise.all([
@@ -179,7 +185,8 @@ export const planWeekTool: ToolHandler<typeof PlanWeekSchema.shape> = async (inp
   // Judge each planned day against its own range — the shared weekday rule and `dayTargetStatus`
   // the Hub menu uses too, gym-day bonus included, so a correctly planned gym day is never flagged.
   const dailyKcal: Record<number, number> = {};
-  for (const m of input.meals) {
+  // Only the days the service writes: it ignores meals for days that have already passed.
+  for (const m of input.meals.filter(meal => meal.dayOfWeek >= planFromDayOfWeek)) {
     dailyKcal[m.dayOfWeek] = (dailyKcal[m.dayOfWeek] ?? 0) + (m.kcal ?? 0);
   }
   const misses = Object.entries(dailyKcal).flatMap(([day, kcal]): CalorieMiss[] => {
@@ -216,6 +223,8 @@ export const planWeekTool: ToolHandler<typeof PlanWeekSchema.shape> = async (inp
       shoppingList: input.shoppingList,
     });
   } catch (err) {
+    // A rule the plan broke (e.g. a week that doesn't start on a Monday) goes back to the model as is.
+    if (err instanceof UserInputError) throw err;
     logger.error(`[calories] planWeek failed for user ${userId}, week ${input.weekStart}:`, err);
     return toolResponse({
       success: false,
@@ -256,7 +265,7 @@ export const planWeekTool: ToolHandler<typeof PlanWeekSchema.shape> = async (inp
     warnings: warnings.length > 0 ? warnings : null,
     message: !profileRow
       ? `Weekly menu saved for ${menu.weekStart} as a balanced default — no calorie profile is set so meals were not tailored to specific targets. Suggest the user sets up their profile under Calories → Settings.`
-      : `Weekly menu saved for ${menu.weekStart}. The user can view it in the hub under Calories → Weekly Menu.${isCurrentWeek && planFromDayOfWeek > 0 ? ` Only planned from ${DAY_LABELS_SHORT[planFromDayOfWeek]} (today) onwards — past days were skipped.` : ''}${gymDays.length > 0 ? ` Gym days (${gymDays.map(d => DAY_LABELS_SHORT[d]).join(', ')}) have been taken into account — plan higher calories/carbs on those days.${gymTime ? ` Training happens in the ${gymTime}, so place the lighter pre-workout and the recovery meal accordingly.` : ' No training time is set — ask the user when they train so pre/post-workout meals can be placed.'}` : ''}${calorieWarningNote(misses)}`,
+      : `Weekly menu saved for ${menu.weekStart}. The user can view it in the hub under Calories → Weekly Menu.${planFromDayOfWeek > 0 && planFromDayOfWeek < 7 ? ` Only planned from ${DAY_LABELS_SHORT[todayDayOfWeek]} (today) onwards — meals given for days that have passed were ignored, and those days were left as they were.` : ''}${gymDays.length > 0 ? ` Gym days (${gymDays.map(d => DAY_LABELS_SHORT[d]).join(', ')}) have been taken into account — plan higher calories/carbs on those days.${gymTime ? ` Training happens in the ${gymTime}, so place the lighter pre-workout and the recovery meal accordingly.` : ' No training time is set — ask the user when they train so pre/post-workout meals can be placed.'}` : ''}${calorieWarningNote(misses)}`,
   });
 };
 
@@ -367,13 +376,16 @@ export const deleteWeeklyMenuTool: ToolHandler<typeof DeleteWeeklyMenuSchema.sha
 
 export const SetPrepNotesSchema = z.object({
   menuId: menuIdSchema,
-  prepNotes: z.string().describe(`${PREP_NOTES_DESC} Pass an empty string to clear.`),
+  prepNotes: z
+    .string()
+    .max(CalorieInputLimits.notesLength)
+    .describe(`${PREP_NOTES_DESC} Pass an empty string to clear.`),
 });
 
 export const setPrepNotesTool: ToolHandler<typeof SetPrepNotesSchema.shape> = async (input, context) => {
   const { userId } = context;
 
-  const updated = await updateWeeklyMenu(userId, input.menuId, { notes: input.prepNotes.trim() || null });
+  const updated = await updateWeeklyMenu(userId, input.menuId, { notes: input.prepNotes });
 
   if (!updated) {
     return toolResponse({ success: false, message: `Menu ${input.menuId} not found.` });

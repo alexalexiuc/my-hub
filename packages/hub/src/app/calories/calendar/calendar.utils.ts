@@ -31,6 +31,15 @@ export function menuDayStatus(hasMenu: boolean, logged: boolean, dayRelation: Da
   return 'planned';
 }
 
+/** How a screen reader hears a day's menu badge, which sighted users read from its icon and colour. */
+export const MENU_STATUS_LABEL: Record<MenuDayStatus, string | null> = {
+  none: null,
+  planned: 'menu planned',
+  pending: 'menu not logged yet',
+  logged: 'menu logged',
+  missed: 'menu not logged',
+};
+
 /** Semantic color for a menu-day status — shared by the desktop corner badge and the bigger
  * mobile status icon so the two can't drift on which color represents which state. `none` never
  * renders, so it carries no tone. */

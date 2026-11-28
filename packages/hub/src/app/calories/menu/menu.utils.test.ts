@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   formatKcalRange,
   initialMenuWeek,
+  menuAdherence,
   planStatusLabel,
   planWeek,
   rangeBarPositions,
@@ -115,5 +116,25 @@ describe('initialMenuWeek', () => {
   it('falls back to the most recent menu, then to this week', () => {
     expect(initialMenuWeek([{ weekStart: '2026-10-12' }, { weekStart: '2026-10-19' }], thisWeek)).toBe('2026-10-19');
     expect(initialMenuWeek([], thisWeek)).toBe(thisWeek);
+  });
+});
+
+describe('menuAdherence', () => {
+  const lunch = { mealType: 'lunch' as const };
+  const dinner = { mealType: 'dinner' as const };
+
+  // Monday half logged: the bar shows partial credit, while only fully logged days are counted.
+  it('gives the bar partial credit and counts only complete days', () => {
+    const byDay = { 0: [lunch, dinner], 1: [lunch] };
+    expect(menuAdherence(byDay, { '0:lunch': true })).toEqual({ daysWithMeals: 2, fullyLoggedDays: 0, pct: 25 });
+    expect(menuAdherence(byDay, { '0:lunch': true, '0:dinner': true, '1:lunch': true })).toEqual({
+      daysWithMeals: 2,
+      fullyLoggedDays: 2,
+      pct: 100,
+    });
+  });
+
+  it('ignores days with nothing planned', () => {
+    expect(menuAdherence({}, {})).toEqual({ daysWithMeals: 0, fullyLoggedDays: 0, pct: 0 });
   });
 });

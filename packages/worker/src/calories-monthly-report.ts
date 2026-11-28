@@ -20,7 +20,7 @@ export async function sendCaloriesMonthlyReports(): Promise<void> {
 
   for (const userId of userIds) {
     try {
-      const data = await fetchMonthlyReportCaloriesData(userId, monthStart);
+      const data = await fetchMonthlyReportCaloriesData(userId, monthStart, { periodOver: true });
       if (!data) {
         skipped++;
         continue;

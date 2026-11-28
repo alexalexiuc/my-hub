@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { fetchWeeklyReportCaloriesData, fetchMonthlyReportCaloriesData } from './report-data';
 
 vi.mock('./meals.js', () => ({ getMealsForDateRange: vi.fn() }));
@@ -118,6 +118,19 @@ describe('fetchWeeklyReportCaloriesData', () => {
     ] as any);
     const result = await fetchWeeklyReportCaloriesData('u1', WEEK_START);
     expect(result).toBeNull();
+  });
+
+  // The same rule as the monthly report: a week with only today logged has nothing finished to
+  // judge, and the preview rendered a report of "In progress" days instead of the empty state.
+  it('returns null when the only logged day is today, still in progress', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-03-30T12:00:00Z')); // the week's Monday
+    vi.mocked(getMealsForDateRange).mockResolvedValue([makeMeal('2026-03-30', 1800)] as any);
+    try {
+      expect(await fetchWeeklyReportCaloriesData('u1', WEEK_START)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps the goal direction for a gain goal with no rate set', async () => {
@@ -431,5 +444,76 @@ describe('fetchMonthlyReportCaloriesData', () => {
     vi.mocked(getMealsForDateRange).mockResolvedValue([makeMeal('2026-03-10', 1800)] as any);
     const result = await fetchMonthlyReportCaloriesData('u1', MONTH_START);
     expect(result!.goalMaxCalories).toBe(2000);
+  });
+});
+
+// ─── A period still in progress ──────────────────────────────────────────────
+
+describe('reports for a period in progress', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.mocked(findUserById).mockResolvedValue(mockUser as any);
+    vi.mocked(getCalorieProfile).mockResolvedValue(mockProfile as any);
+    vi.mocked(getMeasurements).mockResolvedValue([]);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('marks today and later as in progress in the week, and dates the snapshot today', async () => {
+    vi.setSystemTime(new Date('2026-04-01T12:00:00Z')); // a Wednesday in the week of Mar 30
+    vi.mocked(getMealsForDateRange).mockResolvedValue([
+      makeMeal('2026-03-30', 1800),
+      makeMeal('2026-04-01', 600),
+    ] as any);
+
+    const result = await fetchWeeklyReportCaloriesData('u1', WEEK_START);
+
+    expect(result!.days.map(d => d.inProgress)).toEqual([false, false, true, true, true, true, true]);
+    expect(result!.asOf).toBe('2026-04-01');
+  });
+
+  // The same rule Progress uses: today's half-eaten day is not a logged day, a day below the
+  // floor is not on target, and the streak counts days on target rather than days logged.
+  it('judges only finished days, against both ends of the range', async () => {
+    vi.setSystemTime(new Date('2026-03-05T12:00:00Z'));
+    vi.mocked(getMealsForDateRange).mockResolvedValue([
+      makeMeal('2026-03-01', 1800), // on target
+      makeMeal('2026-03-02', 1800), // on target
+      makeMeal('2026-03-03', 900), // under the 1,500 floor
+      makeMeal('2026-03-04', 1900), // on target
+      makeMeal('2026-03-05', 400), // today: not judged
+    ] as any);
+
+    const result = await fetchMonthlyReportCaloriesData('u1', MONTH_START);
+
+    expect(result!.finishedDays).toBe(4);
+    expect(result!.daysLogged).toBe(4);
+    expect(result!.daysOnTarget).toBe(3);
+    expect(result!.longestStreak).toBe(2);
+    expect(result!.avgDailyKcal).toBe(1600); // (1800 + 1800 + 900 + 1900) / 4
+    expect(result!.monthlyDeficit).toBe(4 * 2000 - 6400);
+  });
+
+  it('shows no report for a month whose only logged day is today', async () => {
+    vi.setSystemTime(new Date('2026-03-01T12:00:00Z'));
+    vi.mocked(getMealsForDateRange).mockResolvedValue([makeMeal('2026-03-01', 400)] as any);
+
+    expect(await fetchMonthlyReportCaloriesData('u1', MONTH_START)).toBeNull();
+  });
+
+  // The worker sends at 08:00 server time, when a user west of UTC is still on the period's last day.
+  it("judges every day of a period the worker reports as over, whatever the user's own today", async () => {
+    vi.setSystemTime(new Date('2026-04-06T08:00:00Z')); // Monday 08:00 UTC
+    vi.mocked(findUserById).mockResolvedValue({ ...mockUser, timezone: 'Pacific/Honolulu' } as any); // still Sunday
+    vi.mocked(getMealsForDateRange).mockResolvedValue([makeMeal('2026-04-05', 1800)] as any);
+
+    const week = await fetchWeeklyReportCaloriesData('u1', WEEK_START, { periodOver: true });
+    expect(week!.days.every(d => !d.inProgress)).toBe(true);
+    expect(week!.asOf).toBeUndefined();
+
+    vi.setSystemTime(new Date('2026-04-01T08:00:00Z'));
+    vi.mocked(getMealsForDateRange).mockResolvedValue([makeMeal('2026-03-31', 1800)] as any);
+    const month = await fetchMonthlyReportCaloriesData('u1', MONTH_START, { periodOver: true });
+    expect(month!.finishedDays).toBeUndefined(); // a whole month, not "so far"
+    expect(month!.daysLogged).toBe(1);
   });
 });

@@ -20,6 +20,8 @@ function ReportsContent() {
         {TABS.map(t => (
           <button
             key={t}
+            type="button"
+            aria-pressed={tab === t}
             onClick={() => router.replace(`/calories/reports?tab=${t}`, { scroll: false })}
             className={cn(
               'flex-1 rounded-lg py-2 text-sm font-medium capitalize transition-colors',

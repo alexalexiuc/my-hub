@@ -67,7 +67,7 @@ test.describe('Finances - Journey', () => {
       await page.getByTitle('Add account').click();
       await page.getByLabel('Name', { exact: true }).fill(ccName);
       await page.getByLabel('Type').click();
-      await page.getByRole('button', { name: '💳 Credit Card', exact: true }).click();
+      await page.getByRole('option', { name: '💳 Credit Card', exact: true }).click();
       await page.getByLabel('Credit Limit').fill('5000');
       await page.getByLabel('Opening Balance').fill('200');
       const createCcRes = page.waitForResponse(
@@ -84,7 +84,7 @@ test.describe('Finances - Journey', () => {
       await page.getByTitle('Add account').click();
       await page.getByLabel('Name', { exact: true }).fill(goalName);
       await page.getByLabel('Type').click();
-      await page.getByRole('button', { name: '🎯 Goal', exact: true }).click();
+      await page.getByRole('option', { name: '🎯 Goal', exact: true }).click();
       await page.getByLabel('Target Amount').fill('10000');
       await page.getByLabel('Opening Balance').fill('500');
       await page.getByRole('button', { name: 'Create Account' }).click();
@@ -155,7 +155,7 @@ test.describe('Finances - Journey', () => {
       await page.locator('[data-layout="desktop"] button[data-value]').filter({ hasText: expenseCatName }).click();
       // "Supermarket" was pre-seeded via API — select it from autocomplete suggestions
       await page.getByPlaceholder('e.g. Kaufland, Netflix…').fill('Super');
-      await page.getByRole('button', { name: 'Supermarket' }).first().click();
+      await page.getByRole('option', { name: 'Supermarket' }).first().click();
       await page.getByRole('button', { name: 'Save Expense' }).click();
       await page.waitForLoadState('networkidle');
 
@@ -172,10 +172,10 @@ test.describe('Finances - Journey', () => {
 
       // Fuzzy search: typing a prefix narrows the dropdown
       await page.getByPlaceholder('e.g. Kaufland, Netflix…').fill('Super');
-      await expect(page.getByRole('button', { name: 'Supermarket' }).first()).toBeVisible();
+      await expect(page.getByRole('option', { name: 'Supermarket' }).first()).toBeVisible();
 
       // Clicking the suggestion fills the payee field
-      await page.getByRole('button', { name: 'Supermarket' }).first().click();
+      await page.getByRole('option', { name: 'Supermarket' }).first().click();
       await expect(page.getByPlaceholder('e.g. Kaufland, Netflix…')).toHaveValue('Supermarket');
 
       // Close modal without saving

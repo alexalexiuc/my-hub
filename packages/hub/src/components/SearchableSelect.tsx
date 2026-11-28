@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/Button';
 import { Input } from '@/components/Input';
@@ -98,6 +98,9 @@ export function SearchableSelect({
   const [menuAbove, setMenuAbove] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const isMobile = useIsMobile();
+  const listboxId = useId();
+  // Keyboard highlight within the open list (-1: none). Arrow keys move it, Enter picks it.
+  const [highlight, setHighlight] = useState(-1);
 
   const selectedLabel = String(options.find(o => o.id === value)?.value ?? '');
   const [searchQuery, setSearchQuery] = useState('');
@@ -107,6 +110,14 @@ export function SearchableSelect({
   function closeDropdown() {
     setOpen(false);
     setSearchQuery('');
+    setHighlight(-1);
+  }
+
+  function pick(item: DropdownOption) {
+    onChange(item);
+    setSearchQuery('');
+    setHighlight(-1);
+    if (closeOnChange) setOpen(false);
   }
 
   const fuseInstance = useMemo(() => buildDropdownFuse(options, fuse), [options, fuse]);
@@ -117,6 +128,8 @@ export function SearchableSelect({
     const matches = applyDropdownFilter(options, trimmedQuery, searchable, fuseInstance);
     return typeof maxResults === 'number' ? matches.slice(0, maxResults) : matches;
   }, [searchable, trimmedQuery, options, fuseInstance, maxResults]);
+  // The highlight follows the list as it filters: never past its end.
+  const activeIndex = Math.min(highlight, results.length - 1);
 
   const showCreateOption = useMemo(() => {
     if (!createOption) return false;
@@ -141,7 +154,9 @@ export function SearchableSelect({
     setMenuAbove(containerBottom - rect.bottom < 220);
   }, [open, isMobile]);
 
+  // Listen only while the list is open: a closed one has nothing to close.
   useEffect(() => {
+    if (!open) return;
     function handlePointerOutside(event: MouseEvent | TouchEvent) {
       if (isMobile) return;
       if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
@@ -150,7 +165,10 @@ export function SearchableSelect({
     }
 
     function handleEscape(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
+      // Only an open list consumes Escape. Marking it handled stops an enclosing Modal from
+      // closing on the same key press, which would throw away the whole form.
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        event.preventDefault();
         closeDropdown();
       }
     }
@@ -164,7 +182,49 @@ export function SearchableSelect({
       document.removeEventListener('touchstart', handlePointerOutside);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [isMobile]);
+  }, [open, isMobile]);
+
+  const listVisible =
+    !isMobile && open && (results.length > 0 || showCreateOption || (trimmedQuery.length > 0 && !!noResultsText));
+  const optionId = (index: number) => `${listboxId}-opt-${index}`;
+
+  /** Arrow keys walk the list, Enter picks the highlighted option. Escape is handled above. */
+  function handleListKeys(event: React.KeyboardEvent<HTMLInputElement | HTMLButtonElement>) {
+    inputProps?.onKeyDown?.(event as React.KeyboardEvent<HTMLInputElement>);
+    if (isMobile || event.defaultPrevented) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (!open) {
+        setOpen(true);
+        return;
+      }
+      if (results.length === 0) return;
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      // From no highlight, ArrowDown starts at the first option and ArrowUp at the last.
+      const fresh = step > 0 ? 0 : results.length - 1;
+      setHighlight(activeIndex < 0 ? fresh : (activeIndex + step + results.length) % results.length);
+    } else if (event.key === 'Enter' && open && activeIndex >= 0 && results[activeIndex]) {
+      event.preventDefault();
+      pick(results[activeIndex]);
+    }
+  }
+
+  // Keep the highlighted option in view.
+  useEffect(() => {
+    if (activeIndex < 0) return;
+    document.getElementById(optionId(activeIndex))?.scrollIntoView?.({ block: 'nearest' });
+  }, [activeIndex]);
+
+  // Shared by both triggers. The search input is a `combobox`; the non-searchable trigger stays a
+  // button, which with `aria-haspopup="listbox"` is already the correct pattern for a button that
+  // opens a list.
+  const listTriggerProps = {
+    'aria-expanded': listVisible,
+    'aria-controls': listboxId,
+    'aria-haspopup': 'listbox' as const,
+    'aria-activedescendant': listVisible && activeIndex >= 0 ? optionId(activeIndex) : undefined,
+    onKeyDown: handleListKeys,
+  };
 
   return (
     <div ref={rootRef} className="relative">
@@ -203,6 +263,9 @@ export function SearchableSelect({
             autoCorrect={inputProps?.autoCorrect ?? 'off'}
             autoCapitalize={inputProps?.autoCapitalize ?? 'none'}
             spellCheck={inputProps?.spellCheck ?? false}
+            {...listTriggerProps}
+            role="combobox"
+            aria-autocomplete="list"
             placeholder={inputPlaceholder}
             variant="ghost"
             className={cn('w-full text-[15px]', canClear && 'pr-7', inputClassName)}
@@ -213,6 +276,7 @@ export function SearchableSelect({
             variant="transparent"
             size="xs"
             onClick={() => setOpen(prev => !prev)}
+            {...listTriggerProps}
             className={cn(
               'flex w-full cursor-pointer items-center justify-between gap-1 rounded-none p-0 text-left font-normal',
               canClear && 'pr-7',
@@ -250,31 +314,35 @@ export function SearchableSelect({
         )}
       </div>
 
-      {!isMobile && open && (results.length > 0 || showCreateOption || (trimmedQuery.length > 0 && noResultsText)) && (
+      {listVisible && (
         <div
+          id={listboxId}
+          role="listbox"
           className={cn(
             'absolute left-0 right-0 z-20 max-h-[200px] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--card2)] shadow-lg',
             menuAbove ? 'bottom-full mb-1' : 'top-full mt-1',
             menuClassName,
           )}
         >
-          {results.map(item => (
+          {results.map((item, index) => (
             <Button
               key={item.id}
+              id={optionId(index)}
               type="button"
+              role="option"
+              aria-selected={item.id === value}
+              tabIndex={-1}
               variant="transparent"
               size="xs"
               data-value={String(item.value)}
               onMouseDown={event => {
                 event.preventDefault();
-                onChange(item);
-                setSearchQuery('');
-                if (closeOnChange) {
-                  setOpen(false);
-                }
+                pick(item);
               }}
+              onMouseEnter={() => setHighlight(index)}
               className={cn(
                 'flex w-full items-center gap-2 rounded-none px-3 py-[8px] text-left text-[13px] font-normal text-[var(--text)] hover:bg-[var(--card3)]',
+                index === activeIndex && 'bg-[var(--card3)]',
                 optionClassName,
               )}
             >

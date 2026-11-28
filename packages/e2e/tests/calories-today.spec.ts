@@ -258,15 +258,17 @@ test.describe('Calories — Today page', () => {
   });
 
   test('left open past midnight, moves on to the new day when you come back', async ({ page }) => {
+    // Played one day back — the page opens at 23:59 yesterday and the new day is today — because
+    // the meals API refuses a meal dated in the future, which a 'tomorrow' fixture would be.
     const today = dateToString(new Date());
-    const tomorrow = shiftDateStr(today, 1);
-    const name = uniqueMeal('First thing tomorrow');
+    const yesterday = shiftDateStr(today, -1);
+    const name = uniqueMeal('First thing in the new day');
     await page.request.post('/api/calories/meals', {
-      data: { description: name, mealType: 'breakfast', date: tomorrow, kcal: 300 },
+      data: { description: name, mealType: 'breakfast', date: today, kcal: 300 },
     });
 
-    // ── 1. Open the page a minute before midnight: today, with nothing logged ──
-    await page.clock.install({ time: new Date(`${today}T23:59:00`) });
+    // ── 1. Open the page a minute before midnight: that day, with nothing logged ──
+    await page.clock.install({ time: new Date(`${yesterday}T23:59:00`) });
     await page.goto('/calories');
     await expect(page.getByText(/no meals logged today/i)).toBeVisible();
     await expect(page.locator('[data-layout="desktop"]').getByText(name)).toHaveCount(0);

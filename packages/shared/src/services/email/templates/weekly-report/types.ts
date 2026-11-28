@@ -16,6 +16,14 @@ export interface DayData {
    * hundreds of calories over, and named it the week's worst day.
    */
   target: number;
+  /** This day's calorie floor, gym-day bonus included. A day below it isn't on target. Absent: no floor. */
+  min?: number | null;
+  /**
+   * The day is today or later for the user, so it isn't over yet. Such a day is shown but never
+   * judged: scoring breakfast as a finished day reported "1/1 on target, 1,312 under" on a Monday
+   * morning. Absent means finished.
+   */
+  inProgress?: boolean;
 }
 
 export interface WeightPoint {
@@ -55,6 +63,8 @@ export interface WeeklyReportData {
   latestMeasurements: Record<string, number | null>;
   /** Most recent weight measurement from the week prior (for delta) */
   priorWeekWeight: number | null;
+  /** The user's today (YYYY-MM-DD) when the report was built, so a week in progress isn't dated past it. Absent: the week is over. */
+  asOf?: string;
   userEmail: string;
 }
 

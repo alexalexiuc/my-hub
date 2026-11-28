@@ -9,6 +9,7 @@
  *   updateMeasurement    — patches type/value/date/notes on one measurement
  *   deleteMeasurement    — deletes a single measurement by id + userId
  *   deleteAllUserMeasurements — bulk delete all measurements for a user
+ *   MeasurementInputError — an out-of-range value, or a date that isn't a real, non-future day
  */
 import { and, desc, eq, between } from 'drizzle-orm';
 import { db } from '../../db/client';
@@ -19,6 +20,47 @@ import { measurementTypeDefinitionsByKey } from '../../constants';
 import { omitUndefined } from '../../utils/objects';
 import { MeasurementTypes } from '../../constants';
 import { freezeDayTargets } from '../calories/day-targets';
+import { UserInputError } from '../../utils/errors';
+import { currentDateString, earliestPossibleTodayStr, isIsoDateStr, latestPossibleTodayStr } from '../../utils/dates';
+import { measurementValueError } from '../../utils/measurements';
+import { findUserById } from '../users/users';
+
+/** Thrown for a measurement that cannot be a real reading: out of its type's range, or not on a real, past day. */
+export class MeasurementInputError extends UserInputError {}
+
+/*
+ * The date column is text, so "garbage" sorted after every real date and became the "latest"
+ * weigh-in: one bad automation call set every calorie target from a weight of −90. Every write
+ * path (Hub, automation, MCP) comes through here, so the rule holds whichever one is used.
+ */
+function assertValidMeasurement(item: { typeKey?: MeasurementTypeKey; value?: number; date?: string }): void {
+  if (item.date !== undefined) {
+    if (!isIsoDateStr(item.date)) throw new MeasurementInputError(`"${item.date}" is not a real date (YYYY-MM-DD)`);
+    if (item.date > latestPossibleTodayStr()) {
+      throw new MeasurementInputError(`A measurement can't be dated in the future (${item.date})`);
+    }
+  }
+  const valueError =
+    item.value !== undefined && item.typeKey !== undefined ? measurementValueError(item.typeKey, item.value) : null;
+  if (valueError) throw new MeasurementInputError(valueError);
+}
+
+/**
+ * Validates measurements about to be written for `userId`. A date that is today somewhere on
+ * Earth but tomorrow for the user is judged by their own today: the UTC+14 bound alone let a
+ * user in UTC−5 log tomorrow's weigh-in on a Monday evening. Older dates need no lookup.
+ */
+async function assertValidMeasurements(
+  userId: string,
+  items: { typeKey?: MeasurementTypeKey; value?: number; date?: string }[],
+): Promise<void> {
+  items.forEach(assertValidMeasurement);
+  const latest = items.reduce<string>((max, i) => (i.date !== undefined && i.date > max ? i.date : max), '');
+  if (latest <= earliestPossibleTodayStr()) return;
+  if (latest > currentDateString((await findUserById(userId))?.timezone)) {
+    throw new MeasurementInputError(`A measurement can't be dated in the future (${latest})`);
+  }
+}
 
 export interface GetMeasurementsFilter {
   typeKey?: MeasurementTypeKey;
@@ -48,7 +90,9 @@ function roundMeasurementValue(value: number): number {
   return Math.round(value * 10000) / 10000;
 }
 
+/** Inserts one body measurement; throws `MeasurementInputError` for an implausible value or a bad or future date. */
 export async function logMeasurement(data: Omit<NewBodyMeasurement, 'id' | 'createdAt'>): Promise<BodyMeasurement> {
+  await assertValidMeasurements(data.userId, [data]);
   // A new weigh-in moves every live calorie range; past days keep the one they had.
   if (data.typeKey === MeasurementTypes.Weight) await freezeDayTargets(data.userId);
   const [row] = await db
@@ -68,6 +112,7 @@ export async function logMeasurementsBatch(
   items: Array<{ typeKey: MeasurementTypeKey; value: number; date: string; notes?: string }>,
   entrySource: MeasurementEntrySource,
 ): Promise<BodyMeasurement[]> {
+  await assertValidMeasurements(userId, items);
   if (items.some(i => i.typeKey === MeasurementTypes.Weight)) await freezeDayTargets(userId);
   const now = new Date();
   const rows = await db
@@ -169,15 +214,35 @@ export async function updateMeasurement(
   userId: string,
   data: Partial<Pick<BodyMeasurement, 'typeKey' | 'value' | 'date' | 'notes'>>,
 ): Promise<BodyMeasurement | null> {
+  // Type and value are judged together, so a patch carrying only one is completed from the row:
+  // a new value against the stored type, and a new type against the stored value (turning 8,000
+  // steps into a weight must not produce an 8,000 kg weigh-in).
+  const stored =
+    (data.value === undefined) !== (data.typeKey === undefined) ? await queryStoredTypeAndValue(id, userId) : null;
+  await assertValidMeasurements(userId, [
+    { ...data, typeKey: data.typeKey ?? stored?.typeKey, value: data.value ?? stored?.value },
+  ]);
   // The row may be (or become) a weigh-in, which only a read would tell; freezing first keeps past
   // ranges put, and after the first freeze it stores at most the days since the last one.
   await freezeDayTargets(userId);
   const [row] = await db
     .update(bodyMeasurements)
-    .set(omitUndefined(data))
+    // Rounded like a new entry, so an edit stores no float noise either.
+    .set(omitUndefined({ ...data, value: data.value === undefined ? undefined : roundMeasurementValue(data.value) }))
     .where(and(eq(bodyMeasurements.id, id), eq(bodyMeasurements.userId, userId)))
     .returning();
-  return row ?? null;
+  return row ? { ...row, value: roundMeasurementValue(row.value) } : null;
+}
+
+async function queryStoredTypeAndValue(
+  id: number,
+  userId: string,
+): Promise<{ typeKey: MeasurementTypeKey; value: number } | undefined> {
+  const [row] = await db
+    .select({ typeKey: bodyMeasurements.typeKey, value: bodyMeasurements.value })
+    .from(bodyMeasurements)
+    .where(and(eq(bodyMeasurements.id, id), eq(bodyMeasurements.userId, userId)));
+  return row;
 }
 
 export async function deleteMeasurement(id: number, userId: string): Promise<BodyMeasurement | null> {

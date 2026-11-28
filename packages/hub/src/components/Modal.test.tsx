@@ -122,4 +122,61 @@ describe('Modal', () => {
     await Promise.resolve();
     expect(historyBackSpy).toHaveBeenCalledOnce();
   });
+
+  it('is a modal dialog named by its title', () => {
+    render(
+      <Modal title="Log meal" onClose={vi.fn()}>
+        body
+      </Modal>,
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Log meal' });
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+  });
+
+  it('closes on Escape, but only the topmost modal', () => {
+    const outer = vi.fn();
+    const inner = vi.fn();
+    render(
+      <>
+        <Modal title="Outer" onClose={outer}>
+          outer
+        </Modal>
+        <Modal title="Inner" onClose={inner}>
+          inner
+        </Modal>
+      </>,
+    );
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(inner).toHaveBeenCalledOnce();
+    expect(outer).not.toHaveBeenCalled();
+  });
+
+  it('leaves Escape to a child that already handled it', () => {
+    const onClose = vi.fn();
+    render(
+      <Modal title="Test" onClose={onClose}>
+        body
+      </Modal>,
+    );
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    event.preventDefault();
+    window.dispatchEvent(event);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+  // A field with autoFocus moves focus into the dialog before effects run; the opener must be the
+  // button that was focused when the dialog opened, not that field.
+  it('hands focus back to the opener on close, even when a child autofocuses', async () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    const { unmount } = render(
+      <Modal title="Test" onClose={vi.fn()}>
+        <input autoFocus aria-label="Name" />
+      </Modal>,
+    );
+    expect(document.activeElement).toBe(screen.getByLabelText('Name'));
+    unmount();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
 });

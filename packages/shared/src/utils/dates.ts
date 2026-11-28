@@ -3,6 +3,8 @@
  * - isValidDate(d) — type guard: true if d is a non-NaN Date object
  * - dateToString(d) — format Date as YYYY-MM-DD using local time
  * - currentDateString(timezone?, now?) — explicit alias for localDateString(timezone, now)
+ * - latestPossibleTodayStr(now?) — the furthest-ahead today anywhere (UTC+14), the bound for "no future dates"
+ * - earliestPossibleTodayStr(now?) — the furthest-behind today anywhere (UTC−12): dates up to it have begun everywhere
  * - dateStringDaysAgo(daysAgo, timezone?) — YYYY-MM-DD for N calendar days ago in resolved timezone
  * - localDateString(timezone?, now?) — today (or `now`'s date) as YYYY-MM-DD, resolved via UTC offset / IANA / local
  * - localHour(timezone?) — current hour (0-23) in the resolved timezone
@@ -80,6 +82,25 @@ export function dateToString(d: Date = new Date(), format: SupportedDateFormat =
 /** Returns today's date string (YYYY-MM-DD) in the provided timezone, as of `now` (default: the current time). */
 export function currentDateString(timezone?: string | null, now: Date = new Date()): string {
   return localDateString(timezone, now);
+}
+
+/**
+ * The furthest-ahead calendar date anywhere on Earth as of `now` (UTC+14), as YYYY-MM-DD. A date
+ * after it is in everyone's future, so it is the bound for "no future dates" checks on a server
+ * that doesn't know the user's timezone. The server's UTC date would wrongly refuse a user east
+ * of UTC logging their own today.
+ */
+export function latestPossibleTodayStr(now: Date = new Date()): string {
+  return toUTCDateStr(addHours(now, 14));
+}
+
+/**
+ * The furthest-behind calendar date anywhere on Earth as of `now` (UTC−12), as YYYY-MM-DD. A date
+ * on or before it has begun everywhere, so a "no future dates" check needs the user's timezone
+ * only for a later one.
+ */
+export function earliestPossibleTodayStr(now: Date = new Date()): string {
+  return toUTCDateStr(addHours(now, -12));
 }
 
 /** Returns the date string for N calendar days ago in the provided timezone. */

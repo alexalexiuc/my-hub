@@ -117,7 +117,7 @@ export function MeasurementsSection({ latestMeasurements, measurementTypes, onCh
                   alone left them unreachable on a phone, where there is no hover at all — the
                   entries could be added but never corrected or removed.
                 */}
-                  <div className="absolute right-1.5 top-1.5 flex gap-0.5 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100">
+                  <div className="absolute right-1.5 top-1.5 flex gap-0.5 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
                     <button
                       type="button"
                       onClick={() => setModal(m)}

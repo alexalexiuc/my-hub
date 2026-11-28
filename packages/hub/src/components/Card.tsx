@@ -22,7 +22,9 @@ export function Card({ children, className, style, onClick, compact }: CardProps
       className={cn(
         'bg-[var(--card)] px-4 py-[14px] transition-colors',
         onClick ? 'cursor-pointer' : 'cursor-default',
-        !compact && '-mx-7 rounded-none border-y border-[var(--border)] border-x-0',
+        // Bleeds by exactly the page gutter the layout sets (--page-gutter). A fixed -mx-7 against
+        // a 16px phone gutter made every page 24px wider than the screen, so it panned sideways.
+        !compact && 'mx-[calc(-1*var(--page-gutter,1.75rem))] rounded-none border-y border-[var(--border)] border-x-0',
         compact && 'rounded-[10px] border border-[var(--border)]',
         'md:mx-0 md:rounded-[10px] md:border md:border-[var(--border)]',
         className,

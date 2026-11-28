@@ -190,7 +190,8 @@ const caloriesTools = [
       "(the same ingredients aggregated across the week with quantities — per-meal amounts stay on each meal's " +
       'ingredients field) so the whole week is planned in one go. ' +
       'The menu is saved to the hub and the user can view it under Calories → Weekly Menu. ' +
-      'If a menu already exists for that week it will be replaced. ' +
+      'If a menu already exists for that week it is re-planned in place: days that have already passed keep their ' +
+      'meals and logged ticks, and everything from today on is replaced. ' +
       "The tool returns userTargets and any warnings if days exceed or fall below the user's calorie targets. " +
       'To adjust a single meal afterwards use calories_set_menu_meal; to update just the notes or shopping list use ' +
       'calories_set_prep_notes or calories_set_shopping_list — do not re-plan the whole week.',
@@ -244,8 +245,8 @@ const caloriesTools = [
       'Delete an entire weekly meal plan and all of its meals. ' +
       "Use this when the user wants to clear or remove a whole week's menu. " +
       'Before calling: get the menuId by calling calories_get_weekly_menu (with or without weekStart). ' +
-      'This cannot be undone. To replace a week with a new plan instead, use calories_plan_week (it overwrites ' +
-      'any existing menu for that week). To remove just one meal, use calories_remove_menu_meal.',
+      'This cannot be undone. To replace a week with a new plan instead, use calories_plan_week (it re-plans ' +
+      'that week from today on). To remove just one meal, use calories_remove_menu_meal.',
     inputSchema: DeleteWeeklyMenuSchema.shape,
     annotations: { idempotentHint: true, destructiveHint: true },
     callback: deleteWeeklyMenuTool,

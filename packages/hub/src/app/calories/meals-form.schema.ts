@@ -1,19 +1,39 @@
 import { z } from 'zod';
 import type { MealLog } from '@my-hub/shared/types';
-import { MealTypes, MealTypesValues } from '@my-hub/shared/constants';
+import { CalorieInputLimits, MealTypes, MealTypesValues } from '@my-hub/shared/constants';
 import type { MealType } from '@my-hub/shared/constants';
 import { calculateMacroKcal, defaultMealTypeForHour } from '@my-hub/shared/utils';
 import { optionalNumber } from '@/lib/schemas/common';
 
-export const MealFormSchema = z.object({
-  description: z.string().trim().min(1, 'Description is required'),
-  mealType: z.enum(MealTypesValues as [MealType, ...MealType[]]),
-  kcal: optionalNumber('Calories'),
-  protein: optionalNumber('Protein'),
-  carbs: optionalNumber('Carbs'),
-  fat: optionalNumber('Fat'),
-  notes: z.string(),
-});
+/** A meal's description field, shared by the meal form and the weekly-menu meal form. */
+export const mealDescriptionField = z
+  .string()
+  .trim()
+  .min(1, 'Description is required')
+  .max(CalorieInputLimits.descriptionLength, `At most ${CalorieInputLimits.descriptionLength} characters`);
+
+export const MealFormSchema = z
+  .object({
+    description: mealDescriptionField,
+    mealType: z.enum(MealTypesValues as [MealType, ...MealType[]]),
+    // Whole kcal only, like the API: 100.5 used to be rounded to 101 without a word.
+    kcal: optionalNumber('Calories', { integer: true, max: CalorieInputLimits.mealKcal }),
+    protein: optionalNumber('Protein', { max: CalorieInputLimits.mealMacroG }),
+    carbs: optionalNumber('Carbs', { max: CalorieInputLimits.mealMacroG }),
+    fat: optionalNumber('Fat', { max: CalorieInputLimits.mealMacroG }),
+    notes: z.string().max(CalorieInputLimits.notesLength, `At most ${CalorieInputLimits.notesLength} characters`),
+  })
+  // Blank calories are saved as the macros' total, which can pass the API's cap on its own.
+  .superRefine((values, ctx) => {
+    const derived = kcalFromMacroFields(values);
+    if (derived !== null && derived > CalorieInputLimits.mealKcal) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['kcal'],
+        message: `These macros add up to ${derived} kcal — more than the ${CalorieInputLimits.mealKcal} a meal can have`,
+      });
+    }
+  });
 
 export type MealFormValues = z.infer<typeof MealFormSchema>;
 

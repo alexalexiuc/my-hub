@@ -9,15 +9,14 @@ import { PERIODS, PeriodReport, parsePeriodParam } from '../ReportView';
 
 /**
  * Standalone monthly report — the "view in app" target of the emailed monthly report, which
- * deep-links it with `?monthStart=`. Without the param it opens on the finished month the email
- * covers, unlike the tabbed page which opens on the month in progress.
+ * deep-links it with `?monthStart=`. Without the param it opens on the month in progress, like the
+ * tabbed page and as the spec asks; the email always names the month it covers.
  */
 function MonthlyReportContent() {
-  const initialStart =
-    parsePeriodParam(useSearchParams().get('monthStart')) ?? PERIODS.monthly.step(PERIODS.monthly.current(), -1);
+  const initialStart = parsePeriodParam(useSearchParams().get('monthStart'));
 
   return (
-    <main className="mx-auto max-w-5xl space-y-4 p-8">
+    <main className="mx-auto max-w-3xl space-y-5">
       <PageHeader
         title="Monthly Report"
         backHref="/calories"
@@ -33,7 +32,7 @@ export default function MonthlyReportPage() {
   return (
     <Suspense
       fallback={
-        <main className="mx-auto max-w-5xl p-8">
+        <main className="mx-auto max-w-3xl py-6">
           <p className="text-sm text-[var(--muted)]">Loading…</p>
         </main>
       }

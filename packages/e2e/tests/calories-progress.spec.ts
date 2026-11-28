@@ -11,14 +11,14 @@ function measurementsCard(page: Page) {
     .locator('xpath=ancestor::div[contains(@class,"overflow-hidden")][1]');
 }
 
-/** Opens the measurement modal and selects a type. Type options render as "Label (unit)" buttons. */
+/** Opens the measurement modal and selects a type. Type options render as "Label (unit)" options. */
 async function openMeasurementModal(page: Page, typeLabel: string) {
   await page.getByRole('button', { name: /^add$/i }).click();
   await expect(page.getByPlaceholder(/search types/i)).toBeVisible();
   await page.getByPlaceholder(/search types/i).fill(typeLabel);
-  // SearchableSelect renders filtered options as buttons — click the first match
+  // SearchableSelect renders filtered options as a listbox — click the first match
   await page
-    .getByRole('button', { name: new RegExp(typeLabel, 'i') })
+    .getByRole('option', { name: new RegExp(typeLabel, 'i') })
     .first()
     .click();
 }

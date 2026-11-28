@@ -54,7 +54,9 @@ describe('calories — profile update', () => {
     // height, activity level, AND a current weight reading.
     const weightResult = await client.callTool({
       name: 'calories_log_measurement',
-      arguments: { type: 'weight', value: 80, date: '2099-06-01' },
+      // Dated today (the default), not far in the future: a future-dated reading is refused now,
+      // because one used to become the 'latest' weigh-in every target was computed from.
+      arguments: { type: 'weight', value: 80 },
     });
     const weightData = parseToolResult<LogMeasurementResult>(weightResult);
     seededWeightId = weightData.id;

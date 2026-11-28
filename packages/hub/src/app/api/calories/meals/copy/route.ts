@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { route, created } from '@/lib/api/route';
 import { copyMealsToDate } from '@my-hub/shared/services';
-import { isoDateSchema } from '@/lib/schemas/common';
+import { isoDateSchema, pastOrTodayDateSchema } from '@/lib/schemas/common';
 
 const MealCopySchema = z.object({
   fromDate: isoDateSchema,
-  toDate: isoDateSchema,
+  toDate: pastOrTodayDateSchema,
   /** Refuse (400) when `toDate` already has meals — for "copy yesterday" on an empty day. */
   onlyIfEmpty: z.boolean().optional(),
 });

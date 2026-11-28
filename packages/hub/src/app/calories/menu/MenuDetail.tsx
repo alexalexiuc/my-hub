@@ -5,13 +5,13 @@ import { Card, IconButton, ConfirmModal } from '@/components';
 import { DumbbellIcon, ListChecksOutlineIcon, ShareOutlineIcon, TrashOutlineIcon } from '@/components/icons';
 import { DaysOfWeekValues } from '@my-hub/shared/constants';
 import type { DayOfWeek, GymTime, MealType } from '@my-hub/shared/constants';
-import { dateToString, formatWeekRangeStr } from '@my-hub/shared/utils';
+import { formatWeekRangeStr } from '@my-hub/shared/utils';
 import { ShoppingListModal } from './ShoppingListModal';
 import { ShareMenuModal } from './ShareMenuModal';
 import { DayCard } from './DayCard';
 import { MenuMetaSection } from './MenuMetaSection';
 import { MobileDayView } from './MobileDayView';
-import { dateForDay, formatKcalRange, planStatusLabel, planWeek } from './menu.utils';
+import { dateForDay, formatKcalRange, menuAdherence, planStatusLabel, planWeek } from './menu.utils';
 import { RangeBar } from './RangeBar';
 import type { DayTarget, LoggedMeals } from './menu.utils';
 import type { WeeklyMenu, WeeklyMenuMeal } from './types';
@@ -32,6 +32,8 @@ type MenuDetailProps = {
   onDelete: (menuId: string) => Promise<void>;
   deleting: boolean;
   isCurrentWeek: boolean;
+  /** The user's today (their profile timezone), which the server judges past days by. */
+  today: string;
 };
 
 export function MenuDetail({
@@ -48,6 +50,7 @@ export function MenuDetail({
   onDelete,
   deleting,
   isCurrentWeek,
+  today,
 }: MenuDetailProps) {
   const [showShoppingList, setShowShoppingList] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
@@ -56,31 +59,10 @@ export function MenuDetail({
     (acc[meal.dayOfWeek] ??= []).push(meal);
     return acc;
   }, {});
-  const today = dateToString();
 
   const todayIndex = isCurrentWeek ? DaysOfWeekValues.find(d => dateForDay(menu.weekStart, d) === today) : undefined;
 
-  // Adherence summary: how much of the whole week's plan is logged so far, across every day
-  // that has meals planned — including days later in the week that haven't happened yet
-  // (they count as 0% logged until then, so the bar reflects "how complete is this week",
-  // not just "compliance for days already passed").
-  // Bar uses partial-day credit: each day contributes loggedMeals/plannedMeals to the fill.
-  const adherenceStats = DaysOfWeekValues.reduce(
-    (stats, d) => {
-      const dayMeals = byDay[d] ?? [];
-      if (dayMeals.length === 0) return stats;
-
-      const loggedCount = dayMeals.filter(m => `${d}:${m.mealType}` in loggedMeals).length;
-      return {
-        daysWithMealsCount: stats.daysWithMealsCount + 1,
-        fullyLoggedDaysCount: stats.fullyLoggedDaysCount + (loggedCount === dayMeals.length ? 1 : 0),
-        creditSum: stats.creditSum + loggedCount / dayMeals.length,
-      };
-    },
-    { daysWithMealsCount: 0, fullyLoggedDaysCount: 0, creditSum: 0 },
-  );
-  const { daysWithMealsCount, fullyLoggedDaysCount, creditSum } = adherenceStats;
-  const adherencePct = daysWithMealsCount > 0 ? Math.round((creditSum / daysWithMealsCount) * 100) : 0;
+  const adherence = menuAdherence(byDay, loggedMeals);
 
   // Weekly summary: planned kcal vs. target (macro breakdown deliberately omitted — that
   // tracking already lives in the Today tab).
@@ -183,23 +165,25 @@ export function MenuDetail({
             color={weekPlan.color}
             size="md"
           />
-          {daysWithMealsCount > 0 && (
+          {adherence.daysWithMeals > 0 && (
             <div className="mt-1 flex items-center gap-3">
               <span className="shrink-0 text-xs text-[var(--muted)]">Adherence</span>
               <div className="h-1.5 flex-1 rounded-full bg-[var(--card3)]">
                 <div
                   className={`h-full rounded-full transition-all duration-500 ${
-                    adherencePct === 100 ? 'bg-[var(--green)]' : 'bg-[var(--accent)]'
+                    adherence.pct === 100 ? 'bg-[var(--green)]' : 'bg-[var(--accent)]'
                   }`}
-                  style={{ width: `${adherencePct}%` }}
+                  style={{ width: `${adherence.pct}%` }}
                 />
               </div>
               <span
                 className={`shrink-0 text-xs font-semibold ${
-                  adherencePct === 100 ? 'text-[var(--green)]' : 'text-[var(--text)]'
+                  adherence.pct === 100 ? 'text-[var(--green)]' : 'text-[var(--text)]'
                 }`}
               >
-                {fullyLoggedDaysCount}/{daysWithMealsCount} days
+                {/* The percentage is what the bar shows (partial days count); the day count beside
+                    it only counts days fully logged. Alone, "0/7 days" sat next to a part-filled bar. */}
+                {adherence.pct}% · {adherence.fullyLoggedDays}/{adherence.daysWithMeals} days
               </span>
             </div>
           )}

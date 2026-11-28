@@ -16,6 +16,8 @@ import type { CalorieProfile } from '../../types';
 import { GoalTypes } from '../../constants/calories';
 import { currentDateString } from '../../utils/dates';
 import { UserInputError } from '../../utils/errors';
+import { omitUndefined } from '../../utils/objects';
+import { findUserById } from '../users/users';
 import { freezeDayTargets, queryLatestWeightKg } from './day-targets';
 
 /** Thrown for a profile update that contradicts itself, such as a minimum above the maximum. */
@@ -82,7 +84,9 @@ async function goalBaselinePatch(
   const weightKg = await queryLatestWeightKg(userId);
   if (weightKg === null) return {};
 
-  return { goalStartDate: currentDateString(), goalStartWeightKg: weightKg };
+  // The user's own today, like every reader of the baseline: the server's date is a day off
+  // around midnight for anyone not on its timezone.
+  return { goalStartDate: currentDateString((await findUserById(userId))?.timezone), goalStartWeightKg: weightKg };
 }
 
 export async function upsertCalorieProfile(userId: string, updates: ProfileUpdates): Promise<CalorieProfile> {
@@ -103,7 +107,14 @@ export async function upsertCalorieProfile(userId: string, updates: ProfileUpdat
   // Past days keep the range they had before this change.
   await freezeDayTargets(userId);
 
-  const patch = { ...updates, ...(await goalBaselinePatch(userId, updates, existing)), updatedAt: new Date() };
+  // Each day once, in week order: [0, 0, 0] used to be stored as three Mondays.
+  const gymDays = updates.gymDays ? [...new Set(updates.gymDays)].sort((a, b) => a - b) : updates.gymDays;
+  const patch = omitUndefined({
+    ...updates,
+    gymDays,
+    ...(await goalBaselinePatch(userId, updates, existing)),
+    updatedAt: new Date(),
+  });
 
   if (existing) {
     const [row] = await db.update(calorieProfiles).set(patch).where(eq(calorieProfiles.userId, userId)).returning();

@@ -1,8 +1,10 @@
 import { z } from 'zod';
+import { MacroGoalsSchema } from '@/app/api/calories/profile/profile.schemas';
 import type { CalorieProfile } from '@my-hub/shared/types';
 import {
   ActivityLevel,
   ActivityLevels,
+  CalorieInputLimits,
   DaysOfWeek,
   GoalType,
   GoalTypes,
@@ -69,6 +71,17 @@ export const FIELD_INFO = {
     'A ceiling for the daily target. It is also the total that macro percentages are worked out against, so % mode needs it.',
 } as const;
 
+const RANGED_FIELDS = [
+  ['age', CalorieInputLimits.ageMin, CalorieInputLimits.ageMax, 'Age'],
+  ['heightCm', CalorieInputLimits.heightCmMin, CalorieInputLimits.heightCmMax, 'Height'],
+  ['weightKg', CalorieInputLimits.weightKgMin, CalorieInputLimits.weightKgMax, 'Weight'],
+  ['goalWeeklyRateKg', CalorieInputLimits.weeklyRateKgMin, CalorieInputLimits.weeklyRateKgMax, 'Rate'],
+  ['goalTargetWeightKg', CalorieInputLimits.weightKgMin, CalorieInputLimits.weightKgMax, 'Goal weight'],
+  ['goalMinCalories', 0, CalorieInputLimits.dailyKcalMax, 'Min calories'],
+  ['goalMaxCalories', 0, CalorieInputLimits.dailyKcalMax, 'Max calories'],
+  ['gymDayCalorieBonus', 0, CalorieInputLimits.dailyKcalMax, 'Gym-day bonus'],
+] as const;
+
 export const ProfileFormSchema = z
   .object({
     age: z.string(),
@@ -100,6 +113,25 @@ export const ProfileFormSchema = z
   .refine(v => !v.goalMinCalories || !v.goalMaxCalories || Number(v.goalMinCalories) <= Number(v.goalMaxCalories), {
     path: ['goalMinCalories'],
     message: "Min can't be above max",
+  })
+  /*
+   * Ranges are checked here, with a message under the field, and never with native `min`/`max`
+   * attributes. A native constraint blocks submit before React sees it: a stored rate of 2.5 made
+   * Save do nothing at all, with no error and no request.
+   */
+  .superRefine((v, ctx) => {
+    for (const [field, min, max, label] of RANGED_FIELDS) {
+      const raw = v[field].trim();
+      if (raw === '') continue;
+      const n = Number(raw);
+      if (!Number.isFinite(n) || n < min || n > max) {
+        ctx.addIssue({ code: 'custom', path: [field], message: `${label} must be between ${min} and ${max}` });
+      }
+    }
+    // The API takes whole years; 30.5 used to pass here and come back as a 400 toast.
+    if (v.age.trim() !== '' && !Number.isInteger(Number(v.age))) {
+      ctx.addIssue({ code: 'custom', path: ['age'], message: 'Age must be a whole number' });
+    }
   });
 
 export type ProfileFormValues = z.infer<typeof ProfileFormSchema>;
@@ -135,10 +167,12 @@ export function formToProfileBody(values: ProfileFormValues, macroMode: MacroMod
   const macroGrams = (value: string, kcalPerGram: number) =>
     value ? Number(macroMode === '%' ? pctToGrams(value, kcalPerGram, maxCalNum ?? 0) : value) : null;
   return {
-    age: values.age ? Number(values.age) : undefined,
-    sex: values.sex || undefined,
-    heightCm: values.heightCm ? Number(values.heightCm) : undefined,
-    activityLevel: values.activityLevel || undefined,
+    // Blank is null, not undefined: choosing "—" or emptying the field must clear the saved value,
+    // which "leave it alone" brought straight back.
+    age: values.age ? Number(values.age) : null,
+    sex: values.sex || null,
+    heightCm: values.heightCm ? Number(values.heightCm) : null,
+    activityLevel: values.activityLevel || null,
     // Null rather than undefined, so picking "— no goal —" and saving actually clears it
     // instead of being silently ignored as "leave unchanged".
     goalType: values.goalType || null,
@@ -156,4 +190,18 @@ export function formToProfileBody(values: ProfileFormValues, macroMode: MacroMod
     gymTime: values.gymTime || null,
     notes: values.notes.trim() || null,
   };
+}
+
+/**
+ * Macro goals the API would refuse, as field errors, by the API's own rule. Checked on the body
+ * rather than in the schema: in % mode the grams only exist once converted, and 100% fat of a
+ * 20,000 kcal ceiling is 2,222 g.
+ */
+export function macroGoalErrors(
+  body: ReturnType<typeof formToProfileBody>,
+): [field: keyof typeof MacroGoalsSchema.shape, message: string][] {
+  const result = MacroGoalsSchema.safeParse(body);
+  return result.success
+    ? []
+    : result.error.issues.map(i => [i.path[0] as keyof typeof MacroGoalsSchema.shape, i.message]);
 }

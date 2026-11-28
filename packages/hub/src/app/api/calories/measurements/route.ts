@@ -4,19 +4,20 @@ import { getMeasurements, logMeasurement } from '@my-hub/shared/services';
 import type { MeasurementTypeKey } from '@my-hub/shared/types';
 import type { MeasurementEntrySource } from '@my-hub/shared/types';
 import { MeasurementEntrySources, measurementTypeKeys } from '@my-hub/shared/constants';
+import { isoDateSchema } from '@/lib/schemas/common';
 
 const GetQuerySchema = z.object({
   type: z.enum(measurementTypeKeys).optional(),
-  dateFrom: z.string().optional(),
-  dateTo: z.string().optional(),
-  limit: z.coerce.number().int().positive().default(100),
+  dateFrom: isoDateSchema.optional(),
+  dateTo: isoDateSchema.optional(),
+  limit: z.coerce.number().int().positive().max(5000).default(100),
   entrySource: z.enum(MeasurementEntrySources).optional(),
 });
 
 const PostBodySchema = z.object({
   typeKey: z.enum(measurementTypeKeys),
   value: z.number(),
-  date: z.string().optional(),
+  date: isoDateSchema.optional(),
   notes: z.string().optional(),
 });
 

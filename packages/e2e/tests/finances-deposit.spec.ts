@@ -105,7 +105,7 @@ test.describe('Finances – Deposits', () => {
 
     // Type dropdown → Deposit (the deposit fields appear)
     await page.getByLabel('Type').click();
-    await page.getByRole('button', { name: '🔒 Deposit', exact: true }).click();
+    await page.getByRole('option', { name: '🔒 Deposit', exact: true }).click();
 
     await page.getByLabel('Institution').fill('Demo Bank');
     await page.getByLabel('Principal', { exact: true }).fill('5000');
@@ -113,9 +113,9 @@ test.describe('Finances – Deposits', () => {
     await page.getByLabel('Term (months)').fill('12');
     // Interest lands in / funded from: the source account (the only bank account in the budget)
     await page.getByLabel('Interest Lands In').click();
-    await page.getByRole('button', { name: new RegExp(sourceName) }).click();
+    await page.getByRole('option', { name: new RegExp(sourceName) }).click();
     await page.getByLabel('Funded From').click();
-    await page.getByRole('button', { name: new RegExp(sourceName) }).click();
+    await page.getByRole('option', { name: new RegExp(sourceName) }).click();
 
     const createRes = page.waitForResponse(
       res => res.url().endsWith('/api/finances/accounts') && res.request().method() === 'POST',

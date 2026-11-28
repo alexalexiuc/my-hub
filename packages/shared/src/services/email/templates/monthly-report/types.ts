@@ -28,7 +28,14 @@ export interface MonthlyReportData {
   monthLabel: string;
   year: number;
   totalDaysInMonth: number;
+  /**
+   * Days of the month that are over for the user. Below `totalDaysInMonth` only for the month in
+   * progress, whose today and later days are not judged. Absent: the whole month is over.
+   */
+  finishedDays?: number;
+  /** Finished days with calories logged — the same count as Progress's "logged days". */
   daysLogged: number;
+  /** Longest run of on-target days, the same rule as Progress's "best this month". */
   longestStreak: number;
 
   goalMaxCalories: number;

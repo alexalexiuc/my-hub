@@ -8,7 +8,7 @@ const MeasurementIdParamSchema = z.object({ id: z.coerce.number().int().positive
 
 const MeasurementUpdateSchema = z.object({
   typeKey: z.enum(measurementTypeKeys).optional(),
-  value: z.number().nonnegative().optional(),
+  value: z.number().optional(),
   date: isoDateSchema.optional(),
   notes: z.string().nullish(),
 });

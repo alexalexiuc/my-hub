@@ -11,12 +11,19 @@ import { mealTypeOptions } from './menu.utils';
 const MEAL_TYPE_OPTIONS = mealTypeOptions(MealTypesValues);
 
 /** Render metadata for the per-meal macro inputs. */
-const MACRO_FIELDS: { key: MacroKey; placeholder: string; width: string }[] = [
-  { key: 'kcal', placeholder: 'kcal', width: 'w-16' },
-  { key: 'protein', placeholder: 'P g', width: 'w-14' },
-  { key: 'carbs', placeholder: 'C g', width: 'w-14' },
-  { key: 'fat', placeholder: 'F g', width: 'w-14' },
+const MACRO_FIELDS: { key: MacroKey; placeholder: string; label: string; width: string }[] = [
+  { key: 'kcal', placeholder: 'kcal', label: 'Calories', width: 'w-16' },
+  { key: 'protein', placeholder: 'P g', label: 'Protein (g)', width: 'w-14' },
+  { key: 'carbs', placeholder: 'C g', label: 'Carbs (g)', width: 'w-14' },
+  { key: 'fat', placeholder: 'F g', label: 'Fat (g)', width: 'w-14' },
 ];
+
+/** Whole kcal, but grams may be decimal (32.5 g): keep the digits and the first decimal point. */
+function sanitizeAmount(key: MacroKey, value: string): string {
+  if (key === 'kcal') return value.replace(/\D/g, '');
+  const [whole = '', ...rest] = value.replace(/[^\d.]/g, '').split('.');
+  return rest.length ? `${whole}.${rest.join('')}` : whole;
+}
 
 // ---------------------------------------------------------------------------
 // Component
@@ -81,7 +88,9 @@ export function CreateMenuMealEditor({
               <Input
                 key={f.key}
                 value={row[f.key]}
-                onChange={e => onUpdateRow(row.id, { [f.key]: e.target.value.replace(/\D/g, '') })}
+                onChange={e => onUpdateRow(row.id, { [f.key]: sanitizeAmount(f.key, e.target.value) })}
+                inputMode={f.key === 'kcal' ? 'numeric' : 'decimal'}
+                aria-label={f.label}
                 placeholder={f.placeholder}
                 className={`${f.width} text-xs`}
               />

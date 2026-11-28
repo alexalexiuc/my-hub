@@ -25,6 +25,16 @@ export function MonthLegend() {
         <span className="size-2.5 rounded-[3px] border border-dashed border-[var(--accent)]" />
         Today, in progress
       </span>
+      {/* Every icon a cell can show is listed: future days carry the planned-menu cloche, and
+          today the clock, and neither used to be explained here. */}
+      <span className="flex items-center gap-1.5">
+        <MenuStatusIcon status="planned" className="size-3" />
+        Menu planned
+      </span>
+      <span className="flex items-center gap-1.5">
+        <MenuStatusIcon status="pending" className="size-3" />
+        Menu to log today
+      </span>
       <span className="flex items-center gap-1.5">
         <MenuStatusIcon status="logged" className="size-3" />
         Menu logged

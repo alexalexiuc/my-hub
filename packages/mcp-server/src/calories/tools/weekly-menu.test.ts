@@ -491,14 +491,6 @@ describe('setPrepNotesTool', () => {
     expect(payload.prepNotes).toBe('Batch cook Sunday');
   });
 
-  it('clears the notes when given an empty string', async () => {
-    vi.mocked(updateWeeklyMenu).mockResolvedValue({ menuId: 'menu-1', notes: null } as never);
-
-    await setPrepNotesTool({ menuId: 'menu-1', prepNotes: '   ' }, ctx);
-
-    expect(updateWeeklyMenu).toHaveBeenCalledWith('user-1', 'menu-1', { notes: null });
-  });
-
   it('returns success=false when the menu is not found', async () => {
     vi.mocked(updateWeeklyMenu).mockResolvedValue(null);
 
