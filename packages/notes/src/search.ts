@@ -1,4 +1,5 @@
 import { performance } from 'node:perf_hooks';
+import { omitUndefined } from '@my-hub/shared/utils';
 import { toVectorLiteral, type Db } from './db';
 import type { EmbeddingProvider } from './embeddings';
 import { reciprocalRankFusion, type Ranking } from './rrf';
@@ -13,6 +14,8 @@ export interface SearchOptions {
   category?: string;
   /** Notes to return (default 5, max 200; the notes_search tool caps it at 20). */
   limit?: number;
+  /** Also return expired (archived) notes and entries. Default false. */
+  includeExpired?: boolean;
   /** Legs to run; all by default. Used by the benchmark to compare configurations. */
   legs?: Partial<Record<SearchLeg, boolean>>;
 }
@@ -22,6 +25,12 @@ export interface SearchEntry {
   date: string | null;
   type: string;
   text: string;
+  /** Set only when the entry has an expiry condition. */
+  expiresWhen?: string;
+  /** Set only on expired entries (with `includeExpired`): `YYYY-MM-DD reason`. */
+  expired?: string;
+  /** Set only when the entry was derived from others. */
+  basedOn?: string[];
 }
 
 export interface SearchHit {
@@ -50,6 +59,9 @@ interface EntryRow {
   entry_date: string | null;
   type: string;
   text: string;
+  based_on: string[];
+  expires_when: string | null;
+  expired: string | null;
 }
 interface NoteRow {
   note_id: string;
@@ -60,10 +72,29 @@ interface NoteRow {
 
 const ENTRY_LIMIT = 50;
 const NAME_LIMIT = 20;
+/** Expiry/provenance columns of an entry row `e` (shared with `recent`). */
+export const ENTRY_EXTRA_COLS = `e.based_on, e.expires_when,
+  CASE WHEN e.expired_on IS NULL THEN NULL ELSE concat_ws(' ', e.expired_on::text, NULLIF(e.expired_reason, '')) END AS expired`;
 const ENTRY_COLS = `e.id::text, n.id::text AS note_id, n.path, n.title, n.category, e.entry_key,
-  e.entry_date::text, e.type, e.text`;
+  e.entry_date::text, e.type, e.text, ${ENTRY_EXTRA_COLS}`;
 const NOTE_COLS = `n.id::text AS note_id, n.path, n.title, n.category`;
 const CATEGORY_FILTER = `AND ($2::text IS NULL OR n.category = $2)`;
+/** `$4` = includeExpired. Expired notes and expired entries are hidden unless it is true. */
+const ENTRY_EXPIRY_FILTER = `AND ($4::boolean OR (n.expired_on IS NULL AND e.expired_on IS NULL))`;
+const NOTE_EXPIRY_FILTER = `AND ($4::boolean OR n.expired_on IS NULL)`;
+
+/** The optional expiry/provenance fields of a search entry, set only when present. */
+export function entryExtras(r: {
+  based_on: string[];
+  expires_when: string | null;
+  expired: string | null;
+}): Pick<SearchEntry, 'expiresWhen' | 'expired' | 'basedOn'> {
+  return omitUndefined({
+    expiresWhen: r.expires_when ?? undefined,
+    expired: r.expired ?? undefined,
+    basedOn: r.based_on.length ? r.based_on : undefined,
+  });
+}
 
 /**
  * Builds an OR-ed prefix tsquery (`rugs | wash:*`) from free text; empty when no usable word remains. Parsed with
@@ -94,6 +125,7 @@ export async function searchNotes(
   const limit = Math.min(Math.max(opts.limit ?? 5, 1), 200);
   const on = (leg: SearchLeg) => opts.legs?.[leg] !== false;
   const category = opts.category ?? null;
+  const includeExpired = opts.includeExpired ?? false;
 
   const needVectors = on('vec') || on('namesVec');
   const tEmbed = performance.now();
@@ -126,9 +158,9 @@ export async function searchNotes(
         queryEntries(
           'fts',
           `SELECT ${ENTRY_COLS} FROM entries e JOIN notes n ON n.id = e.note_id
-           WHERE n.user_id = $1 ${CATEGORY_FILTER} AND e.tsv @@ to_tsquery('english', immutable_unaccent($3))
+           WHERE n.user_id = $1 ${CATEGORY_FILTER} ${ENTRY_EXPIRY_FILTER} AND e.tsv @@ to_tsquery('english', immutable_unaccent($3))
            ORDER BY ts_rank_cd(e.tsv, to_tsquery('english', immutable_unaccent($3))) DESC LIMIT ${ENTRY_LIMIT}`,
-          [userId, category, ts],
+          [userId, category, ts, includeExpired],
         ),
       );
     }
@@ -137,9 +169,9 @@ export async function searchNotes(
         queryEntries(
           'trgm',
           `SELECT ${ENTRY_COLS} FROM entries e JOIN notes n ON n.id = e.note_id
-           WHERE n.user_id = $1 ${CATEGORY_FILTER} AND $3 <% e.norm
+           WHERE n.user_id = $1 ${CATEGORY_FILTER} ${ENTRY_EXPIRY_FILTER} AND $3 <% e.norm
            ORDER BY word_similarity($3, e.norm) DESC LIMIT ${ENTRY_LIMIT}`,
-          [userId, category, norm],
+          [userId, category, norm, includeExpired],
         ),
       );
     }
@@ -148,9 +180,9 @@ export async function searchNotes(
         queryNotes(
           'namesTrgm',
           `SELECT ${NOTE_COLS} FROM notes n
-           WHERE n.user_id = $1 ${CATEGORY_FILTER} AND ($3 <% n.names OR n.names % $3)
+           WHERE n.user_id = $1 ${CATEGORY_FILTER} ${NOTE_EXPIRY_FILTER} AND ($3 <% n.names OR n.names % $3)
            ORDER BY GREATEST(word_similarity($3, n.names), similarity(n.names, $3)) DESC LIMIT ${NAME_LIMIT}`,
-          [userId, category, norm],
+          [userId, category, norm, includeExpired],
         ),
       );
     }
@@ -160,9 +192,9 @@ export async function searchNotes(
         queryEntries(
           'vec',
           `SELECT ${ENTRY_COLS} FROM entries e JOIN notes n ON n.id = e.note_id
-           WHERE n.user_id = $1 ${CATEGORY_FILTER}
+           WHERE n.user_id = $1 ${CATEGORY_FILTER} ${ENTRY_EXPIRY_FILTER}
            ORDER BY e.embedding <=> $3::vector LIMIT ${ENTRY_LIMIT}`,
-          [userId, category, toVectorLiteral(v)],
+          [userId, category, toVectorLiteral(v), includeExpired],
         ),
       );
     }
@@ -171,9 +203,9 @@ export async function searchNotes(
         queryNotes(
           'namesVec',
           `SELECT ${NOTE_COLS} FROM notes n
-           WHERE n.user_id = $1 ${CATEGORY_FILTER} AND n.name_embedding IS NOT NULL
+           WHERE n.user_id = $1 ${CATEGORY_FILTER} ${NOTE_EXPIRY_FILTER} AND n.name_embedding IS NOT NULL
            ORDER BY n.name_embedding <=> $3::vector LIMIT ${NAME_LIMIT}`,
-          [userId, category, toVectorLiteral(v)],
+          [userId, category, toVectorLiteral(v), includeExpired],
         ),
       );
     }
@@ -223,16 +255,19 @@ export async function searchNotes(
       entry_date: string | null;
       type: string;
       text: string;
+      based_on: string[];
+      expires_when: string | null;
+      expired: string | null;
     }>(
-      `SELECT note_id::text, entry_key, entry_date::text, type, text FROM (
+      `SELECT note_id::text, entry_key, entry_date::text, type, text, ${ENTRY_EXTRA_COLS} FROM (
          SELECT e.*, row_number() OVER (PARTITION BY e.note_id ORDER BY e.entry_date DESC NULLS LAST, e.id DESC) AS rn
-         FROM entries e WHERE e.note_id = ANY($1::bigint[])
-       ) x WHERE rn <= 3 ORDER BY note_id, rn`,
-      [needLatest],
+         FROM entries e WHERE e.note_id = ANY($1::bigint[]) AND ($2::boolean OR e.expired_on IS NULL)
+       ) e WHERE rn <= 3 ORDER BY note_id, rn`,
+      [needLatest, includeExpired],
     );
     for (const r of res.rows) {
       const list = latest.get(r.note_id) ?? [];
-      list.push({ id: r.entry_key, date: r.entry_date, type: r.type, text: r.text });
+      list.push({ id: r.entry_key, date: r.entry_date, type: r.type, text: r.text, ...entryExtras(r) });
       latest.set(r.note_id, list);
     }
   }
@@ -242,7 +277,7 @@ export async function searchNotes(
     const entries = a.entryIds.length
       ? a.entryIds.map(eid => {
           const r = entryRows.get(eid)!;
-          return { id: r.entry_key, date: r.entry_date, type: r.type, text: r.text };
+          return { id: r.entry_key, date: r.entry_date, type: r.type, text: r.text, ...entryExtras(r) };
         })
       : (latest.get(id) ?? []);
     return {

@@ -3,6 +3,18 @@ import { defineTool, registerTools } from '../../shared/toolsUtils';
 import {
   AddAliasSchema,
   addAliasTool,
+  CheckExpirySchema,
+  checkExpiryTool,
+  ExpireSchema,
+  expireTool,
+  MoveNoteSchema,
+  moveNoteTool,
+  RemoveAliasSchema,
+  removeAliasTool,
+  RemoveTagSchema,
+  removeTagTool,
+  SetExpirySchema,
+  setExpiryTool,
   BrowseNotesSchema,
   browseNotesTool,
   DeleteEntrySchema,
@@ -31,6 +43,22 @@ const SCOPE =
   'English (titles, entries, aliases, tags), even when the user writes in another language; keep proper names, ' +
   'codes and shop names as they are.';
 
+/** Shared by the tools that write: how a correction propagates to the entries that state or depend on it. */
+const CORRECTIONS =
+  'CORRECTIONS: when the user corrects something, or it becomes clear an earlier statement or assumption (the ' +
+  "user's or your own) was wrong, in the same turn notes_search for entries that state it or were built on it and " +
+  'fix them with notes_edit_entry (or remove them with notes_delete_entry). Act when the correction is clear; ask ' +
+  'in one short line when unsure. A correction replaces the wrong entry: edit it, never append a contradicting ' +
+  'entry next to it. Say in one line what was fixed or removed. Results list `affectedEntries` (entries whose ' +
+  '`basedOn` points at the changed one): review and fix those too.';
+
+/** Shared by the tools that save or browse: temporary info gets a condition, events trigger a check. */
+const EXPIRY =
+  'EXPIRY: when saving temporary info (candidates, listings, vouchers, offers, plans), set `expiresWhen` (entry) ' +
+  'or `noteExpiresWhen` (whole note). When the user mentions an event that may resolve something ("I bought the ' +
+  'NUC", "sold the RAV4"), call notes_check_expiry, list the matches, and notes_expire them only after the user ' +
+  'confirms.';
+
 const notesTools = [
   defineTool({
     name: 'notes_search',
@@ -42,7 +70,9 @@ const notesTools = [
       '(id, date, type, text) - usually enough to answer without notes_read. `matchedBy` shows which search ' +
       'legs hit; a hit matched only by "vec"/"namesVec" with a low score may be unrelated, so say when nothing ' +
       'convincing was found instead of guessing. `timings` is server-side latency. For one specific fact only; for ' +
-      '"what is on my list / what do I have about X" use notes_browse, then notes_read.',
+      '"what is on my list / what do I have about X" use notes_browse, then notes_read. Expired (archived) notes ' +
+      'and entries are hidden unless `includeExpired`; entries show their `expiresWhen` condition and `basedOn` ' +
+      'ids when set.',
     inputSchema: SearchNotesSchema.shape,
     annotations: { readOnlyHint: true },
     callback: searchNotesTool,
@@ -66,11 +96,13 @@ const notesTools = [
       'HOW: appends to the note whose title or alias is exactly `subject` (case and accents ignored); otherwise ' +
       'creates a new note. It does not guess: near-duplicates are fine and get cleaned up in a review pass, so ' +
       'reuse the exact existing title when you know it (notes_search / notes_browse first if unsure). ' +
-      'Give a few English synonyms as `aliases` for new subjects, and `category` for new notes: reuse an existing one (call ' +
-      'notes_browse to see them with counts) rather than inventing a new one. One fact or note per call. ' +
+      'Give a few English synonyms as `aliases` for new subjects. An alias another note already has is not added ' +
+      '(listed in `skippedAliases`): two notes never share a name. For `category` of a new note, reuse an existing ' +
+      'category from notes_browse `categories` before creating a new one. One fact or note per call. ' +
       '`path` = write to exactly this note. After a call with created: true, tell the user the new note title. ' +
-      'A result with newCategory: true created a new category folder and lists the `existingCategories`; there is ' +
-      'no tool to move a note, so tell the user the new category was created (and name it).',
+      'A result with newCategory: true created a new category folder and lists the `existingCategories`: tell the ' +
+      'user the new category was created (and name it); notes_move can refile a note. Pass `basedOn` with the ids ' +
+      `of the entries a derived fact came from. ${EXPIRY} ${CORRECTIONS}`,
     inputSchema: RememberSchema.shape,
     annotations: { idempotentHint: false, destructiveHint: false },
     callback: rememberTool,
@@ -78,8 +110,9 @@ const notesTools = [
   defineTool({
     name: 'notes_edit_entry',
     description:
-      'Fix one entry line (text and/or type) by its id, e.g. a wrong price. Take path and entryId from ' +
-      'notes_search results. Never rewrites the rest of the note.',
+      'Fix one entry line (text, type and/or `expiresWhen`) by its id, e.g. a wrong price. Take path and entryId ' +
+      'from notes_search results. Never rewrites the rest of the note. Returns `affectedEntries` built on this ' +
+      `entry (via basedOn): check them and fix them too. ${CORRECTIONS}`,
     inputSchema: EditEntrySchema.shape,
     annotations: { idempotentHint: true, destructiveHint: true },
     callback: editEntryTool,
@@ -89,7 +122,10 @@ const notesTools = [
     description:
       'Delete one entry line by its id. Confirm with the user first unless they asked for it explicitly. ' +
       'Take path and entryId from notes_search results. Deleting the last entry of a note that has no other ' +
-      'text deletes the note itself (noteDeleted: true).',
+      'text deletes the note itself (noteDeleted: true). Returns `affectedEntries` (entries based on the deleted ' +
+      'one) with a `warning`: the delete still happens; review those entries and fix or remove them. ' +
+      'For something that is no longer current but was true (a sold car, a used voucher), prefer notes_expire. ' +
+      CORRECTIONS,
     inputSchema: DeleteEntrySchema.shape,
     annotations: { idempotentHint: false, destructiveHint: true },
     callback: deleteEntryTool,
@@ -97,14 +133,74 @@ const notesTools = [
   defineTool({
     name: 'notes_add_alias',
     description:
-      'Teach the index another name for a note (another English name or synonym), when a search needed several tries to find it.',
+      'Teach the index another name for a note (another English name or synonym), when a search needed several ' +
+      'tries to find it. Rejected when another note already has that name (title or alias).',
     inputSchema: AddAliasSchema.shape,
     annotations: { idempotentHint: true, destructiveHint: false },
     callback: addAliasTool,
   }),
   defineTool({
+    name: 'notes_remove_alias',
+    description:
+      'Remove an alias from a note, e.g. one left over from a wrong merge or one that belongs to another note.',
+    inputSchema: RemoveAliasSchema.shape,
+    annotations: { idempotentHint: false, destructiveHint: true },
+    callback: removeAliasTool,
+  }),
+  defineTool({
+    name: 'notes_remove_tag',
+    description: 'Remove a note-level tag from a note.',
+    inputSchema: RemoveTagSchema.shape,
+    annotations: { idempotentHint: false, destructiveHint: true },
+    callback: removeTagTool,
+  }),
+  defineTool({
+    name: 'notes_move',
+    description:
+      'Refile a note into another category folder (`newCategory`). Entries, their ids, aliases, tags and expiry ' +
+      'stay as they are; only the path changes (returned as `to`). Prefer an existing category from notes_browse ' +
+      '`categories`. A result with removedCategory means the old category is now empty and gone.',
+    inputSchema: MoveNoteSchema.shape,
+    annotations: { idempotentHint: false, destructiveHint: false },
+    callback: moveNoteTool,
+  }),
+  defineTool({
+    name: 'notes_check_expiry',
+    description:
+      'Call when the user mentions an event that may resolve saved temporary info ("I bought the NUC", "sold the ' +
+      'RAV4", "used the voucher"). Matches the event against every active `expiresWhen` condition by meaning and ' +
+      'by words, and also returns conditions whose date has passed. Each match has path, title, the condition, ' +
+      'and entryId/text for an entry (no entryId = the whole note). Changes nothing: list the matches to the user ' +
+      'and call notes_expire only for the ones they confirm.',
+    inputSchema: CheckExpirySchema.shape,
+    annotations: { readOnlyHint: true },
+    callback: checkExpiryTool,
+  }),
+  defineTool({
+    name: 'notes_expire',
+    description:
+      'Archive an entry (entryId) or a whole note (no entryId) that no longer applies, with a `reason`. Nothing ' +
+      'is deleted: the file keeps it marked expired with the date and reason, and it is hidden from notes_search, ' +
+      'notes_browse and notes_recent unless `includeExpired`. Only after the user confirmed (see ' +
+      'notes_check_expiry). Returns `affectedEntries` based on what was expired: check them too.',
+    inputSchema: ExpireSchema.shape,
+    annotations: { idempotentHint: false, destructiveHint: true },
+    callback: expireTool,
+  }),
+  defineTool({
+    name: 'notes_set_expiry',
+    description:
+      'Set or clear (null) the `expiresWhen` condition of an existing entry (entryId) or of a whole note (no ' +
+      'entryId), e.g. when temporary info was saved without one. To change entry text use notes_edit_entry.',
+    inputSchema: SetExpirySchema.shape,
+    annotations: { idempotentHint: true, destructiveHint: false },
+    callback: setExpiryTool,
+  }),
+  defineTool({
     name: 'notes_recent',
-    description: 'The newest saved entries across all notes, newest first. For "what did I save lately?".',
+    description:
+      'The newest saved entries across all notes, newest first. For "what did I save lately?". Expired entries ' +
+      'are hidden unless `includeExpired`.',
     inputSchema: RecentSchema.shape,
     annotations: { readOnlyHint: true },
     callback: recentNotesTool,
@@ -113,10 +209,12 @@ const notesTools = [
     name: 'notes_browse',
     description:
       'Note headers (title, category, aliases, tags, entry count, first line), filtered by category, tag, ' +
-      'updatedSince, unreviewedOnly, and ranked by `queries` when given (up to 200). For "what is on my list / ' +
+      'updatedSince, unreviewedOnly, staleOnly, and ranked by `queries` when given (up to 200). For "what is on my list / ' +
       'what do I have about X": browse, pick the relevant headers, then notes_read them. The result also has ' +
       '`categories` ({name, notes}: every category with its note count, unfiltered): check it before choosing a ' +
-      '`category` for notes_remember.',
+      '`category` for notes_remember. Expired notes are hidden unless `includeExpired`; headers show a note-level ' +
+      '`expiresWhen`. `staleOnly` lists notes whose dated condition has passed or whose price entries are over 90 ' +
+      'days old with no condition.',
     inputSchema: BrowseNotesSchema.shape,
     annotations: { readOnlyHint: true },
     callback: browseNotesTool,
@@ -136,8 +234,10 @@ const notesTools = [
   defineTool({
     name: 'notes_merge',
     description:
-      'Fold a duplicate note into another: its entries (with dates and types), name and aliases, tags and free text ' +
-      'move to `into`, and `from` is deleted. Use during notes_review_duplicates for true duplicates only.',
+      'Fold a duplicate note into another: its entries (with dates, types, ids and expiry), name and aliases, tags ' +
+      'and free text move to `into`, and `from` is deleted. Entry ids are kept (only an id `into` already uses is ' +
+      'renamed, listed in `renamedIds`); entries whose text `into` already has are skipped (`skippedDuplicates`). ' +
+      'For true duplicates of the same subject only — not related or overlapping notes.',
     inputSchema: MergeNotesSchema.shape,
     annotations: { idempotentHint: false, destructiveHint: true },
     callback: mergeNotesTool,

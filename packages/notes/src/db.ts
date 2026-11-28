@@ -4,7 +4,7 @@ import { logger } from '@my-hub/shared/utils';
 export type Db = pg.Pool;
 
 /** Bumped when the table layout changes. The index is disposable, so a mismatch rebuilds it from the files. */
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 export interface DbOptions {
   connectionString: string;
@@ -69,7 +69,7 @@ export async function ensureSchema(db: Db, embedding: { model: string; dimension
 
     if (stale) {
       logger.info(`[notes] index layout or embedding model changed; rebuilding the disposable index`);
-      await client.query('DROP TABLE IF EXISTS entries, notes CASCADE');
+      await client.query('DROP TABLE IF EXISTS conditions, entries, notes CASCADE');
     }
     const created = stale || !exists;
 
@@ -91,6 +91,9 @@ export async function ensureSchema(db: Db, embedding: { model: string; dimension
         name_embedding vector(${dim}),
         reviewed       boolean NOT NULL DEFAULT true,
         fm_updated     date,
+        expires_when   text,
+        expired_on     date,
+        expired_reason text,
         content_hash   text NOT NULL,
         updated_at     timestamptz NOT NULL,
         UNIQUE (user_id, path)
@@ -104,12 +107,33 @@ export async function ensureSchema(db: Db, embedding: { model: string; dimension
         type       text NOT NULL,
         text       text NOT NULL,
         line_hash  text NOT NULL,
+        based_on   text[] NOT NULL DEFAULT '{}',
+        expires_when text,
+        expired_on date,
+        expired_reason text,
         norm       text GENERATED ALWAYS AS (lower(immutable_unaccent(text))) STORED,
         tsv        tsvector GENERATED ALWAYS AS (to_tsvector('english', immutable_unaccent(text))) STORED,
         embedding  vector(${dim}) NOT NULL,
         UNIQUE (note_id, entry_key)
       );
 
+      -- Active expiry conditions (of entries, or of the whole note with entry_key '_note'), embedded so
+      -- notes_check_expiry can match "what just happened" against them. Expired items have no row.
+      CREATE TABLE IF NOT EXISTS conditions (
+        id         bigserial PRIMARY KEY,
+        note_id    bigint NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+        entry_key  text NOT NULL,
+        condition  text NOT NULL,
+        -- The condition with the note's title and aliases: what is embedded and word-matched.
+        context    text NOT NULL,
+        due_date   date,
+        line_hash  text NOT NULL,
+        tsv        tsvector GENERATED ALWAYS AS (to_tsvector('english', immutable_unaccent(context))) STORED,
+        embedding  vector(${dim}) NOT NULL,
+        UNIQUE (note_id, entry_key)
+      );
+
+      CREATE INDEX IF NOT EXISTS entries_based_on_idx ON entries USING gin (based_on);
       CREATE INDEX IF NOT EXISTS entries_tsv_idx ON entries USING gin (tsv);
       CREATE INDEX IF NOT EXISTS entries_norm_trgm ON entries USING gin (norm gin_trgm_ops);
       CREATE INDEX IF NOT EXISTS notes_names_trgm ON notes USING gin (names gin_trgm_ops);

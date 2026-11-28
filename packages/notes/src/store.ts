@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { UserInputError } from '@my-hub/shared/utils';
 
@@ -90,6 +90,16 @@ export class NoteStore {
   /** Deletes one note file (no error when it is already gone). */
   async remove(path: string): Promise<void> {
     await rm(this.resolveNote(path), { force: true });
+  }
+
+  /** Removes the folder of `path` when it is now empty (a category with no notes left). Returns true if removed. */
+  async pruneFolder(path: string): Promise<boolean> {
+    const dir = dirname(this.resolveNote(path));
+    if (resolve(dir) === resolve(this.dir)) return false;
+    return rmdir(dir).then(
+      () => true,
+      () => false,
+    );
   }
 
   /** All note paths (`category/slug.md`), sorted. Skips dot-directories (old volumes may hold a stray one). */
