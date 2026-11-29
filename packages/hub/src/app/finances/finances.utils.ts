@@ -24,6 +24,11 @@ export function sortBySpentDesc<T extends { spent: number }>(rows: T[]): T[] {
 export type PlannedExpensesTotals = {
   totalPlanned: number;
   spentTowardPlan: number;
+  /**
+   * What the plan still needs this month: the sum of each included category's unspent target,
+   * floored at 0 per category. Overspending one category frees no money, so it never goes negative.
+   */
+  remainingPlanned: number;
 };
 
 /**
@@ -37,6 +42,7 @@ export function computePlannedExpenses(categories: CategoryRow[]): PlannedExpens
   return {
     totalPlanned: included.reduce((sum, c) => sum + (c.monthlyTarget ?? 0), 0),
     spentTowardPlan: included.reduce((sum, c) => sum + c.spent, 0),
+    remainingPlanned: included.reduce((sum, c) => sum + Math.max(0, (c.monthlyTarget ?? 0) - c.spent), 0),
   };
 }
 
