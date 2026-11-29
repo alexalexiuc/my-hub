@@ -4,7 +4,7 @@ import { logger } from '@my-hub/shared/utils';
 export type Db = pg.Pool;
 
 /** Bumped when the table layout changes. The index is disposable, so a mismatch rebuilds it from the files. */
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 
 export interface DbOptions {
   connectionString: string;
@@ -126,7 +126,6 @@ export async function ensureSchema(db: Db, embedding: { model: string; dimension
         condition  text NOT NULL,
         -- The condition with the note's title and aliases: what is embedded and word-matched.
         context    text NOT NULL,
-        due_date   date,
         line_hash  text NOT NULL,
         tsv        tsvector GENERATED ALWAYS AS (to_tsvector('english', immutable_unaccent(context))) STORED,
         embedding  vector(${dim}) NOT NULL,

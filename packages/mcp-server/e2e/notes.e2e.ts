@@ -242,10 +242,10 @@ describe('notes — remember, search and edit', () => {
     expect(moved.category).toBe('e2emoved');
     movedPaths.push(moved.to);
 
-    const matches = await call<{ matches: { path: string; condition: string }[] }>('notes_check_expiry', {
+    const found = await call<{ candidates: { path: string; condition: string }[] }>('notes_check_expiry', {
       event: `I bought a mini PC zq${runId}`,
     });
-    expect(matches.matches.map(m => m.path)).toContain(moved.to);
+    expect(found.candidates.map(m => m.path)).toContain(moved.to);
 
     const edit = await call<{ affectedEntries: { id: string }[] }>('notes_edit_entry', {
       path: moved.to,

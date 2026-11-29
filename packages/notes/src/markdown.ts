@@ -13,7 +13,6 @@ const KEY_LINE_RE = /^([A-Za-z_][\w-]*):(?:\s*(.*))?$/;
 /** A trailing Dataview-style inline field of an entry line: ` [basedOn:: …]`, ` [expires:: …]`, ` [expired:: …]`. */
 const FIELD_RE = /\s*\[(basedOn|expires|expired):: ([^\]]*)\]$/;
 const EXPIRED_RE = /^(\d{4}-\d{2}-\d{2})(?:\s+(.*))?$/;
-const ISO_DATE_RE = /\b(\d{4}-\d{2}-\d{2})\b/g;
 
 /** One `- YYYY-MM-DD [type] text #tags ^id` line. `raw` is the exact original line. */
 export interface EntryLine {
@@ -188,15 +187,6 @@ function parseExpired(value: string): Expired | null {
 /** One-line text that is safe inside a `[field:: …]` (brackets become parentheses). */
 export function fieldValue(value: string): string {
   return oneLine(value).replace(/\[/g, '(').replace(/\]/g, ')');
-}
-
-/**
- * The date an expiry condition names (`voucher used or after 2026-12-31` → `2026-12-31`): the earliest real
- * YYYY-MM-DD date in it, or null when it has none.
- */
-export function conditionDueDate(condition: string): string | null {
-  const dates = [...condition.matchAll(ISO_DATE_RE)].map(m => m[1]!).filter(isIsoDateStr);
-  return dates.sort()[0] ?? null;
 }
 
 /** Joins the parsed lines back into file text. Unedited notes round-trip exactly. */

@@ -212,17 +212,12 @@ export const CheckExpirySchema = z.object({
     .trim()
     .min(1)
     .describe('What just happened, in English, e.g. "I bought a mini PC", "sold the RAV4", "used the Miele voucher".'),
-  limit: z.number().int().min(1).max(20).optional().describe('Matches to return. Default 10.'),
+  limit: z.number().int().min(1).max(20).optional().describe('Candidates to return. Default 5.'),
 });
 
-export const checkExpiryTool: ToolHandler<typeof CheckExpirySchema.shape> = async (
-  { event, limit },
-  { userId, timezone },
-) => {
-  const matches = await (
-    await notesFor(userId)
-  ).checkExpiry(event, omitUndefined({ today: currentDateString(timezone), limit }));
-  return toolResponse({ count: matches.length, matches });
+export const checkExpiryTool: ToolHandler<typeof CheckExpirySchema.shape> = async ({ event, limit }, { userId }) => {
+  const candidates = await (await notesFor(userId)).checkExpiry(event, omitUndefined({ limit }));
+  return toolResponse({ count: candidates.length, candidates });
 };
 
 export const ExpireSchema = z.object({
@@ -259,23 +254,20 @@ export const BrowseNotesSchema = z.object({
   tag: z.string().trim().optional().describe('Only notes with this tag.'),
   updatedSince: yyyyMmDdSchema.optional().describe('Only notes updated on or after this date (YYYY-MM-DD).'),
   unreviewedOnly: z.boolean().optional().describe('Only notes not yet checked by a duplicate review.'),
-  staleOnly: z
+  expiringOnly: z
     .boolean()
     .optional()
     .describe(
-      'Only stale notes: an expiry condition whose date has passed, or a price entry older than 90 days with no ' +
-        'expiry condition. Use to suggest a clean-up (check, then notes_expire what the user confirms).',
+      'Only notes with an active `expiresWhen` condition (on the note or an entry). For a clean-up: notes_read ' +
+        'them, judge each condition yourself, then notes_expire what the user confirms.',
     ),
   includeExpired: includeExpiredSchema,
   limit: z.number().int().min(1).max(200).optional().describe('Headers to return. Default 50.'),
 });
 
-export const browseNotesTool: ToolHandler<typeof BrowseNotesSchema.shape> = async (input, { userId, timezone }) => {
+export const browseNotesTool: ToolHandler<typeof BrowseNotesSchema.shape> = async (input, { userId }) => {
   const service = await notesFor(userId);
-  const [notes, categories] = await Promise.all([
-    service.browse({ ...input, today: currentDateString(timezone) }),
-    service.categories(),
-  ]);
+  const [notes, categories] = await Promise.all([service.browse(input), service.categories()]);
   return toolResponse({ count: notes.length, notes, categories });
 };
 

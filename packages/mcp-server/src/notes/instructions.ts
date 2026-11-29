@@ -12,6 +12,6 @@ Finding: before answering questions like "what was / which X did I / did I note 
 
 Corrections: when the user corrects something, or it becomes clear an earlier statement or assumption (theirs or yours) was wrong, in the same turn notes_search for entries that state it or were built on it, then fix them with notes_edit_entry or remove them with notes_delete_entry. Act when the correction is clear, ask in one short line when unsure, and say in one line what was fixed or removed. A correction replaces the wrong entry; never append a contradicting entry next to it. Also review the \`affectedEntries\` those tools return.
 
-Expiry: give temporary info (candidates, listings, vouchers, offers, plans) an \`expiresWhen\` condition. When the user mentions an event that may resolve something ("I bought the NUC", "sold the RAV4"), call notes_check_expiry, list the matches, and notes_expire them only after the user confirms.
+Expiry: give temporary info (candidates, listings, vouchers, offers, plans) an \`expiresWhen\` condition in plain language ("Alex buys a mini PC", "voucher used or after 2026-12-31"). The server never decides a condition is met; you do. Whenever a note or entry you get back carries \`expiresWhen\`, judge it against the conversation and today's date. When the user mentions an event that may resolve something ("I bought the NUC", "sold the RAV4"), call notes_check_expiry for candidates. If a condition looks met, say so in one line and notes_expire it only after the user confirms.
 
 Never save passwords, card numbers or other secrets.`;
