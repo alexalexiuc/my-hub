@@ -86,15 +86,24 @@ export function getDepositMaturityDate(details: Pick<DepositAccountDetails, 'sta
   return toUTCDateStr(addMonthsKeepDay(new Date(details.startDate), details.termMonths));
 }
 
-/**
- * Year fraction between two dates: whole months / 12 when `to` is an exact month anniversary of `from`,
- * otherwise days / 365 (a period cut short by a mode change or maturity).
- */
-function yearFraction(from: string, to: string): number {
-  const a = new Date(from);
-  const b = new Date(to);
+/** Whole months from `anchor` to `date` when `date` is an exact month anniversary of `anchor` (clamped to month end), else null. */
+function anniversaryMonths(anchor: string, date: string): number | null {
+  const a = new Date(anchor);
+  const b = new Date(date);
   const months = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + (b.getUTCMonth() - a.getUTCMonth());
-  if (months > 0 && toUTCDateStr(addMonthsKeepDay(a, months)) === to) return months / 12;
+  return months >= 0 && toUTCDateStr(addMonthsKeepDay(a, months)) === date ? months : null;
+}
+
+/**
+ * Year fraction between two dates of a segment anchored at `anchor`: whole months / 12 when both dates are
+ * month anniversaries of the anchor, otherwise days / 365 (a period cut short by a mode change or maturity).
+ * Anniversaries are measured from the anchor, not from `from`, so a day-29..31 start whose February boundary
+ * clamps to the month end still gets a full month for the period after it.
+ */
+function yearFraction(anchor: string, from: string, to: string): number {
+  const fromMonths = anniversaryMonths(anchor, from);
+  const toMonths = anniversaryMonths(anchor, to);
+  if (fromMonths !== null && toMonths !== null && toMonths > fromMonths) return (toMonths - fromMonths) / 12;
   return daysBetweenDateStr(from, to) / 365;
 }
 
@@ -160,7 +169,7 @@ export function buildDepositSchedule(details: DepositAccountDetails): DepositPay
 
     let prev = seg.from;
     for (const date of boundaries) {
-      const exactGross = balance * rate * yearFraction(prev, date);
+      const exactGross = balance * rate * yearFraction(seg.from, prev, date);
       const gross = round2(exactGross);
       const net = round2(gross * keep);
       const closing = capitalized ? round2(balance + net) : balance;
@@ -215,7 +224,7 @@ function capitalizationDelta(details: DepositAccountDetails, reinvestRate: numbe
   const maturity = getDepositMaturityDate(details);
   const sumNet = (entries: DepositPayoutEntry[]) => entries.reduce((s, e) => s + e.net, 0);
   const reinvested = paidOut.reduce(
-    (s, e) => s + e.net * (reinvestRate / 100) * yearFraction(e.date, maturity) * (1 - details.taxRate / 100),
+    (s, e) => s + e.net * (reinvestRate / 100) * yearFraction(e.date, e.date, maturity) * (1 - details.taxRate / 100),
     0,
   );
   return round2(sumNet(capitalized) - sumNet(paidOut) - reinvested);
