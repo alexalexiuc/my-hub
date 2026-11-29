@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MenuMealFormSchema, existingMenuMealFormValues, menuMealFormToBody } from './menu-form.schema';
+import { MenuMealFormSchema, existingMenuMealFormValues, menuMealFormToBody, sanitizeAmount } from './menu-form.schema';
 
 const meal = {
   mealType: 'lunch' as const,
@@ -34,5 +34,18 @@ describe('MenuMealFormSchema', () => {
 
   it('sends whole calories through unchanged', () => {
     expect(menuMealFormToBody(existingMenuMealFormValues(meal)).kcal).toBe(520);
+  });
+});
+
+describe('sanitizeAmount', () => {
+  it('keeps the digits and the first decimal point of a gram amount', () => {
+    expect(sanitizeAmount('protein', '32.5.1')).toBe('32.51');
+    expect(sanitizeAmount('fat', '1a2b')).toBe('12');
+    expect(sanitizeAmount('carbs', '.5')).toBe('.5');
+  });
+
+  it('keeps whole calories only', () => {
+    expect(sanitizeAmount('kcal', '450.5')).toBe('4505');
+    expect(sanitizeAmount('kcal', '1,200 kcal')).toBe('1200');
   });
 });

@@ -88,6 +88,41 @@ describe('buildWeeklyReportHtml', () => {
     expect(out).not.toContain('Behind plan');
   });
 
+  // With no Monday or prior-week weight, the week starts at its first reading; the plan line used
+  // to start on Monday anyway, so a lone Thursday reading compared with itself was "Behind plan".
+  it('does not judge the scale from a single weigh-in compared with itself', () => {
+    const out = text(report({ weightPoints: [{ date: '2026-11-26', value: 80 }] }));
+    expect(out).not.toContain('Behind plan');
+    expect(out).not.toContain('behind plan');
+  });
+
+  // A prior-week weight exists, but the start is Monday's own reading: with no later one there is
+  // nothing to compare it with, though it used to be measured against itself as "on plan".
+  it('does not compare a lone Monday reading with itself when last week has a weight', () => {
+    const out = text(report({ priorWeekWeight: 90, weightPoints: [{ date: '2026-11-23', value: 89 }] }));
+    expect(out).toContain('Need more weigh-ins');
+  });
+
+  // The projected end and the chart's plan line start where the verdict's does: on Thursday.
+  it('projects the end of the week from the first reading’s day, not a full week from Monday', () => {
+    const out = text(report({ weightPoints: [{ date: '2026-11-26', value: 80 }] }));
+    // 80 kg less half a week of 0.5 kg/week, not the full 0.5 (79.5).
+    expect(out).toMatch(/Projected end-of-week 79\.(75|8) kg/);
+  });
+
+  it('measures the plan from the day of the first reading when the week has no starting weight', () => {
+    const out = text(
+      report({
+        weightPoints: [
+          { date: '2026-11-26', value: 80 },
+          { date: '2026-11-29', value: 79.75 },
+        ],
+      }),
+    );
+    expect(out).toContain('On track');
+    expect(out).not.toContain('Behind plan');
+  });
+
   // The shared rule: a day below its floor is not on target, the same verdict monthly and Progress give.
   it('does not count a day under the floor as on target', () => {
     const days = Array.from({ length: 7 }, (_, i) => day(i, i === 0 ? 600 : 1800, { min: 1500 }));

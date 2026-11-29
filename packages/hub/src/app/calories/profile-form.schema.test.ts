@@ -18,12 +18,25 @@ describe('ProfileFormSchema', () => {
   });
 
   it('refuses out-of-range values with a message on the field', () => {
-    const result = ProfileFormSchema.safeParse({ ...BLANK, goalWeeklyRateKg: '2.5', age: '500', heightCm: '5000' });
+    const result = ProfileFormSchema.safeParse({
+      ...BLANK,
+      goalType: 'weight_loss',
+      goalWeeklyRateKg: '2.5',
+      age: '500',
+      heightCm: '5000',
+    });
     expect(result.success).toBe(false);
     const byField = Object.fromEntries(result.error!.issues.map(i => [i.path[0], i.message]));
     expect(byField.goalWeeklyRateKg).toBe('Rate must be between 0.1 and 2');
     expect(byField.age).toMatch(/Age must be between/);
     expect(byField.heightCm).toMatch(/Height must be between/);
+  });
+
+  // Hidden for a maintain goal, the field and its error can't be seen, so Save silently did nothing.
+  it("doesn't range-check the rate and goal weight of a goal that has neither", () => {
+    const hidden = { goalWeeklyRateKg: '3', goalTargetWeightKg: '5' };
+    expect(ProfileFormSchema.safeParse({ ...BLANK, goalType: 'maintain', ...hidden }).success).toBe(true);
+    expect(ProfileFormSchema.safeParse({ ...BLANK, goalType: 'weight_gain', ...hidden }).success).toBe(false);
   });
 
   // The API takes whole years: 30.5 passed here and came back as a 400.
@@ -34,6 +47,18 @@ describe('ProfileFormSchema', () => {
 });
 
 describe('formToProfileBody', () => {
+  it('sends no rate or goal weight for a goal without them, whatever the hidden fields hold', () => {
+    const values = { ...BLANK, goalWeeklyRateKg: '0.5', goalTargetWeightKg: '80' };
+    expect(formToProfileBody({ ...values, goalType: 'maintain' }, 'g', null)).toMatchObject({
+      goalWeeklyRateKg: null,
+      goalTargetWeightKg: null,
+    });
+    expect(formToProfileBody({ ...values, goalType: 'weight_loss' }, 'g', null)).toMatchObject({
+      goalWeeklyRateKg: 0.5,
+      goalTargetWeightKg: 80,
+    });
+  });
+
   it('rounds the gym-day bonus to whole kcal', () => {
     expect(formToProfileBody({ ...BLANK, gymDayCalorieBonus: '250.6' }, 'g', null).gymDayCalorieBonus).toBe(251);
   });

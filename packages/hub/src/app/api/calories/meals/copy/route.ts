@@ -16,6 +16,9 @@ const MealCopySchema = z.object({
  * `fromDate` had nothing logged).
  */
 export const POST = route({ body: MealCopySchema })(async ({ user, body }) => {
-  const meals = await copyMealsToDate(user.id, body.fromDate, body.toDate, { onlyIfEmpty: body.onlyIfEmpty });
+  const meals = await copyMealsToDate(user.id, body.fromDate, body.toDate, {
+    onlyIfEmpty: body.onlyIfEmpty,
+    timezone: user.timezone,
+  });
   return created({ meals });
 });

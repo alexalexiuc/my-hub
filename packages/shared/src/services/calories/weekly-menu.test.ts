@@ -16,7 +16,6 @@ import {
 } from './weekly-menu';
 import { sql } from 'drizzle-orm';
 import { weeklyMenuDayLogs, weeklyMenuMeals, weeklyMenus, weeklyMenuShoppingItems } from '../../db/schema/calories';
-import { users } from '../../db/schema/users';
 
 // ---------------------------------------------------------------------------
 // Mock the DB client
@@ -132,8 +131,8 @@ function mockUpsertReturning(rows: unknown[]) {
 // ---------------------------------------------------------------------------
 
 /**
- * Transaction handle for createWeeklyMenu: the owner lookup (the user's timezone and the week's
- * menu, if any, under a row lock), the menu row's insert — or, on a re-plan, its update, the
+ * Transaction handle for createWeeklyMenu: the owner's timezone under a row lock, then the week's
+ * menu (if any) in its own read, the menu row's insert — or, on a re-plan, its update, the
  * ticked-slot subquery and two deletes — the meals insert, the read-back of the week's meals, and
  * the shopping-list insert.
  */
@@ -145,14 +144,17 @@ function makeCreateTx({
 } = {}) {
   const menuRow = { menuId: existingMenuId ?? 'menu-new', weekStart: '2026-07-13' };
   const returning = (rows: unknown[]) => ({ returning: vi.fn().mockResolvedValue(rows) });
-  const lock = vi.fn().mockResolvedValue([{ timezone, menuId: existingMenuId }]);
+  const lock = vi.fn().mockResolvedValue([{ timezone }]);
+  const readMenu = vi.fn().mockResolvedValue(existingMenuId ? [{ menuId: existingMenuId }] : []);
 
-  const select = vi.fn().mockReturnValueOnce({ from: () => ({ leftJoin: () => ({ where: () => ({ for: lock }) }) }) });
+  const select = vi.fn().mockReturnValueOnce({ from: () => ({ where: () => ({ for: lock }) }) });
+  select.mockReturnValueOnce({ from: () => ({ where: readMenu }) });
   if (existingMenuId) select.mockReturnValueOnce({ from: () => ({ where: () => sql`ticked` }) });
   select.mockReturnValueOnce({ from: () => ({ where: () => ({ orderBy: vi.fn().mockResolvedValue(meals) }) }) });
 
   return {
     lock,
+    readMenu,
     select,
     update: vi.fn().mockReturnValue({ set: () => ({ where: () => returning([menuRow]) }) }),
     delete: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
@@ -252,14 +254,30 @@ describe('createWeeklyMenu', () => {
     expect(deleted).not.toContain(weeklyMenuDayLogs);
   });
 
-  // Two concurrent plans for one week created two menus, or merged their slots.
-  it('locks the user’s row before reading the week’s menu', async () => {
+  // Two concurrent plans for one week created two menus, or merged their slots. The menu is read in
+  // a statement of its own after the lock: a joined read that waited on the lock still answered
+  // from its earlier snapshot, without the menu the other plan had just created.
+  it('locks the user’s row, then reads the week’s menu in a separate statement', async () => {
     const tx = makeCreateTx();
     vi.mocked(db).transaction.mockImplementationOnce(async (fn: any) => fn(tx));
 
     await createWeeklyMenu({ userId: 'user-1', weekStart: '2026-07-13', meals: [] });
 
-    expect(tx.lock).toHaveBeenCalledWith('update', { of: users });
+    expect(tx.lock).toHaveBeenCalledWith('update');
+    expect(tx.readMenu).toHaveBeenCalledOnce();
+    expect(tx.lock.mock.invocationCallOrder[0]).toBeLessThan(tx.readMenu.mock.invocationCallOrder[0]!);
+  });
+
+  // Without a profile timezone, "today" used to be the server's date: late on a Sunday in UTC−10
+  // the server's Monday called the week over.
+  it('without a timezone, treats the week as open until it is over everywhere', async () => {
+    vi.setSystemTime(new Date('2026-07-20T06:00:00Z')); // Monday UTC, still Sunday 19th in UTC−12
+    const tx = makeCreateTx();
+    vi.mocked(db).transaction.mockImplementationOnce(async (fn: any) => fn(tx));
+
+    await createWeeklyMenu({ userId: 'user-1', weekStart: '2026-07-13', meals: [{ ...lunchOn(0), dayOfWeek: 6 }] });
+
+    expect(insertedInto(tx, weeklyMenuMeals)).toEqual([expect.objectContaining({ dayOfWeek: 6 })]);
   });
 
   // An entirely past week used to be saved with none of its meals, and reported as saved.

@@ -5,6 +5,7 @@ import type { MealLog, NewMealLog } from '../../types';
 import { MealType } from '../../constants';
 import { omitUndefined } from '../../utils/objects';
 import { UserInputError } from '../../utils/errors';
+import { isFutureDateForUser } from '../users/users';
 
 export interface GetMealsFilter {
   date?: string;
@@ -14,7 +15,28 @@ export interface GetMealsFilter {
   offset?: number;
 }
 
-export async function logMeal(data: Omit<NewMealLog, 'id' | 'createdAt' | 'loggedAt'>): Promise<MealLog> {
+/** Thrown for a meal dated on a day that hasn't happened yet for the user. */
+export class MealDateError extends UserInputError {}
+
+/**
+ * A meal is eaten, so it can't be dated after the user's own today. The Hub and MCP inputs only
+ * bound dates by UTC+14, which let a user in UTC−5 log tomorrow's meals on a Monday evening.
+ */
+async function assertMealDayStarted(userId: string, date: string, timezone?: string | null): Promise<void> {
+  if (await isFutureDateForUser(userId, date, timezone)) {
+    throw new MealDateError(`${date} hasn't happened yet, so meals can't be logged for it`);
+  }
+}
+
+/**
+ * Journals one meal; refused (`MealDateError`) for a day that hasn't started for the user. Pass the
+ * user's `timezone` when the caller has it (null = none set), so no user lookup is needed.
+ */
+export async function logMeal(
+  data: Omit<NewMealLog, 'id' | 'createdAt' | 'loggedAt'>,
+  { timezone }: { timezone?: string | null } = {},
+): Promise<MealLog> {
+  await assertMealDayStarted(data.userId, data.date, timezone);
   const [row] = await db.insert(mealLogs).values(data).returning();
   if (!row) throw new Error('Insert did not return a row');
   return row;
@@ -163,7 +185,8 @@ export class MealCopyError extends UserInputError {}
  * `onlyIfEmpty` the copy is refused (`MealCopyError`) when `toDate` already has meals, so a
  * double click or a stale screen can't double a day up. Copies onto the same user and day are
  * serialised by an advisory lock, so two at once can't both find the day empty. A copy onto the
- * source day itself is refused too.
+ * source day itself is refused too, and so is a target day that hasn't started for the user (pass
+ * their `timezone` to skip looking it up).
  *
  * @returns The new meal logs, empty when `fromDate` had nothing to copy.
  */
@@ -171,9 +194,10 @@ export async function copyMealsToDate(
   userId: string,
   fromDate: string,
   toDate: string,
-  { onlyIfEmpty = false }: { onlyIfEmpty?: boolean } = {},
+  { onlyIfEmpty = false, timezone }: { onlyIfEmpty?: boolean; timezone?: string | null } = {},
 ): Promise<MealLog[]> {
   if (fromDate === toDate) throw new MealCopyError("Can't copy a day's meals onto the same day");
+  await assertMealDayStarted(userId, toDate, timezone);
   return db.transaction(async tx => {
     // Held until the transaction ends: a concurrent copy onto this day waits, then sees these rows.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`meal-copy:${userId}:${toDate}`}))`);

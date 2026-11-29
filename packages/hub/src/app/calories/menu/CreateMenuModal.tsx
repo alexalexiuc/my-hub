@@ -25,6 +25,7 @@ import {
 } from './menu-form.schema';
 import type { MealFormRow, MacroKey } from './menu-form.schema';
 import type { WeeklyMenu } from './types';
+import { MEAL_LABEL } from '../constants';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -176,10 +177,13 @@ export function CreateMenuModal({
 
   // Each filled row checked with the single-meal editor's schema, so the week form refuses what
   // the API would (a 0 kcal plan, a decimal kcal, a macro over the cap) before a 400 sinks the menu.
+  // Each names its row's meal, and is keyed by the row: two rows can share a message.
   const rowErrors = DaysOfWeekValues.flatMap(d =>
     filledRowsPerDay[d].flatMap(r => {
       const parsed = MenuMealFormSchema.safeParse(r);
-      return parsed.success ? [] : [`${DAY_LABELS_SHORT[d]}: ${parsed.error.issues[0]?.message}`];
+      if (parsed.success) return [];
+      const message = `${DAY_LABELS_SHORT[d]} ${MEAL_LABEL[r.mealType].toLowerCase()}: ${parsed.error.issues[0]?.message}`;
+      return [{ key: `${d}-${r.id}`, message }];
     }),
   );
 
@@ -382,8 +386,8 @@ export function CreateMenuModal({
             once per day
           </p>
         )}
-        {rowErrors.map(message => (
-          <p key={message} className="text-xs text-[var(--red)]" role="alert">
+        {rowErrors.map(({ key, message }) => (
+          <p key={key} className="text-xs text-[var(--red)]" role="alert">
             {message}
           </p>
         ))}

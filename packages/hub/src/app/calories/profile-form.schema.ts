@@ -11,6 +11,7 @@ import {
   GymTimesValues,
   GYM_TIME_LABELS,
 } from '@my-hub/shared/constants';
+import { goalDirection } from '@my-hub/shared/utils';
 import { pctToGrams } from './calories.utils';
 
 export type MacroMode = 'g' | '%';
@@ -82,6 +83,22 @@ const RANGED_FIELDS = [
   ['gymDayCalorieBonus', 0, CalorieInputLimits.dailyKcalMax, 'Gym-day bonus'],
 ] as const;
 
+/** Whether a goal type has a weekly rate and a goal weight (a loss or gain goal), as typed in the form. */
+export function goalTypeHasRate(goalType: string): boolean {
+  return goalDirection(goalType as GoalType) !== 0;
+}
+
+/**
+ * The values as the form shows them: a goal without a rate hides the rate and goal-weight fields,
+ * but react-hook-form keeps what they held. Blanked here, they are neither range-checked (an error
+ * under a hidden field made Save silently do nothing) nor saved.
+ */
+function visibleValues<T extends { goalType: string; goalWeeklyRateKg: string; goalTargetWeightKg: string }>(
+  values: T,
+): T {
+  return goalTypeHasRate(values.goalType) ? values : { ...values, goalWeeklyRateKg: '', goalTargetWeightKg: '' };
+}
+
 export const ProfileFormSchema = z
   .object({
     age: z.string(),
@@ -119,7 +136,8 @@ export const ProfileFormSchema = z
    * attributes. A native constraint blocks submit before React sees it: a stored rate of 2.5 made
    * Save do nothing at all, with no error and no request.
    */
-  .superRefine((v, ctx) => {
+  .superRefine((values, ctx) => {
+    const v = visibleValues(values);
     for (const [field, min, max, label] of RANGED_FIELDS) {
       const raw = v[field].trim();
       if (raw === '') continue;
@@ -163,7 +181,8 @@ export function buildFormValues(profile: CalorieProfile | null, weightKg: number
  * The `PUT /api/calories/profile` body for the form. Macros typed as percentages are converted
  * to grams against the max calories (`maxCalNum`).
  */
-export function formToProfileBody(values: ProfileFormValues, macroMode: MacroMode, maxCalNum: number | null) {
+export function formToProfileBody(formValues: ProfileFormValues, macroMode: MacroMode, maxCalNum: number | null) {
+  const values = visibleValues(formValues);
   const macroGrams = (value: string, kcalPerGram: number) =>
     value ? Number(macroMode === '%' ? pctToGrams(value, kcalPerGram, maxCalNum ?? 0) : value) : null;
   return {
@@ -176,8 +195,8 @@ export function formToProfileBody(values: ProfileFormValues, macroMode: MacroMod
     // Null rather than undefined, so picking "— no goal —" and saving actually clears it
     // instead of being silently ignored as "leave unchanged".
     goalType: values.goalType || null,
+    // Null rather than undefined, so clearing a field actually removes it.
     goalWeeklyRateKg: values.goalWeeklyRateKg ? Number(values.goalWeeklyRateKg) : null,
-    // Null rather than undefined, so clearing the field actually removes the finish line.
     goalTargetWeightKg: values.goalTargetWeightKg ? Number(values.goalTargetWeightKg) : null,
     goalMinCalories: values.goalMinCalories ? Math.round(Number(values.goalMinCalories)) : null,
     goalMaxCalories: values.goalMaxCalories ? Math.round(Number(values.goalMaxCalories)) : null,

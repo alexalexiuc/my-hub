@@ -7,6 +7,8 @@ import {
   dateToString,
   shiftMonthStart,
   toUTCDateStr,
+  utcMidnight,
+  utcWeekStart,
   weekLabel,
   weekStartStr,
   monthLabel,
@@ -16,17 +18,13 @@ import { PeriodNav } from '../ui';
 
 export type ReportPeriod = 'weekly' | 'monthly';
 
-const utcDate = (dateStr: string) => new Date(`${dateStr}T00:00:00Z`);
-/** The Monday of `d`'s week, at UTC midnight. */
-const mondayOf = (d: Date) => utcDate(weekStartStr(toUTCDateStr(d)));
-
 /**
  * The Monday of the user's current week, and the first of their current month, as UTC-midnight
  * dates (what the report endpoints take). Judged by the user's local date like the menu and the
  * calendar: a UTC "today" was still last week for the first hours of a Monday east of UTC.
  */
-export const currentWeekStart = () => utcDate(weekStartStr(dateToString()));
-export const currentMonthStart = () => utcDate(`${dateToString().slice(0, 7)}-01`);
+export const currentWeekStart = () => utcMidnight(weekStartStr(dateToString()));
+export const currentMonthStart = () => utcMidnight(`${dateToString().slice(0, 7)}-01`);
 
 /**
  * What differs between the weekly and monthly views. Everything else about them is identical, so
@@ -50,7 +48,7 @@ export const PERIODS: Record<ReportPeriod, PeriodConfig> = {
     endpoint: '/api/calories/reports/weekly-preview',
     param: 'weekStart',
     current: currentWeekStart,
-    snap: mondayOf,
+    snap: utcWeekStart,
     step: (from, direction) => addDays(from, 7 * direction),
     label: weekLabel,
     currentLabel: 'This week',
@@ -182,8 +180,8 @@ export function PeriodReport({ config, initialStart }: { config: PeriodConfig; i
  * anything was wrong. Returning the date the link named, or nothing, is the only honest answer.
  */
 export function parsePeriodParam(value: string | null): Date | undefined {
-  if (!isoDateSchema.safeParse(value).success) return undefined;
-  const parsed = new Date(`${value}T00:00:00Z`);
+  if (value === null || !isoDateSchema.safeParse(value).success) return undefined;
+  const parsed = utcMidnight(value);
   if (Number.isNaN(parsed.getTime())) return undefined;
   return toUTCDateStr(parsed) === value ? parsed : undefined;
 }

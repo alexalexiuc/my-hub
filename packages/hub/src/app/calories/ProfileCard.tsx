@@ -7,7 +7,7 @@ import type { CalorieProfile } from '@my-hub/shared/types';
 import { apiFetch } from '@/lib/utils';
 import type { MeasurementWithType } from '@my-hub/shared/services';
 import { dateToString, latestWeightKg } from '@my-hub/shared/utils';
-import { MeasurementTypes, GoalTypes, Sexes } from '@my-hub/shared/constants';
+import { MeasurementTypes, Sexes } from '@my-hub/shared/constants';
 import { Card, Field, Button, Input, Select, Textarea } from '@/components';
 import { pctToGrams, gramsToPct, computeMacroSummary } from './calories.utils';
 import {
@@ -18,6 +18,7 @@ import {
   ProfileFormSchema,
   buildFormValues,
   formToProfileBody,
+  goalTypeHasRate,
   macroGoalErrors,
   type MacroMode,
   type ProfileFormValues,
@@ -61,7 +62,7 @@ export function ProfileCard({ profile, latestMeasurements, onUpdated }: Props) {
   const goalCarbs = watch('goalCarbs');
   const goalFat = watch('goalFat');
 
-  const showRate = goalType === GoalTypes.WeightLoss || goalType === GoalTypes.WeightGain;
+  const showRate = goalTypeHasRate(goalType);
   const maxCalNum = goalMaxCalories ? Math.round(Number(goalMaxCalories)) : null;
   const macroSummary = computeMacroSummary(macroMode, goalProtein, goalCarbs, goalFat, maxCalNum);
 
@@ -92,11 +93,14 @@ export function ProfileCard({ profile, latestMeasurements, onUpdated }: Props) {
     const enteredWeight = values.weightKg ? Number(values.weightKg) : null;
     // The weigh-in goes first: a goal set in the same save stamps its starting weight from the
     // latest weigh-in, so in parallel it could take the old weight, or none at all.
-    if (enteredWeight !== null && dirtyFields.weightKg) {
+    const loggingWeight = enteredWeight !== null && dirtyFields.weightKg;
+    if (loggingWeight) {
       try {
         await apiFetch('/api/calories/measurements', {
           method: 'POST',
-          body: { typeKey: MeasurementTypes.Weight, value: enteredWeight, date: dateToString(new Date()) },
+          // No date: the server dates it by the profile's timezone, which the browser's may not match.
+          // The browser's today is only its fallback, for a profile with no timezone.
+          body: { typeKey: MeasurementTypes.Weight, value: enteredWeight, localDate: dateToString(new Date()) },
           silentToast: true,
         });
       } catch (e) {
@@ -107,7 +111,14 @@ export function ProfileCard({ profile, latestMeasurements, onUpdated }: Props) {
       resetField('weightKg', { defaultValue: values.weightKg });
     }
 
-    await apiFetch('/api/calories/profile', { method: 'PUT', body });
+    try {
+      await apiFetch('/api/calories/profile', { method: 'PUT', body });
+    } catch {
+      // apiFetch has shown the error. The weigh-in is stored even so: show it, or reopening Edit
+      // offers the old weight again.
+      if (loggingWeight) await onUpdated();
+      return;
+    }
     // Reload before leaving edit mode: reopening Edit straight away must start from the saved values,
     // not from the profile prop as it was before the save.
     await onUpdated();

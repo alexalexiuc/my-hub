@@ -14,11 +14,11 @@ vi.mock('../../db/client.js', () => ({
 }));
 
 vi.mock('../calories/day-targets', () => ({ freezeDayTargets: vi.fn().mockResolvedValue(0) }));
-vi.mock('../users/users', () => ({ findUserById: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('../users/users', () => ({ isFutureDateForUser: vi.fn().mockResolvedValue(false) }));
 
 import { db } from '../../db/client.js';
 import { freezeDayTargets } from '../calories/day-targets';
-import { findUserById } from '../users/users';
+import { isFutureDateForUser } from '../users/users';
 
 const ROW = {
   id: 7,
@@ -104,16 +104,17 @@ describe('measurement validation', () => {
 
   // Judged by the user's own today: at 20:00 on Monday in New York it is already Tuesday in
   // UTC+14, and that bound let Tuesday's weigh-in through.
-  it('refuses a date that is still tomorrow in the user’s timezone', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-07-14T00:00:00Z'));
-    vi.mocked(findUserById).mockResolvedValueOnce({ id: 'user-1', timezone: 'America/New_York' } as any);
-    try {
-      await expect(logMeasurement({ ...ROW, date: '2026-07-14' } as any)).rejects.toThrow(/future/);
-      expect(vi.mocked(db).insert).not.toHaveBeenCalled();
-    } finally {
-      vi.useRealTimers();
-    }
+  it('refuses a date that is still in the future for the user', async () => {
+    vi.mocked(isFutureDateForUser).mockResolvedValueOnce(true);
+    await expect(logMeasurement({ ...ROW, date: '2026-07-14' } as any)).rejects.toThrow(/future/);
+    expect(isFutureDateForUser).toHaveBeenCalledWith(ROW.userId, '2026-07-14', undefined);
+    expect(vi.mocked(db).insert).not.toHaveBeenCalled();
+  });
+
+  it('uses the timezone the caller passes, so the user is not looked up again', async () => {
+    vi.mocked(isFutureDateForUser).mockResolvedValueOnce(true);
+    await expect(logMeasurement({ ...ROW, date: '2026-07-14' } as any, { timezone: '-5' })).rejects.toThrow(/future/);
+    expect(isFutureDateForUser).toHaveBeenCalledWith(ROW.userId, '2026-07-14', '-5');
   });
 
   it("judges a patched value against the stored row's type when the patch has none", async () => {

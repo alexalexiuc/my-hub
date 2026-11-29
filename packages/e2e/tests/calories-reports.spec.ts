@@ -116,12 +116,30 @@ test.describe('Calories Reports', () => {
     await expect(page.getByRole('button', { name: 'Next period' })).toBeDisabled();
     await expect(page.getByText('No finished day logged for this week yet.')).toBeVisible({ timeout: 10_000 });
 
-    // ── 2. Switching to monthly is reflected in the URL, so the view is linkable ──
+    // ── 2. A finished day renders the report on this page too ────────────────
+    // Yesterday, stepping back a week when it fell in the last one (on a Monday).
+    const yesterday = shiftDateStr(dateToString(), -1);
+    await page.request.post('/api/calories/meals', {
+      data: { description: 'Report E2E finished day', mealType: 'lunch', kcal: 600, date: yesterday },
+    });
+    await page.reload();
+    await page.waitForLoadState('networkidle');
+    const inLastWeek = weekStartStr(yesterday) !== currentWeekMondayStr();
+    if (inLastWeek) {
+      await page.getByRole('button', { name: 'Previous period' }).click();
+    }
+    await expect(page.locator('iframe')).toBeVisible({ timeout: 10_000 });
+    if (inLastWeek) {
+      await page.getByRole('button', { name: 'Next period' }).click();
+    }
+    await expect(label).toHaveText('This week');
+
+    // ── 3. Switching to monthly is reflected in the URL, so the view is linkable ──
     await page.getByRole('button', { name: 'monthly', exact: true }).click();
     await expect(page).toHaveURL(/\?tab=monthly/);
     await expect(label).toHaveText('This month');
 
-    // ── 3. The period resets per tab rather than carrying a week index into months ──
+    // ── 4. The period resets per tab rather than carrying a week index into months ──
     await page.getByRole('button', { name: 'Previous period' }).click();
     await expect(label).not.toHaveText('This month');
 

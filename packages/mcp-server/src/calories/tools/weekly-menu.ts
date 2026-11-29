@@ -20,12 +20,13 @@ import {
   DEFAULT_GYM_DAY_CALORIE_BONUS,
   DayTargetStatuses,
 } from '@my-hub/shared/constants';
-import type { MealType } from '@my-hub/shared/constants';
+import type { DayOfWeek, MealType } from '@my-hub/shared/constants';
 import { toolResponse } from '../../shared/toolsUtils';
 import { yyyyMmDdSchema } from '../../shared/schemas';
 import type { ToolHandler } from '../../shared/types';
 import { rowToProfile, profileToTargets } from '../models/profile';
 import {
+  earliestTodayFor,
   localDateString,
   dayOfWeekMon0,
   firstPlannableDay,
@@ -157,11 +158,12 @@ export const planWeekTool: ToolHandler<typeof PlanWeekSchema.shape> = async (inp
     });
   }
 
-  // Compute today's date and day-of-week in the user's timezone
+  // Today in the user's timezone, as every other tool reports it.
   const todayDate = localDateString(context.timezone);
   const todayDayOfWeek = dayOfWeekMon0(todayDate);
-  // The service's cutoff: from today onwards this week, all 7 days of a future week, none of a past one
-  const planFromDayOfWeek = firstPlannableDay(input.weekStart, todayDate);
+  // The service's cutoff: from today onwards this week, all 7 days of a future week, none of a past
+  // one — by its own rule, so without a timezone a day is over only once it is over everywhere.
+  const planFromDayOfWeek = firstPlannableDay(input.weekStart, earliestTodayFor(context.timezone));
 
   // Fetch the user's calorie profile and latest weight to compute their daily targets
   const [profileRow, latestMeasurements] = await Promise.all([
@@ -265,7 +267,7 @@ export const planWeekTool: ToolHandler<typeof PlanWeekSchema.shape> = async (inp
     warnings: warnings.length > 0 ? warnings : null,
     message: !profileRow
       ? `Weekly menu saved for ${menu.weekStart} as a balanced default — no calorie profile is set so meals were not tailored to specific targets. Suggest the user sets up their profile under Calories → Settings.`
-      : `Weekly menu saved for ${menu.weekStart}. The user can view it in the hub under Calories → Weekly Menu.${planFromDayOfWeek > 0 && planFromDayOfWeek < 7 ? ` Only planned from ${DAY_LABELS_SHORT[todayDayOfWeek]} (today) onwards — meals given for days that have passed were ignored, and those days were left as they were.` : ''}${gymDays.length > 0 ? ` Gym days (${gymDays.map(d => DAY_LABELS_SHORT[d]).join(', ')}) have been taken into account — plan higher calories/carbs on those days.${gymTime ? ` Training happens in the ${gymTime}, so place the lighter pre-workout and the recovery meal accordingly.` : ' No training time is set — ask the user when they train so pre/post-workout meals can be placed.'}` : ''}${calorieWarningNote(misses)}`,
+      : `Weekly menu saved for ${menu.weekStart}. The user can view it in the hub under Calories → Weekly Menu.${planFromDayOfWeek > 0 && planFromDayOfWeek < 7 ? ` Only planned from ${DAY_LABELS_SHORT[planFromDayOfWeek as DayOfWeek]} onwards — meals given for days that have passed were ignored, and those days were left as they were.` : ''}${gymDays.length > 0 ? ` Gym days (${gymDays.map(d => DAY_LABELS_SHORT[d]).join(', ')}) have been taken into account — plan higher calories/carbs on those days.${gymTime ? ` Training happens in the ${gymTime}, so place the lighter pre-workout and the recovery meal accordingly.` : ' No training time is set — ask the user when they train so pre/post-workout meals can be placed.'}` : ''}${calorieWarningNote(misses)}`,
   });
 };
 

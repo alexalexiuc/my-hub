@@ -38,14 +38,17 @@ export const logMeasurementTool: ToolHandler<typeof LogMeasurementSchema.shape> 
   const previousRows = await getMeasurements(userId, { typeKey: input.type, limit: 1 });
   const previousRow = previousRows[0] ?? null;
 
-  const row = await logMeasurement({
-    userId,
-    typeKey: input.type,
-    date: input.date ?? today,
-    value: input.value,
-    notes: input.notes ?? null,
-    entrySource: 'mcp',
-  });
+  const row = await logMeasurement(
+    {
+      userId,
+      typeKey: input.type,
+      date: input.date ?? today,
+      value: input.value,
+      notes: input.notes ?? null,
+      entrySource: 'mcp',
+    },
+    { timezone: context.timezone },
+  );
 
   return toolResponse({
     id: row.id,

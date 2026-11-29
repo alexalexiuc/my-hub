@@ -319,11 +319,6 @@ export function macroCalorieSplit(protein: number, carbs: number, fat: number): 
 }
 
 /**
- * A value's share of a total as a rounded percentage, 0 when the total is 0 — the "what % of the
- * day's macro calories is this one" math shared by the macro donut legend and the calendar day
- * cell's per-macro lines.
- */
-/**
  * Where one macro stands against its daily goal. Protein's goal is a floor to reach; carbs' and
  * fat's are caps not to pass. Null when there is no goal, or the macro is inside it. The one rule
  * Today's macro chart and the dashboard widget colour by, so the same day can't read green in one
@@ -339,6 +334,11 @@ export function macroGoalState(
   return grams > goal ? 'exceeded' : null;
 }
 
+/**
+ * A value's share of a total as a rounded percentage, 0 when the total is 0 — the "what % of the
+ * day's macro calories is this one" math shared by the macro donut legend and the calendar day
+ * cell's per-macro lines.
+ */
 export function pctOfTotal(value: number, total: number): number {
   return total > 0 ? Math.round((value / total) * 100) : 0;
 }

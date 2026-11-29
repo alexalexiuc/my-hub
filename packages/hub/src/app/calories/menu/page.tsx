@@ -136,12 +136,19 @@ export default function WeeklyMenuPage() {
     setMenus(next);
     setSelectedMenu(createdMenu);
     // Re-read the week rather than clearing its ticks: a re-plan keeps the days that have passed,
-    // logged meals included, and clearing them showed those days as unlogged until a reload.
+    // logged meals included, and clearing them showed those days as unlogged until a reload. A menu
+    // for another week starts with none: the ticks on screen are the old week's (keyed by day and
+    // meal), and would show on the new one until the read landed, or for good if it failed.
+    if (createdMenu.weekStart !== selectedWeek) setLoggedMeals({});
     void showWeek(createdMenu.weekStart, next, true);
   }
 
+  // Bumped by every openCreate, so a copy source fetched for an earlier opening can't replace this one's.
+  const copySourceToken = useRef(0);
+
   /** Opens the create modal on `week`, with a menu to copy from when there is one. */
   async function openCreate(week: string) {
+    const token = ++copySourceToken.current;
     setCreateWeek(week);
     setCopySource(shownMenu);
     if (shownMenu) return;
@@ -152,7 +159,7 @@ export default function WeeklyMenuPage() {
       responseSchema: GetMenuResponseSchema,
       silentToast: true,
     }).catch(() => null);
-    if (detail) setCopySource(detail.menu);
+    if (detail && token === copySourceToken.current) setCopySource(detail.menu);
   }
 
   /** A local edit makes any fetch still in flight stale: it would put back the state before the edit. */

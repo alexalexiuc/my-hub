@@ -1,6 +1,6 @@
 import { route } from '@/lib/api/route';
 import { fetchMonthlyReportCaloriesData, buildMonthlyReportHtml } from '@my-hub/shared/services';
-import { getLastMonthStart } from '@my-hub/shared/utils';
+import { getLastMonthStart, utcMidnight } from '@my-hub/shared/utils';
 import { MonthlyPreviewQuerySchema } from '../reports.schemas';
 
 /**
@@ -9,7 +9,7 @@ import { MonthlyPreviewQuerySchema } from '../reports.schemas';
  * renders the last finished month, the one the monthly email covers.
  */
 export const GET = route({ query: MonthlyPreviewQuerySchema })(async ({ user, query }) => {
-  const monthStart = query.monthStart ? new Date(`${query.monthStart}T00:00:00Z`) : getLastMonthStart();
+  const monthStart = query.monthStart ? utcMidnight(query.monthStart) : getLastMonthStart();
 
   const data = await fetchMonthlyReportCaloriesData(user.id, monthStart);
   if (!data) {

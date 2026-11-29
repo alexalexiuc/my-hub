@@ -117,18 +117,21 @@ export const logMealTool: ToolHandler<typeof LogMealSchema.shape> = async (input
 
   const rows = await Promise.all(
     itemsToLog.map(item =>
-      logMeal({
-        mealId: crypto.randomUUID(),
-        userId,
-        date,
-        mealType,
-        description: item.description,
-        kcal: item.kcal,
-        protein: item.protein,
-        carbs: item.carbs,
-        fat: item.fat,
-        notes: input.notes ?? null,
-      }),
+      logMeal(
+        {
+          mealId: crypto.randomUUID(),
+          userId,
+          date,
+          mealType,
+          description: item.description,
+          kcal: item.kcal,
+          protein: item.protein,
+          carbs: item.carbs,
+          fat: item.fat,
+          notes: input.notes ?? null,
+        },
+        { timezone },
+      ),
     ),
   );
 

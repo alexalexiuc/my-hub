@@ -203,9 +203,23 @@ export function SearchableSelect({
       // From no highlight, ArrowDown starts at the first option and ArrowUp at the last.
       const fresh = step > 0 ? 0 : results.length - 1;
       setHighlight(activeIndex < 0 ? fresh : (activeIndex + step + results.length) % results.length);
-    } else if (event.key === 'Enter' && open && activeIndex >= 0 && results[activeIndex]) {
+    } else if (event.key === 'Enter' && open) {
+      // Never let Enter on an open list submit the surrounding form: typing "waist" and pressing
+      // Enter saved the measurement under its old type. It picks the highlighted option; else it
+      // creates what was typed when that is offered (no option is exactly it, so the first fuzzy
+      // match would be a different item), or picks the first match; with nothing typed it closes.
       event.preventDefault();
-      pick(results[activeIndex]);
+      const highlighted = results[activeIndex];
+      if (highlighted) {
+        pick(highlighted);
+      } else if (showCreateOption && createOption) {
+        createOption.onCreate(trimmedQuery);
+        closeDropdown();
+      } else if (trimmedQuery && results[0]) {
+        pick(results[0]);
+      } else {
+        closeDropdown();
+      }
     }
   }
 

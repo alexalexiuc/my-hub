@@ -40,10 +40,11 @@ import type { DayOfWeek } from '../../constants/weekly-menu';
 import type { ShoppingListItem } from './shopping-list';
 import { PromiseCacheX } from 'promise-cachex';
 import {
-  currentDateString,
   dayOfWeekMon0,
   dedupeTrimmed,
+  earliestTodayFor,
   firstPlannableDay,
+  latestTodayFor,
   logger,
   omitUndefined,
   shiftDateStr,
@@ -123,24 +124,27 @@ export interface WeeklyMenu {
 // Service functions
 // ---------------------------------------------------------------------------
 
-/** The menu's week and its owner's own today, or undefined when the menu doesn't exist. */
-async function menuWeekAndOwnerToday(menuId: string): Promise<{ weekStart: string; today: string } | undefined> {
+/** The menu's week and its owner's timezone, or undefined when the menu doesn't exist. */
+async function menuWeekAndOwnerTimezone(
+  menuId: string,
+): Promise<{ weekStart: string; timezone: string | null } | undefined> {
   const [menu] = await db
     .select({ weekStart: weeklyMenus.weekStart, timezone: users.timezone })
     .from(weeklyMenus)
     .innerJoin(users, eq(users.id, weeklyMenus.userId))
     .where(eq(weeklyMenus.menuId, menuId));
-  return menu && { weekStart: menu.weekStart, today: currentDateString(menu.timezone) };
+  return menu;
 }
 
 /**
  * FR-24: a day that has passed is read-only as a plan, so adherence can't be scored against a
  * plan rewritten to match. The Hub disables the controls; this is the same rule for the API,
- * judged by the menu owner's own today, as the Hub and the MCP tools judge it.
+ * judged by the menu owner's own today, as the Hub and the MCP tools judge it (without a timezone,
+ * a day is over only once it is over everywhere).
  */
 async function assertDayStillPlannable(menuId: string, dayOfWeek: DayOfWeek): Promise<void> {
-  const menu = await menuWeekAndOwnerToday(menuId);
-  if (menu && dayOfWeek < firstPlannableDay(menu.weekStart, menu.today)) {
+  const menu = await menuWeekAndOwnerTimezone(menuId);
+  if (menu && dayOfWeek < firstPlannableDay(menu.weekStart, earliestTodayFor(menu.timezone))) {
     const date = shiftDateStr(menu.weekStart, dayOfWeek);
     throw new MenuInputError(`${date} has already passed, and a past day's plan is read-only`);
   }
@@ -152,12 +156,12 @@ async function assertDayStillPlannable(menuId: string, dayOfWeek: DayOfWeek): Pr
  * caller, so a wrong or replayed request could journal meals against an unrelated day while the
  * menu showed the slot as logged. Throws for a day that hasn't happened yet — judged by the menu
  * owner's own today, like the past-day rule (a UTC+14 bound let a user in UTC−5 tick Tuesday's
- * meals on Monday evening).
+ * meals on Monday evening); without a timezone, a day is future only once it is future everywhere.
  */
 async function isLoggableMenuDate(menuId: string, dayOfWeek: DayOfWeek, loggedDate: string): Promise<boolean> {
-  const menu = await menuWeekAndOwnerToday(menuId);
+  const menu = await menuWeekAndOwnerTimezone(menuId);
   if (!menu || shiftDateStr(menu.weekStart, dayOfWeek) !== loggedDate) return false;
-  if (loggedDate > menu.today) {
+  if (loggedDate > latestTodayFor(menu.timezone)) {
     throw new MenuInputError(`${loggedDate} hasn't happened yet, so its meals can't be logged as eaten`);
   }
   return true;
@@ -217,23 +221,29 @@ export async function createWeeklyMenu(
   const shoppingTexts = dedupeTrimmed(input.shoppingList ?? []);
 
   return db.transaction(async tx => {
-    // The user's own today, and the week's menu if it already has one (one menu per week). Locking
-    // the user's row serialises their plans: two concurrent calls for a new week each saw no menu
-    // and created one, and two re-plans each cleared the week and then merged their slots.
+    // Locking the user's row serialises their plans: two concurrent calls for a new week each saw
+    // no menu and created one, and two re-plans each cleared the week and then merged their slots.
+    // The week's menu is read in its own statement, after the lock: under READ COMMITTED a statement
+    // that waited on the lock still answers from the snapshot it took before waiting, so a joined
+    // read missed the menu the other plan had just created. uq_weekly_menus_user_week backs it up.
     const [owner] = await tx
-      .select({ timezone: users.timezone, menuId: weeklyMenus.menuId })
+      .select({ timezone: users.timezone })
       .from(users)
-      .leftJoin(weeklyMenus, and(eq(weeklyMenus.userId, users.id), eq(weeklyMenus.weekStart, input.weekStart)))
       .where(eq(users.id, input.userId))
-      .for('update', { of: users });
-    const firstOpen = firstPlannableDay(input.weekStart, currentDateString(owner?.timezone));
+      .for('update');
+    const [existing] = await tx
+      .select({ menuId: weeklyMenus.menuId })
+      .from(weeklyMenus)
+      .where(and(eq(weeklyMenus.userId, input.userId), eq(weeklyMenus.weekStart, input.weekStart)));
+    // Without a timezone a day is over only once it is over everywhere.
+    const firstOpen = firstPlannableDay(input.weekStart, earliestTodayFor(owner?.timezone));
     if (firstOpen === 7) {
       throw new MenuInputError(
         `The week of ${input.weekStart} has already passed, and a past week's plan is read-only`,
       );
     }
     const openFrom = firstOpen as DayOfWeek;
-    const existingId = owner?.menuId ?? null;
+    const existingId = existing?.menuId ?? null;
     const menuId = existingId ?? crypto.randomUUID();
     // FR-28: a blank title or note is stored as null, whichever client sent it.
     const details = { title: trimOrNull(input.title) ?? null, notes: trimOrNull(input.notes) ?? null };

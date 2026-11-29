@@ -4,7 +4,7 @@ import { Input, Button, Select, Textarea } from '@/components';
 import { PlusOutlineIcon, TrashOutlineIcon } from '@/components/icons';
 import { DAY_LABELS, MealTypesValues } from '@my-hub/shared/constants';
 import type { DayOfWeek, MealType } from '@my-hub/shared/constants';
-import { INGREDIENT_LINE_HINT } from './menu-form.schema';
+import { INGREDIENT_LINE_HINT, sanitizeAmount } from './menu-form.schema';
 import type { MacroKey, MealFormRow } from './menu-form.schema';
 import { mealTypeOptions } from './menu.utils';
 
@@ -17,13 +17,6 @@ const MACRO_FIELDS: { key: MacroKey; placeholder: string; label: string; width: 
   { key: 'carbs', placeholder: 'C g', label: 'Carbs (g)', width: 'w-14' },
   { key: 'fat', placeholder: 'F g', label: 'Fat (g)', width: 'w-14' },
 ];
-
-/** Whole kcal, but grams may be decimal (32.5 g): keep the digits and the first decimal point. */
-function sanitizeAmount(key: MacroKey, value: string): string {
-  if (key === 'kcal') return value.replace(/\D/g, '');
-  const [whole = '', ...rest] = value.replace(/[^\d.]/g, '').split('.');
-  return rest.length ? `${whole}.${rest.join('')}` : whole;
-}
 
 // ---------------------------------------------------------------------------
 // Component

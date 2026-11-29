@@ -90,13 +90,17 @@ export function Modal({
   // already moved focus into the dialog.
   const [opener] = useState(() => (typeof document === 'undefined' ? null : (document.activeElement as HTMLElement)));
   useEffect(() => {
+    const dialog = containerRef.current;
     const frame = requestAnimationFrame(() => {
-      const el = containerRef.current;
-      if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
+      if (dialog && !dialog.contains(document.activeElement)) dialog.focus({ preventScroll: true });
     });
     return () => {
       cancelAnimationFrame(frame);
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
+      // Only once the dialog has really gone: development StrictMode runs this cleanup straight
+      // after mount, and focusing the opener then pulled focus off the autofocused field.
+      queueMicrotask(() => {
+        if (!dialog?.isConnected && opener?.isConnected) opener.focus({ preventScroll: true });
+      });
     };
   }, [opener]);
 

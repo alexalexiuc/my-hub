@@ -22,6 +22,13 @@ export interface MealFormRow {
 export const MACRO_KEYS = ['kcal', 'protein', 'carbs', 'fat'] as const;
 export type MacroKey = (typeof MACRO_KEYS)[number];
 
+/** A typed amount cleaned as it is typed: whole kcal, but grams may be decimal (32.5 g), so they keep the first point. */
+export function sanitizeAmount(key: MacroKey, value: string): string {
+  if (key === 'kcal') return value.replace(/\D/g, '');
+  const [whole = '', ...rest] = value.replace(/[^\d.]/g, '').split('.');
+  return rest.length ? `${whole}.${rest.join('')}` : whole;
+}
+
 export function makeRow(mealType: MealType = 'lunch'): MealFormRow {
   return {
     id: crypto.randomUUID(),

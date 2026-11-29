@@ -7,6 +7,8 @@ vi.mock('@my-hub/shared/utils', () => ({
   formatMonthStr: vi.fn((m: string) => m),
   shiftWeekStr: vi.fn((m: string, delta: number) => (delta < 0 ? 'prev-week' : 'next-week')),
   formatWeekRangeStr: vi.fn((m: string) => m),
+  dateToString: vi.fn(() => '2026-11-29'),
+  shiftDateStr: vi.fn(() => '2026-11-28'),
 }));
 
 describe('DatePicker', () => {
@@ -62,6 +64,64 @@ describe('DatePicker', () => {
     render(<DatePicker month="2026-06-01" dateMode="week" onChange={vi.fn()} minMonth="2026-06-01" />);
     const prevBtn = screen.getByLabelText('Previous week') as HTMLButtonElement;
     expect(prevBtn.disabled).toBe(true);
+  });
+});
+
+describe('DatePicker day input', () => {
+  function openDayInput(onChange = vi.fn()) {
+    render(<DatePicker month="2026-06-15" dateMode="day" maxMonth="2026-11-29" onChange={onChange} />);
+    fireEvent.click(screen.getByText(/Jun 15/));
+    return document.querySelector('input[type="date"]') as HTMLInputElement;
+  }
+
+  // Typing a year passes through 0002, 0020 and 0202; each was refused and React put the old date
+  // back, so the year segment never reached 2026.
+  it('keeps an in-between typed value on screen, and commits only the finished date', () => {
+    const onChange = vi.fn();
+    const input = openDayInput(onChange);
+
+    for (const value of ['0002-06-15', '0020-06-15', '0202-06-15']) {
+      fireEvent.keyDown(input, { key: value[3]! });
+      fireEvent.change(input, { target: { value } });
+      expect(input.value).toBe(value);
+    }
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input, { key: '5' });
+    fireEvent.change(input, { target: { value: '2025-06-15' } });
+    expect(onChange).toHaveBeenCalledWith({ day: '2025-06-15' });
+    // Typed, so it stays open for more editing (Enter closes it).
+    expect(document.querySelector('input[type="date"]')).toBeTruthy();
+  });
+
+  it('never commits a typed date past max', () => {
+    const onChange = vi.fn();
+    const input = openDayInput(onChange);
+    fireEvent.keyDown(input, { key: '7' });
+    fireEvent.change(input, { target: { value: '2027-06-15' } });
+    expect(input.value).toBe('2027-06-15');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  // The date can move while the input is open (the Today pill); the input must follow it.
+  it('shows the new date when it changes while the input is open', () => {
+    const props = { dateMode: 'day', maxMonth: '2026-11-29', onChange: vi.fn() } as const;
+    const { rerender } = render(<DatePicker month="2026-06-15" {...props} />);
+    fireEvent.click(screen.getByText(/Jun 15/));
+    const input = document.querySelector('input[type="date"]') as HTMLInputElement;
+    fireEvent.keyDown(input, { key: '0' });
+    fireEvent.change(input, { target: { value: '0002-06-15' } });
+
+    rerender(<DatePicker month="2026-11-29" {...props} />);
+    expect((document.querySelector('input[type="date"]') as HTMLInputElement).value).toBe('2026-11-29');
+  });
+
+  it('commits and closes on a pick from the calendar', () => {
+    const onChange = vi.fn();
+    const input = openDayInput(onChange);
+    fireEvent.change(input, { target: { value: '2026-06-10' } });
+    expect(onChange).toHaveBeenCalledWith({ day: '2026-06-10' });
+    expect(document.querySelector('input[type="date"]')).toBeNull();
   });
 });
 

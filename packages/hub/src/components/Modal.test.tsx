@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Modal } from './Modal';
@@ -176,7 +177,65 @@ describe('Modal', () => {
     );
     expect(document.activeElement).toBe(screen.getByLabelText('Name'));
     unmount();
+    await Promise.resolve();
     expect(document.activeElement).toBe(opener);
     opener.remove();
+  });
+
+  // StrictMode runs the focus effect's cleanup once on mount; restoring the opener there moved focus
+  // off the autofocused field, and the re-run then focused the dialog container instead.
+  it('keeps an autofocused field focused under StrictMode', async () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    render(
+      <StrictMode>
+        <Modal title="Test" onClose={vi.fn()}>
+          <input autoFocus aria-label="Name" />
+        </Modal>
+      </StrictMode>,
+    );
+    await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
+    expect(document.activeElement).toBe(screen.getByLabelText('Name'));
+    opener.remove();
+  });
+
+  it('submits the form named by formId from the footer button', () => {
+    const onSubmit = vi.fn((e: React.FormEvent) => e.preventDefault());
+    render(
+      <Modal title="Test" onClose={vi.fn()} formId="test-form" submitLabel="Add">
+        <form id="test-form" onSubmit={onSubmit} />
+      </Modal>,
+    );
+    // The desktop and the mobile footer each have one; both submit the same form.
+    const buttons = screen.getAllByRole('button', { name: 'Add' }) as HTMLButtonElement[];
+    for (const button of buttons) {
+      expect(button.type).toBe('submit');
+      expect(button.form?.id).toBe('test-form');
+    }
+    fireEvent.submit(buttons[0]!.form!);
+    expect(onSubmit).toHaveBeenCalledOnce();
+  });
+
+  it('keeps Tab inside the dialog, wrapping at both ends', () => {
+    render(
+      <Modal title="Test" onClose={vi.fn()}>
+        <input aria-label="First" />
+        <input aria-label="Last" />
+      </Modal>,
+    );
+    const dialog = screen.getByRole('dialog');
+    const focusable = [...dialog.querySelectorAll<HTMLElement>('button, input')];
+    // jsdom has no layout; the trap skips elements without client rects.
+    for (const el of focusable) el.getClientRects = () => [{}] as unknown as DOMRectList;
+    const first = focusable[0]!;
+    const last = focusable[focusable.length - 1]!;
+
+    last.focus();
+    expect(fireEvent.keyDown(last, { key: 'Tab' })).toBe(false);
+    expect(document.activeElement).toBe(first);
+
+    expect(fireEvent.keyDown(first, { key: 'Tab', shiftKey: true })).toBe(false);
+    expect(document.activeElement).toBe(last);
   });
 });

@@ -21,9 +21,9 @@ import { omitUndefined } from '../../utils/objects';
 import { MeasurementTypes } from '../../constants';
 import { freezeDayTargets } from '../calories/day-targets';
 import { UserInputError } from '../../utils/errors';
-import { currentDateString, earliestPossibleTodayStr, isIsoDateStr, latestPossibleTodayStr } from '../../utils/dates';
+import { isIsoDateStr, latestPossibleTodayStr } from '../../utils/dates';
 import { measurementValueError } from '../../utils/measurements';
-import { findUserById } from '../users/users';
+import { isFutureDateForUser } from '../users/users';
 
 /** Thrown for a measurement that cannot be a real reading: out of its type's range, or not on a real, past day. */
 export class MeasurementInputError extends UserInputError {}
@@ -48,16 +48,17 @@ function assertValidMeasurement(item: { typeKey?: MeasurementTypeKey; value?: nu
 /**
  * Validates measurements about to be written for `userId`. A date that is today somewhere on
  * Earth but tomorrow for the user is judged by their own today: the UTC+14 bound alone let a
- * user in UTC−5 log tomorrow's weigh-in on a Monday evening. Older dates need no lookup.
+ * user in UTC−5 log tomorrow's weigh-in on a Monday evening (`isFutureDateForUser`; a known
+ * `timezone` saves looking the user up).
  */
 async function assertValidMeasurements(
   userId: string,
   items: { typeKey?: MeasurementTypeKey; value?: number; date?: string }[],
+  timezone?: string | null,
 ): Promise<void> {
   items.forEach(assertValidMeasurement);
   const latest = items.reduce<string>((max, i) => (i.date !== undefined && i.date > max ? i.date : max), '');
-  if (latest <= earliestPossibleTodayStr()) return;
-  if (latest > currentDateString((await findUserById(userId))?.timezone)) {
+  if (latest && (await isFutureDateForUser(userId, latest, timezone))) {
     throw new MeasurementInputError(`A measurement can't be dated in the future (${latest})`);
   }
 }
@@ -90,9 +91,16 @@ function roundMeasurementValue(value: number): number {
   return Math.round(value * 10000) / 10000;
 }
 
-/** Inserts one body measurement; throws `MeasurementInputError` for an implausible value or a bad or future date. */
-export async function logMeasurement(data: Omit<NewBodyMeasurement, 'id' | 'createdAt'>): Promise<BodyMeasurement> {
-  await assertValidMeasurements(data.userId, [data]);
+/**
+ * Inserts one body measurement; throws `MeasurementInputError` for an implausible value or a bad or
+ * future date. Pass the user's `timezone` when the caller has it (null = none set), so no user
+ * lookup is needed.
+ */
+export async function logMeasurement(
+  data: Omit<NewBodyMeasurement, 'id' | 'createdAt'>,
+  { timezone }: { timezone?: string | null } = {},
+): Promise<BodyMeasurement> {
+  await assertValidMeasurements(data.userId, [data], timezone);
   // A new weigh-in moves every live calorie range; past days keep the one they had.
   if (data.typeKey === MeasurementTypes.Weight) await freezeDayTargets(data.userId);
   const [row] = await db

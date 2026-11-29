@@ -40,6 +40,44 @@ describe('SwipeRow', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  /** One touch gesture on the row's content: start, a move per point, and the end at the last point. */
+  function swipe(points: [x: number, y: number][]) {
+    const target = screen.getByText('Oats');
+    const touch = ([clientX, clientY]: [number, number]) => [{ clientX, clientY }];
+    fireEvent.touchStart(target, { touches: touch(points[0]!) });
+    for (const p of points.slice(1)) fireEvent.touchMove(target, { touches: touch(p) });
+    fireEvent.touchEnd(target, { changedTouches: touch(points[points.length - 1]!) });
+  }
+
+  it('opens on a horizontal swipe left', () => {
+    const { onOpen } = renderRow();
+    swipe([
+      [200, 100],
+      [180, 102],
+      [120, 104],
+    ]);
+    expect(onOpen).toHaveBeenCalledOnce();
+  });
+
+  // A scroll down the list that drifted sideways used to open (or complete) the row under the thumb.
+  it('ignores a gesture that starts out vertical, however far it then drifts sideways', () => {
+    const onComplete = vi.fn();
+    const { onOpen } = renderRow({ onComplete });
+    swipe([
+      [200, 100],
+      [198, 130],
+      [100, 200],
+    ]);
+    swipe([
+      [100, 100],
+      [102, 130],
+      [250, 200],
+    ]);
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(onComplete).not.toHaveBeenCalled();
+    expect((screen.getByText('Oats').parentElement as HTMLElement).style.transform).toMatch(/^translateX\(0(px)?\)$/);
+  });
+
   it('does not listen for outside touches while closed', () => {
     const { onClose } = renderRow();
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Elsewhere' }));

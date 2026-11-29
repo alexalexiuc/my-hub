@@ -29,6 +29,9 @@ export function ShoppingListModal({ menuId, weekLabel, onClose }: Props) {
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Kept apart from `error`, which each add or remove clears: after a failed load, adding "milk" hid
+  // the failure and the list read as if milk were all of it.
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -38,7 +41,7 @@ export function ShoppingListModal({ menuId, weekLabel, onClose }: Props) {
       })
       .catch(() => {
         // Not "no list yet": that would tell the user a list Claude wrote doesn't exist.
-        if (!cancelled) setError("Couldn't load the shopping list — close and reopen to try again.");
+        if (!cancelled) setLoadError("Couldn't load the shopping list — close and reopen to try again.");
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -145,7 +148,7 @@ export function ShoppingListModal({ menuId, weekLabel, onClose }: Props) {
         <ShoppingListItems
           items={items}
           loading={loading}
-          error={error}
+          error={[loadError, error].filter(Boolean).join(' ') || null}
           onAdd={handleAdd}
           onToggle={toggle}
           onRemove={item => void remove(item)}

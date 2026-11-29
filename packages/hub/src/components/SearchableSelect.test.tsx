@@ -81,6 +81,56 @@ describe('SearchableSelect keyboard and semantics', () => {
     expect(onChange).toHaveBeenCalledWith(options[1]);
   });
 
+  // Inside a form, Enter on the open list used to submit it with the old value still selected.
+  it('picks the first match on Enter with nothing highlighted, without submitting the form', () => {
+    const onChange = vi.fn();
+    const onSubmit = vi.fn((e: React.FormEvent) => e.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <SearchableSelect options={options} onChange={onChange} placeholder="Search…" />
+      </form>,
+    );
+    const combobox = screen.getByRole('combobox');
+    fireEvent.focus(combobox);
+    fireEvent.change(combobox, { target: { value: 'cher' } });
+    const enter = fireEvent.keyDown(combobox, { key: 'Enter' });
+
+    expect(enter).toBe(false); // default prevented: the browser's implicit submit never happens
+    expect(onChange).toHaveBeenCalledWith(options[2]);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  // "Chicken soup" fuzzily matches "Chicken salad"; picking that first match swapped in another item.
+  it('creates what was typed on Enter when Create is offered, rather than the nearest match', () => {
+    const onChange = vi.fn();
+    const onCreate = vi.fn();
+    render(
+      <SearchableSelect
+        options={[{ id: 'salad', value: 'Chicken salad' }]}
+        onChange={onChange}
+        placeholder="Search…"
+        createOption={{ onCreate }}
+      />,
+    );
+    const combobox = screen.getByRole('combobox');
+    fireEvent.focus(combobox);
+    fireEvent.change(combobox, { target: { value: 'Chicken soup' } });
+    fireEvent.keyDown(combobox, { key: 'Enter' });
+
+    expect(onCreate).toHaveBeenCalledWith('Chicken soup');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('only closes the list on Enter when nothing is typed or highlighted', () => {
+    const onChange = vi.fn();
+    render(<SearchableSelect options={options} onChange={onChange} placeholder="Search…" />);
+    const combobox = screen.getByRole('combobox');
+    fireEvent.focus(combobox);
+    expect(fireEvent.keyDown(combobox, { key: 'Enter' })).toBe(false);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole('option')).toBeNull();
+  });
+
   it('starts ArrowUp from the last option when nothing is highlighted', () => {
     render(<SearchableSelect options={options} onChange={vi.fn()} placeholder="Search…" />);
     const combobox = screen.getByRole('combobox');

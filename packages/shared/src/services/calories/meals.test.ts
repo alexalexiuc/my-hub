@@ -1,12 +1,24 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { MealCopyError, copyMealsToDate, deleteAllUserMeals, deleteMeal, getMeals, logMeal, updateMeal } from './meals';
+import {
+  MealCopyError,
+  MealDateError,
+  copyMealsToDate,
+  deleteAllUserMeals,
+  deleteMeal,
+  getMeals,
+  logMeal,
+  updateMeal,
+} from './meals';
 
 vi.mock('../../db/client.js', () => ({
   db: { select: vi.fn(), insert: vi.fn(), update: vi.fn(), delete: vi.fn(), transaction: vi.fn() },
 }));
 
+vi.mock('../users/users', () => ({ isFutureDateForUser: vi.fn().mockResolvedValue(false) }));
+
 import { db } from '../../db/client.js';
+import { isFutureDateForUser } from '../users/users';
 
 const MEAL_ROW = {
   id: 1,
@@ -96,6 +108,14 @@ describe('logMeal', () => {
     } as any);
 
     await expect(logMeal({ ...MEAL_ROW } as any)).rejects.toThrow(/did not return a row/i);
+  });
+
+  it("refuses a day that hasn't started for the user, before writing", async () => {
+    vi.mocked(isFutureDateForUser).mockResolvedValueOnce(true);
+
+    await expect(logMeal({ ...MEAL_ROW } as any)).rejects.toBeInstanceOf(MealDateError);
+    expect(isFutureDateForUser).toHaveBeenCalledWith('user-1', '2026-08-01', undefined);
+    expect(vi.mocked(db).insert).not.toHaveBeenCalled();
   });
 });
 
@@ -243,6 +263,13 @@ describe('copyMealsToDate', () => {
 
   it('refuses to copy a day onto itself, without opening a transaction', async () => {
     await expect(copyMealsToDate('user-1', '2026-08-01', '2026-08-01')).rejects.toBeInstanceOf(MealCopyError);
+    expect(vi.mocked(db).transaction).not.toHaveBeenCalled();
+  });
+
+  it("refuses a target day that hasn't started for the user, without opening a transaction", async () => {
+    vi.mocked(isFutureDateForUser).mockResolvedValueOnce(true);
+    await expect(copyMealsToDate('user-1', '2026-08-01', '2026-08-02')).rejects.toBeInstanceOf(MealDateError);
+    expect(isFutureDateForUser).toHaveBeenCalledWith('user-1', '2026-08-02', undefined);
     expect(vi.mocked(db).transaction).not.toHaveBeenCalled();
   });
 });

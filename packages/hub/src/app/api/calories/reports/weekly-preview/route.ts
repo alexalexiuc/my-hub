@@ -1,6 +1,6 @@
 import { route } from '@/lib/api/route';
 import { fetchWeeklyReportCaloriesData, buildWeeklyReportHtml } from '@my-hub/shared/services';
-import { getLastMonday } from '@my-hub/shared/utils';
+import { getLastMonday, utcMidnight } from '@my-hub/shared/utils';
 import { WeeklyPreviewQuerySchema } from '../reports.schemas';
 
 /**
@@ -9,7 +9,7 @@ import { WeeklyPreviewQuerySchema } from '../reports.schemas';
  * renders the last finished week, the one the weekly email covers.
  */
 export const GET = route({ query: WeeklyPreviewQuerySchema })(async ({ user, query }) => {
-  const weekStart = query.weekStart ? new Date(`${query.weekStart}T00:00:00Z`) : getLastMonday();
+  const weekStart = query.weekStart ? utcMidnight(query.weekStart) : getLastMonday();
 
   const data = await fetchWeeklyReportCaloriesData(user.id, weekStart);
   if (!data) {

@@ -49,32 +49,53 @@ function buildDayWeightValues(points: WeightPoint[], weekStart: Date): (number |
 
 function getWeekWeightSummary(data: BuildWeeklyReportHtmlData): {
   weekStartWeight: number | null;
+  /** The day (0 = Monday) the plan line starts from: where the starting weight was weighed. */
+  startIndex: number;
   projectedEndWeight: number | null;
   actualEndWeight: number | null;
   projectionDelta: number | null;
   dayValues: (number | null)[];
 } {
   const dayValues = buildDayWeightValues(data.weightPoints, data.weekStart);
-  const firstLoggedThisWeek = dayValues.find(v => v !== null) ?? null;
-  const weekStartWeight = dayValues[0] ?? data.priorWeekWeight ?? firstLoggedThisWeek;
+  // The week's starting weight, and the day the plan line starts from: Monday for a Monday reading
+  // or last week's, otherwise the day of the week's first reading. Anchored at Monday regardless, a
+  // lone Thursday reading compared with itself read as "Behind plan". `ownReading` marks a start
+  // that is one of this week's readings, which a later one can be measured against.
+  const firstIndex = dayValues.findIndex(v => v !== null);
+  const start =
+    dayValues[0] != null
+      ? { weight: dayValues[0], index: 0, ownReading: true }
+      : data.priorWeekWeight != null
+        ? { weight: data.priorWeekWeight, index: 0, ownReading: false }
+        : firstIndex >= 0
+          ? { weight: dayValues[firstIndex]!, index: firstIndex, ownReading: true }
+          : null;
+  const weekStartWeight = start?.weight ?? null;
+  const startIndex = start?.index ?? 0;
   const actualEndWeight = dayValues.reduce<number | null>((last, v) => (v !== null ? v : last), null);
   // `goalWeeklyRateKg` is signed by the goal, so this adds it — subtracting was what projected a
-  // gaining user lighter every week.
-  const projectedEndWeight =
-    weekStartWeight !== null ? parseFloat((weekStartWeight + data.goalWeeklyRateKg).toFixed(2)) : null;
+  // gaining user lighter every week. A start after Monday gets the share of the week that is left.
+  const projectedEndWeight = start
+    ? parseFloat((start.weight + (data.goalWeeklyRateKg * (6 - start.index)) / 6).toFixed(2))
+    : null;
   // The latest weigh-in is compared with where the plan line stands on its own day, not with
   // Sunday's projection — mid-week or after the week ended alike: a Wednesday reading measured
   // against a full week's loss always reads as behind.
   const lastIndex = dayValues.reduce<number>((last, v, i) => (v !== null ? i : last), -1);
+  // A reading only measured against itself says nothing about the plan.
+  const selfCompared = !start || (start.ownReading && lastIndex <= start.index);
   const projectedAtLatest =
-    weekStartWeight !== null && lastIndex >= 0
-      ? weekStartWeight + (data.goalWeeklyRateKg * lastIndex) / 6
+    start && lastIndex >= 0
+      ? start.weight + (data.goalWeeklyRateKg * (lastIndex - start.index)) / 6
       : projectedEndWeight;
   const projectionDelta =
-    actualEndWeight !== null && projectedAtLatest !== null ? actualEndWeight - projectedAtLatest : null;
+    actualEndWeight !== null && projectedAtLatest !== null && !selfCompared
+      ? actualEndWeight - projectedAtLatest
+      : null;
 
   return {
     weekStartWeight,
+    startIndex,
     projectedEndWeight,
     actualEndWeight,
     projectionDelta,
@@ -761,15 +782,20 @@ function buildWeightSparkline(data: BuildWeeklyReportHtmlData, { weight }: WeekS
   </div>`;
 }
 
-function buildWeightChartImg({ dayValues, weekStartWeight, projectedEndWeight }: WeekStats['weight']): string {
+function buildWeightChartImg({
+  dayValues,
+  weekStartWeight,
+  startIndex,
+  projectedEndWeight,
+}: WeekStats['weight']): string {
   const dayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
   const lastDataIndex = dayValues.reduce<number>((last, v, i) => (v !== null ? i : last), -1);
 
-  // Projected line: Monday weight → Sunday projected weight (span over all 7 days)
+  // Projected line: the starting weight on the day it was weighed → Sunday's projected weight
   const projectedData: (number | null)[] = new Array(7).fill(null);
   if (weekStartWeight !== null) {
-    projectedData[0] = weekStartWeight;
+    projectedData[startIndex] = weekStartWeight;
     projectedData[6] = projectedEndWeight;
   }
 

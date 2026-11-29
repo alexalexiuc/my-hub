@@ -5,6 +5,7 @@ import type { MeasurementTypeKey } from '@my-hub/shared/types';
 import type { MeasurementEntrySource } from '@my-hub/shared/types';
 import { MeasurementEntrySources, measurementTypeKeys } from '@my-hub/shared/constants';
 import { isoDateSchema } from '@/lib/schemas/common';
+import { userTodayStr } from '@my-hub/shared/utils';
 
 const GetQuerySchema = z.object({
   type: z.enum(measurementTypeKeys).optional(),
@@ -18,6 +19,8 @@ const PostBodySchema = z.object({
   typeKey: z.enum(measurementTypeKeys),
   value: z.number(),
   date: isoDateSchema.optional(),
+  /** The client's own today, the date an omitted `date` takes when the profile has no timezone. */
+  localDate: isoDateSchema.optional(),
   notes: z.string().optional(),
 });
 
@@ -33,15 +36,18 @@ export const GET = route({ query: GetQuerySchema })(async ({ user, query }) => {
 });
 
 export const POST = route({ body: PostBodySchema })(async ({ user, body }) => {
-  const today = new Date().toISOString().split('T')[0]!;
-  const measurement = await logMeasurement({
-    userId: user.id,
-    typeKey: body.typeKey,
-    date: body.date ?? today,
-    value: body.value,
-    notes: body.notes ?? null,
-    entrySource: 'hub',
-  });
+  const measurement = await logMeasurement(
+    {
+      userId: user.id,
+      typeKey: body.typeKey,
+      // The user's own today: the UTC date is already tomorrow on a New York evening.
+      date: body.date ?? userTodayStr(user.timezone, body.localDate),
+      value: body.value,
+      notes: body.notes ?? null,
+      entrySource: 'hub',
+    },
+    { timezone: user.timezone },
+  );
 
   return created({ measurement });
 });

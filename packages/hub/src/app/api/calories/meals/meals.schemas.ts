@@ -23,6 +23,8 @@ export const MealCreateSchema = z.object({
   description: MealDescriptionSchema,
   mealType: z.enum(MealTypesValues),
   date: pastOrTodayDateSchema.optional(),
+  /** The client's own today, the date an omitted `date` takes when the profile has no timezone. */
+  localDate: pastOrTodayDateSchema.optional(),
   kcal: MealKcalSchema.optional(),
   protein: MealMacroSchema.optional(),
   carbs: MealMacroSchema.optional(),

@@ -85,6 +85,13 @@ export function DatePicker({
   const [open, setOpen] = useState(false);
   /** Set by a key press in the day input, so its change event can tell typing from a calendar pick. */
   const typingRef = useRef(false);
+  /**
+   * A typed day not committed yet. The input is controlled, so a refused keystroke left on `month`
+   * was put straight back and the year never got past 0002. Dropped once `month` moves (a commit,
+   * an arrow, Today) or the picker closes, so the input always shows the date on screen.
+   */
+  const [dayDraft, setDayDraft] = useState<string | null>(null);
+  useEffect(() => setDayDraft(null), [month, open]);
   const [tab, setTab] = useState<DateMode>(dateMode);
   const [pickerYear, setPickerYear] = useState(() => parseInt(month.slice(0, 4)));
   const [rangeFrom, setRangeFrom] = useState(fromDate);
@@ -220,7 +227,7 @@ export function DatePicker({
         <div className="absolute left-1/2 top-full z-30 mt-2 -translate-x-1/2 rounded-xl border border-[var(--border)] bg-[var(--card)] p-3 shadow-xl">
           <Input
             type="date"
-            value={month}
+            value={dayDraft ?? month}
             max={maxMonth}
             onKeyDown={e => {
               typingRef.current = true;
@@ -230,6 +237,7 @@ export function DatePicker({
               const { value } = e.target;
               const typing = typingRef.current;
               typingRef.current = false;
+              setDayDraft(value);
               // Typing fires a change per keystroke: the year passes through 0002, 0020, 0202 on the
               // way to 2026, and `max` isn't enforced on typed input. Commit only a real date in range,
               // and close only on a pick from the calendar — a typed date closes on Enter or outside.
