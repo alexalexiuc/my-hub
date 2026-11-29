@@ -2,7 +2,7 @@
 
 import { formatMoney, formatNumber } from '@my-hub/shared/utils';
 import { useState, useEffect, useCallback } from 'react';
-import { apiFetch } from '@/lib/utils';
+import { apiFetch, cn } from '@/lib/utils';
 import { Card, Pill, ProgressBar, SubText } from '@/components';
 import { computePlannedExpenses, type PlannedExpensesTotals } from './finances.utils';
 import { ForeignBalanceLine } from './ForeignBalanceLine';
@@ -43,7 +43,8 @@ export function AvailableCard({ availableBalance, foreignBalances = [], currency
 
   const totalPlanned = planned?.totalPlanned ?? 0;
   const spentTowardPlan = planned?.spentTowardPlan ?? 0;
-  const spare = availableBalance - (totalPlanned - spentTowardPlan);
+  const spare = availableBalance - (planned?.remainingPlanned ?? 0);
+  const overPlan = spentTowardPlan > totalPlanned;
 
   return (
     <Card className="p-[14px]">
@@ -68,9 +69,15 @@ export function AvailableCard({ availableBalance, foreignBalances = [], currency
 
       {totalPlanned > 0 && (
         <div className="mt-2.5">
-          <ProgressBar value={spentTowardPlan} max={totalPlanned} color="var(--blue)" thresholds={false} height={5} />
+          <ProgressBar
+            value={spentTowardPlan}
+            max={totalPlanned}
+            color={overPlan ? 'var(--red)' : 'var(--blue)'}
+            thresholds={false}
+            height={5}
+          />
           <div className="mt-1.5 flex items-center justify-between gap-2">
-            <span className="text-[11px] text-[var(--muted)] tabular-nums">
+            <span className={cn('text-[11px] tabular-nums', overPlan ? 'text-[var(--red)]' : 'text-[var(--muted)]')}>
               {formatNumber(spentTowardPlan)} / {formatNumber(totalPlanned)} {currency} max plan
             </span>
             <Pill
