@@ -4,6 +4,7 @@
  * - calculateCalorieTargets(params) — derives tdee, goalCalories, minCalories, maxCalories from profile + goal settings
  * - profileToTargets(profile, weightKg?) — maps a (possibly partial/null) calorie profile + latest weight to calculateCalorieTargets
  * - hasDuplicateMealSlot(meals) — true if any (dayOfWeek, mealType) slot appears more than once in a weekly-menu meal list
+ * - firstPlannableDay(weekStart, today) — the first day of a menu week that hasn't passed (0 = Monday … 7 = all past)
  * - dayTargetKcal(baseTarget, isGymDay, gymDayBonus) — one day's calorie target, including the gym-day bonus
  * - dayCalorieTargets(profile, weightKg, date) — the whole per-day rule: ceiling, floor, gym-day flag and bonus
  * - weekdayCalorieTargets(profile, weightKg, dayOfWeek) — the same rule for a day of the week (weekly menus)
@@ -40,6 +41,7 @@ import {
   DayTargetStatuses,
 } from '../constants';
 import { dayOfWeekMon0, shiftDateStr } from './dates';
+import { daysBetweenDateStr } from './weight-goal';
 
 export const ActivityLevelMultipliers: Record<ActivityLevel, number> = {
   [ActivityLevels.Sedentary]: 1.2,
@@ -192,6 +194,15 @@ export function calculateMacroKcal(proteinG: number, carbsG: number, fatG: numbe
  */
 export function hasDuplicateMealSlot(meals: { dayOfWeek: number; mealType: string }[]): boolean {
   return new Set(meals.map(m => `${m.dayOfWeek}:${m.mealType}`)).size !== meals.length;
+}
+
+/**
+ * FR-24's cutoff: the first day of `weekStart`'s week that is not before `today`, the user's own
+ * today (0 = Monday … 7 = the whole week has passed). Every day before it is read-only as a plan.
+ * One rule for the menu service and the MCP plan-the-week tool, so they agree on which days get written.
+ */
+export function firstPlannableDay(weekStart: string, today: string): number {
+  return Math.min(7, Math.max(0, daysBetweenDateStr(weekStart, today)));
 }
 
 /**

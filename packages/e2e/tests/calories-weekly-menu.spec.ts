@@ -90,7 +90,9 @@ test.describe('Calories — Weekly Menu page', () => {
     // ── 4. Validation: duplicate meal type on the same day is flagged ─────────
     await fillModalDay(modal, today, descFor(today), '600');
     await modal.getByRole('button', { name: 'Add meal' }).click();
-    // Second row defaults to the same meal type (lunch) → duplicate warning
+    // A new row takes a meal type the day doesn't use yet; picking the taken one is flagged
+    await expect(modal.locator('select').last()).not.toHaveValue('lunch');
+    await modal.locator('select').last().selectOption('lunch');
     await modal.getByPlaceholder('e.g. Oats with banana').last().fill('Duplicate row');
     await expect(modal.getByText(/Duplicate meal types on:/)).toBeVisible();
     await expect(submitBtn).toBeDisabled();
@@ -161,18 +163,18 @@ test.describe('Calories — Weekly Menu page', () => {
     // ── 7b. Title and prep notes are editable in the Hub, not only via Claude ─
     const menuTitle = uniqueDesc('High protein');
     await page.getByRole('button', { name: 'Prep notes' }).click();
-    await expect(modal.getByText('Prep notes')).toBeVisible();
-    await modal.getByPlaceholder(/Menu title/).fill(menuTitle);
-    await modal.getByPlaceholder(/Prep notes/).fill('Sunday: roast a big batch.');
+    await expect(modal.getByRole('heading', { name: 'Prep notes' })).toBeVisible();
+    await modal.getByLabel('Menu title').fill(menuTitle);
+    await modal.getByLabel('Prep notes').fill('Sunday: roast a big batch.');
     await modal.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(modal.getByText('Prep notes')).not.toBeVisible({ timeout: 8_000 });
+    await expect(modal.getByRole('heading', { name: 'Prep notes' })).not.toBeVisible({ timeout: 8_000 });
     await expect(page.getByRole('heading', { name: menuTitle })).toBeVisible();
 
     // Reopen to verify the notes persisted server-side — nothing renders inline on the page now
     await page.getByRole('button', { name: 'Prep notes' }).click();
-    await expect(modal.getByPlaceholder(/Prep notes/)).toHaveValue('Sunday: roast a big batch.');
+    await expect(modal.getByLabel('Prep notes')).toHaveValue('Sunday: roast a big batch.');
     await modal.getByRole('button', { name: 'Close' }).click();
-    await expect(modal.getByText('Prep notes')).not.toBeVisible();
+    await expect(modal.getByRole('heading', { name: 'Prep notes' })).not.toBeVisible();
 
     // Ingredients render collapsed — a week of open lists would bury the plan itself
     const swappedRow = mealRow(todayCard, swappedDesc);
@@ -330,8 +332,12 @@ test.describe('Calories — Weekly Menu page', () => {
     await expect(modal.getByText(/prep notes/)).toBeVisible();
     // The copied meals land as editable rows, not as a submitted duplicate
     await expect(modal.getByPlaceholder('e.g. Oats with banana').first()).not.toBeEmpty();
+    // A filled draft isn't thrown away by a stray Cancel or backdrop click: it asks first
     await modal.getByRole('button', { name: 'Cancel' }).click();
-    await expect(modal.getByText('Create weekly menu')).not.toBeVisible();
+    const discard = page.getByRole('button', { name: 'Discard' });
+    await expect(discard).toBeVisible();
+    await discard.click();
+    await expect(page.getByText('Create weekly menu')).not.toBeVisible();
 
     // ── 14. Delete both menus → back to empty state ────────────────────────────
     await page.getByRole('button', { name: 'Next week' }).click();

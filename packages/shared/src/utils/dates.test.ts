@@ -25,7 +25,65 @@ import {
   isIsoDateStr,
   weekStartStr,
   formatDayHeadingLong,
+  latestPossibleTodayStr,
+  earliestPossibleTodayStr,
+  latestTodayFor,
+  earliestTodayFor,
+  utcMidnight,
+  utcWeekStart,
+  userTodayStr,
 } from './dates';
+
+describe('latestPossibleTodayStr', () => {
+  it('is already tomorrow (UTC) once UTC+14 has passed midnight', () => {
+    expect(latestPossibleTodayStr(new Date('2026-11-25T10:00:00Z'))).toBe('2026-11-26');
+    expect(latestPossibleTodayStr(new Date('2026-11-25T09:00:00Z'))).toBe('2026-11-25');
+  });
+});
+
+describe('earliestPossibleTodayStr', () => {
+  it('is still yesterday (UTC) until UTC−12 reaches midnight', () => {
+    expect(earliestPossibleTodayStr(new Date('2026-11-25T11:00:00Z'))).toBe('2026-11-24');
+    expect(earliestPossibleTodayStr(new Date('2026-11-25T12:00:00Z'))).toBe('2026-11-25');
+  });
+});
+
+describe('userTodayStr', () => {
+  const now = new Date('2026-11-26T01:00:00Z'); // 20:00 on the 25th in New York
+
+  it('prefers the profile timezone over the client', () => {
+    expect(userTodayStr('-5', '2026-11-24', now)).toBe('2026-11-25');
+  });
+
+  it("falls back to the client's today without a profile timezone", () => {
+    expect(userTodayStr(null, '2026-11-25', now)).toBe('2026-11-25');
+  });
+});
+
+describe('utcMidnight / utcWeekStart', () => {
+  it('reads a date string as UTC midnight', () => {
+    expect(utcMidnight('2026-07-27').toISOString()).toBe('2026-07-27T00:00:00.000Z');
+  });
+
+  it("snaps to the Monday of the date's UTC week, a Sunday included", () => {
+    expect(utcWeekStart(new Date('2026-08-02T23:30:00Z')).toISOString()).toBe('2026-07-27T00:00:00.000Z');
+    expect(utcWeekStart(new Date('2026-07-27T00:00:00Z')).toISOString()).toBe('2026-07-27T00:00:00.000Z');
+  });
+});
+
+describe('latestTodayFor / earliestTodayFor', () => {
+  const now = new Date('2026-11-25T23:00:00Z');
+
+  it("use the user's own today when they have a timezone", () => {
+    expect(latestTodayFor('America/New_York', now)).toBe('2026-11-25');
+    expect(earliestTodayFor('Europe/Chisinau', now)).toBe('2026-11-26');
+  });
+
+  it('fall back to the widest bound in each direction without one', () => {
+    expect(latestTodayFor(null, now)).toBe('2026-11-26');
+    expect(earliestTodayFor(undefined, now)).toBe('2026-11-25');
+  });
+});
 
 beforeEach(() => {
   vi.useFakeTimers();

@@ -26,14 +26,24 @@ const MAP_ORIGINS = [
   'https://openmaptiles.github.io',
 ].join(' ');
 
+// The calorie reports are the email templates rendered in an iframe (`srcDoc`, which inherits
+// this policy). They load their typeface from Google Fonts and draw the weight chart as a
+// quickchart.io image, so without these the in-app preview showed a broken chart and fallback fonts.
+const REPORT_FONT_CSS = 'https://fonts.googleapis.com';
+const REPORT_FONT_FILES = 'https://fonts.gstatic.com';
+const REPORT_CHARTS = 'https://quickchart.io';
+
+// Allowed on every page, not just /calories/reports: the App Router navigates client-side, so a
+// document keeps the policy of the first page loaded, and reaching Reports from the sidebar would
+// otherwise still block them.
 function buildCsp(nonce: string): string {
   const devEval = hubEnvConfig.NODE_ENV === 'development' ? ` 'unsafe-eval'` : '';
   return [
     `default-src 'self'`,
     `script-src 'self' 'nonce-${nonce}'${devEval}`,
-    `style-src 'self' 'unsafe-inline'`,
-    `img-src 'self' data: blob:`,
-    `font-src 'self'`,
+    `style-src 'self' 'unsafe-inline' ${REPORT_FONT_CSS}`,
+    `img-src 'self' data: blob: ${REPORT_CHARTS}`,
+    `font-src 'self' ${REPORT_FONT_FILES}`,
     `connect-src 'self' ${MAP_ORIGINS}`,
     // MapLibre GL 6 loads its tile-decoding worker from a same-origin URL
     // (bundled under /_next/static/media); blob: kept for other libraries.

@@ -1,13 +1,12 @@
 import {
   toUTCDateStr,
   addDays,
-  dateToString,
-  startOfWeekMonday,
   shiftWeekStr,
   formatWeekRangeStr,
   mealOrder,
   dayTargetKcal,
   dayTargetStatus,
+  firstPlannableDay,
 } from '@my-hub/shared/utils';
 import type { DayCalorieTargets } from '@my-hub/shared/utils';
 import { DaysOfWeekValues, DAY_LABELS, DayTargetStatuses } from '@my-hub/shared/constants';
@@ -222,9 +221,42 @@ export function rangeBarPositions(
   return { fill: at(planned), floorTick: floor === null ? null : at(floor), ceilingTick: at(ceiling) };
 }
 
+/**
+ * The first day of `weekStart`'s week that can still be planned: today this week, Monday for a
+ * future week. `today` is the user's own, as `GET /api/calories/menu` sends it.
+ */
+export function firstOpenDay(weekStart: string, today: string): DayOfWeek {
+  return Math.min(6, firstPlannableDay(weekStart, today)) as DayOfWeek;
+}
+
 /** Returns YYYY-MM-DD for the given day of the week relative to a weekStart (Monday). */
 export function dateForDay(weekStart: string, dayOfWeek: DayOfWeek): string {
   return toUTCDateStr(addDays(new Date(weekStart), dayOfWeek));
+}
+
+/**
+ * How much of the week's plan is logged, across every day with meals planned. Days still to come
+ * count as 0% until logged, so this says how complete the week is, not only how the past went.
+ * `pct` gives each day partial credit (logged / planned meals) and is what the bar shows;
+ * `fullyLoggedDays` counts only complete days. Both are shown, because a part-filled bar beside
+ * "0/7 days" alone read as a contradiction.
+ */
+export function menuAdherence(
+  byDay: Partial<Record<number, Pick<WeeklyMenuMeal, 'mealType'>[]>>,
+  loggedMeals: LoggedMeals,
+): { daysWithMeals: number; fullyLoggedDays: number; pct: number } {
+  let daysWithMeals = 0;
+  let fullyLoggedDays = 0;
+  let credit = 0;
+  for (const d of DaysOfWeekValues) {
+    const dayMeals = byDay[d] ?? [];
+    if (dayMeals.length === 0) continue;
+    const logged = dayMeals.filter(m => `${d}:${m.mealType}` in loggedMeals).length;
+    daysWithMeals += 1;
+    if (logged === dayMeals.length) fullyLoggedDays += 1;
+    credit += logged / dayMeals.length;
+  }
+  return { daysWithMeals, fullyLoggedDays, pct: daysWithMeals > 0 ? Math.round((credit / daysWithMeals) * 100) : 0 };
 }
 
 export function toLoggedMeals(loggedDays: Record<string, string>): LoggedMeals {
@@ -234,11 +266,6 @@ export function toLoggedMeals(loggedDays: Record<string, string>): LoggedMeals {
 /** The menu with the greatest `weekStart`, independent of the array's sort order. */
 export function latestMenu<T extends { weekStart: string }>(menus: T[]): T | null {
   return menus.reduce<T | null>((best, m) => (!best || m.weekStart > best.weekStart ? m : best), null);
-}
-
-/** Returns the ISO Monday (YYYY-MM-DD) for the week containing today (local date). */
-export function currentWeekMonday(): string {
-  return dateToString(startOfWeekMonday(new Date()));
 }
 
 /**

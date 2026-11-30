@@ -120,13 +120,14 @@ test.describe('Finances – CSV Import', () => {
 
     // Select account
     await page.getByPlaceholder('Select account…').click();
-    await page.getByRole('button', { name: accountName }).first().click();
+    await page.getByRole('option', { name: accountName }).first().click();
 
-    // Auto-detected columns — verify Date and Amount are pre-selected, and
+    // Auto-detected columns (native selects; the account picker above is a combobox too) — verify
+    // Date and Amount are pre-selected, and
     // Payee is auto-detected via /payee/i in autoDetectColumn.
-    await expect(page.getByRole('combobox').first()).toHaveValue('Date');
-    await expect(page.getByRole('combobox').nth(1)).toHaveValue('Amount');
-    await expect(page.getByRole('combobox').nth(2)).toHaveValue('Payee');
+    await expect(page.locator('select').first()).toHaveValue('Date');
+    await expect(page.locator('select').nth(1)).toHaveValue('Amount');
+    await expect(page.locator('select').nth(2)).toHaveValue('Payee');
 
     const previewBtn = page.getByRole('button', { name: /Preview/ });
     await expect(previewBtn).toBeEnabled();
@@ -150,7 +151,7 @@ test.describe('Finances – CSV Import', () => {
       .locator('xpath=ancestor::div[contains(@class,"flex-col")]')
       .last();
     await expensePayeeRow.getByPlaceholder('Default category…').click();
-    await page.getByRole('button', { name: catName }).first().click();
+    await page.getByRole('option', { name: catName }).first().click();
 
     // Proceed to confirm step
     await page.getByRole('button', { name: 'Review →' }).click();
@@ -212,7 +213,7 @@ test.describe('Finances – CSV Import', () => {
 
     // Select account
     await page.getByPlaceholder('Select account…').click();
-    await page.getByRole('button', { name: accountName }).first().click();
+    await page.getByRole('option', { name: accountName }).first().click();
 
     await page.getByRole('button', { name: /Preview/ }).click();
 
@@ -235,7 +236,7 @@ test.describe('Finances – CSV Import', () => {
     await expect(page.getByText('1 rows detected')).toBeVisible();
 
     await page.getByPlaceholder('Select account…').click();
-    await page.getByRole('button', { name: accountName }).first().click();
+    await page.getByRole('option', { name: accountName }).first().click();
 
     await page.getByRole('button', { name: /Preview/ }).click();
     await expect(page.getByText('Payee mapping')).toBeVisible({ timeout: 10_000 });
@@ -265,7 +266,7 @@ test.describe('Finances – CSV Import', () => {
     await expect(page.getByText('2 rows detected')).toBeVisible();
 
     await page.getByPlaceholder('Select account…').click();
-    await page.getByRole('button', { name: accountName }).first().click();
+    await page.getByRole('option', { name: accountName }).first().click();
 
     await page.getByRole('button', { name: /Preview/ }).click();
 
@@ -282,7 +283,7 @@ test.describe('Finances – CSV Import', () => {
       .locator('xpath=ancestor::div[contains(@class,"rounded")]')
       .last();
     await catMappingPanel.getByPlaceholder('Select category…').click();
-    await page.getByRole('button', { name: catName }).first().click();
+    await page.getByRole('option', { name: catName }).first().click();
 
     // After mapping, 0 unresolved
     await expect(catMappingPanel.getByText('0 unresolved')).toBeVisible();
@@ -302,7 +303,7 @@ test.describe('Finances – CSV Import', () => {
     await expect(page.getByText('2 rows detected')).toBeVisible();
 
     await page.getByPlaceholder('Select account…').click();
-    await page.getByRole('button', { name: accountName }).first().click();
+    await page.getByRole('option', { name: accountName }).first().click();
 
     await page.getByRole('button', { name: /Preview/ }).click();
     await expect(page.getByRole('button', { name: 'Review →' })).toBeVisible({ timeout: 10_000 });

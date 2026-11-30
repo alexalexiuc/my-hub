@@ -2,6 +2,16 @@ import type React from 'react';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
 
+/** A form field's validation message, announced to screen readers as it appears. */
+export function FieldErrorText({ message }: { message?: string }) {
+  if (!message) return null;
+  return (
+    <p role="alert" className="mt-0.5 text-xs text-[var(--red)]">
+      {message}
+    </p>
+  );
+}
+
 /**
  * Prev/next stepper for a period of time, shared by the reports tabs and the progress week view.
  * `Next` is disabled rather than hidden once the current period is reached: a control that
@@ -66,7 +76,8 @@ export function RangeChips<T extends string>({
             aria-pressed={selected}
             onClick={() => onChange(option.key)}
             className={cn(
-              'rounded-md px-2 py-1 text-[11px] font-medium transition-colors',
+              // At least 40px to tap on a phone; the 27×25 chips were easy to miss with a thumb.
+              'min-h-10 min-w-10 rounded-md px-2 py-1 text-[11px] font-medium transition-colors md:min-h-7 md:min-w-0',
               selected
                 ? 'bg-[var(--accent)] text-[var(--on-accent)]'
                 : 'text-[var(--subtle)] hover:bg-[var(--card2)] hover:text-[var(--text)]',
@@ -99,7 +110,11 @@ export function FieldCard({
     >
       <span className="mb-[3px] block text-[9px] uppercase tracking-[0.07em] text-[var(--subtle)]">{label}</span>
       {children}
-      {error && <span className="mt-1 block text-[10px] text-[var(--red)]">{error}</span>}
+      {error && (
+        <span role="alert" className="mt-1 block text-[10px] text-[var(--red)]">
+          {error}
+        </span>
+      )}
     </label>
   );
 }

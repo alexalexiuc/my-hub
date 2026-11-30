@@ -141,8 +141,8 @@ export const weeklyMenus = pgTable(
     updatedAt: timestamp('updated_at').notNull().defaultNow(),
   },
   table => [
-    index('idx_weekly_menus_user').on(table.userId),
-    index('idx_weekly_menus_user_week').on(table.userId, table.weekStart.desc()),
+    // One menu per week: createWeeklyMenu serialises plans, and this catches anything that doesn't.
+    unique('uq_weekly_menus_user_week').on(table.userId, table.weekStart),
   ],
 );
 

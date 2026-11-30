@@ -39,9 +39,24 @@ export function timeAxisTicks(startTs: number, endTs: number, count = 6): number
   return Array.from({ length: count }, (_, i) => Math.round(startTs + step * i));
 }
 
-/** A tick's label: month and day, in UTC to match how the timestamps were built. */
+/** A tick's label, e.g. "Oct 26": month and day, in UTC to match how the timestamps were built. */
 export function formatAxisDate(ts: number): string {
-  return new Date(ts).toISOString().slice(5, 10);
+  return new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
+/**
+ * A YYYY-MM-DD date for running text, e.g. "Sep 5" (or "Sat, Sep 5" with `weekday`), with the year
+ * added only when it isn't this one ("Sep 5, 2025") — a reading from last June read as this June.
+ */
+export function formatMonthDay(date: string, { weekday = false, now = new Date() } = {}): string {
+  const sameYear = date.slice(0, 4) === String(now.getFullYear());
+  return new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', {
+    weekday: weekday ? 'short' : undefined,
+    month: 'short',
+    day: 'numeric',
+    year: sameYear ? undefined : 'numeric',
+    timeZone: 'UTC',
+  });
 }
 
 /** One plotted day on the goal-progress chart. */
@@ -250,7 +265,8 @@ export function calcCalorieDonutState(eaten: number, cap: number | null, min: nu
   const isOver = cap !== null && eaten > cap;
   const isUnder = min !== null && eaten < min;
   const remaining = cap !== null ? Math.max(cap - eaten, 0) : null;
-  const arcColor = cap !== null ? (isOver ? '#ef4444' : isUnder ? '#facc15' : '#4ade80') : '#3f3f46';
+  // Theme tokens, not fixed hex: the light theme swaps them for darker shades that read on white.
+  const arcColor = cap !== null ? (isOver ? 'var(--red)' : isUnder ? 'var(--amber)' : 'var(--green)') : 'var(--card3)';
 
   const chartData =
     cap !== null
@@ -303,6 +319,22 @@ export function macroCalorieSplit(protein: number, carbs: number, fat: number): 
 }
 
 /**
+ * Where one macro stands against its daily goal. Protein's goal is a floor to reach; carbs' and
+ * fat's are caps not to pass. Null when there is no goal, or the macro is inside it. The one rule
+ * Today's macro chart and the dashboard widget colour by, so the same day can't read green in one
+ * and red in the other.
+ */
+export function macroGoalState(
+  macro: 'protein' | 'carbs' | 'fat',
+  grams: number,
+  goal: number | null,
+): 'reached' | 'exceeded' | null {
+  if (goal === null || goal <= 0) return null;
+  if (macro === 'protein') return grams >= goal ? 'reached' : null;
+  return grams > goal ? 'exceeded' : null;
+}
+
+/**
  * A value's share of a total as a rounded percentage, 0 when the total is 0 — the "what % of the
  * day's macro calories is this one" math shared by the macro donut legend and the calendar day
  * cell's per-macro lines.
@@ -334,8 +366,13 @@ export function formatDateLabel(date: string): string {
   const yesterday = dateToString(now);
   if (date === today) return 'Today';
   if (date === yesterday) return 'Yesterday';
-  const d = new Date(date + 'T12:00:00');
-  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  return formatMonthDay(date, { weekday: true });
+}
+
+/** `formatDateLabel` for the middle of a sentence: "from yesterday", but "from Fri, Nov 13". */
+export function formatDateInSentence(date: string): string {
+  const label = formatDateLabel(date);
+  return label === 'Today' || label === 'Yesterday' ? label.toLowerCase() : label;
 }
 
 /**

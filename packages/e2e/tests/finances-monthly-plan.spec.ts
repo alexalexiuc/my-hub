@@ -498,7 +498,7 @@ test.describe('Finances — Monthly Plan', () => {
       // FinancialDropdown (searchable=true) renders; click input to open menu
       await page.getByPlaceholder('No income account').click();
       // Select the bank account option from the dropdown
-      await page.getByRole('button', { name: bankAccountName }).first().click();
+      await page.getByRole('option', { name: bankAccountName }).first().click();
       await patchIncomeAccountRes;
 
       // ── 2. Note current availableAmount ──────────────────────────────────

@@ -1,7 +1,8 @@
-import { MeasurementTypes } from '../../../../constants';
-import { isTowardGoal } from '../../../../utils/calories';
+import { DayTargetStatuses, MeasurementTypes } from '../../../../constants';
+import { dayTargetStatus, isTowardGoal } from '../../../../utils/calories';
+import { toUTCDateStr } from '../../../../utils/dates';
 import { MINUS, energyGapSummary, fmt, fmtGoalRate, fmtWeight, signedKcal } from '../report-format';
-import type { BuildWeeklyReportHtmlData, WeightPoint } from './types';
+import type { BuildWeeklyReportHtmlData, DayData, WeightPoint } from './types';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -48,24 +49,53 @@ function buildDayWeightValues(points: WeightPoint[], weekStart: Date): (number |
 
 function getWeekWeightSummary(data: BuildWeeklyReportHtmlData): {
   weekStartWeight: number | null;
+  /** The day (0 = Monday) the plan line starts from: where the starting weight was weighed. */
+  startIndex: number;
   projectedEndWeight: number | null;
   actualEndWeight: number | null;
   projectionDelta: number | null;
   dayValues: (number | null)[];
 } {
   const dayValues = buildDayWeightValues(data.weightPoints, data.weekStart);
-  const firstLoggedThisWeek = dayValues.find(v => v !== null) ?? null;
-  const weekStartWeight = dayValues[0] ?? data.priorWeekWeight ?? firstLoggedThisWeek;
+  // The week's starting weight, and the day the plan line starts from: Monday for a Monday reading
+  // or last week's, otherwise the day of the week's first reading. Anchored at Monday regardless, a
+  // lone Thursday reading compared with itself read as "Behind plan". `ownReading` marks a start
+  // that is one of this week's readings, which a later one can be measured against.
+  const firstIndex = dayValues.findIndex(v => v !== null);
+  const start =
+    dayValues[0] != null
+      ? { weight: dayValues[0], index: 0, ownReading: true }
+      : data.priorWeekWeight != null
+        ? { weight: data.priorWeekWeight, index: 0, ownReading: false }
+        : firstIndex >= 0
+          ? { weight: dayValues[firstIndex]!, index: firstIndex, ownReading: true }
+          : null;
+  const weekStartWeight = start?.weight ?? null;
+  const startIndex = start?.index ?? 0;
   const actualEndWeight = dayValues.reduce<number | null>((last, v) => (v !== null ? v : last), null);
   // `goalWeeklyRateKg` is signed by the goal, so this adds it — subtracting was what projected a
-  // gaining user lighter every week.
-  const projectedEndWeight =
-    weekStartWeight !== null ? parseFloat((weekStartWeight + data.goalWeeklyRateKg).toFixed(2)) : null;
+  // gaining user lighter every week. A start after Monday gets the share of the week that is left.
+  const projectedEndWeight = start
+    ? parseFloat((start.weight + (data.goalWeeklyRateKg * (6 - start.index)) / 6).toFixed(2))
+    : null;
+  // The latest weigh-in is compared with where the plan line stands on its own day, not with
+  // Sunday's projection — mid-week or after the week ended alike: a Wednesday reading measured
+  // against a full week's loss always reads as behind.
+  const lastIndex = dayValues.reduce<number>((last, v, i) => (v !== null ? i : last), -1);
+  // A reading only measured against itself says nothing about the plan.
+  const selfCompared = !start || (start.ownReading && lastIndex <= start.index);
+  const projectedAtLatest =
+    start && lastIndex >= 0
+      ? start.weight + (data.goalWeeklyRateKg * (lastIndex - start.index)) / 6
+      : projectedEndWeight;
   const projectionDelta =
-    actualEndWeight !== null && projectedEndWeight !== null ? actualEndWeight - projectedEndWeight : null;
+    actualEndWeight !== null && projectedAtLatest !== null && !selfCompared
+      ? actualEndWeight - projectedAtLatest
+      : null;
 
   return {
     weekStartWeight,
+    startIndex,
     projectedEndWeight,
     actualEndWeight,
     projectionDelta,
@@ -73,7 +103,29 @@ function getWeekWeightSummary(data: BuildWeeklyReportHtmlData): {
   };
 }
 
+/** The week's adherence and weight figures, computed once per email and shared by its sections. */
+type WeekStats = {
+  adherence: ReturnType<typeof getWeeklyAdherenceStats>;
+  weight: ReturnType<typeof getWeekWeightSummary>;
+};
+
+/** True while some of the week is still to come: today or later for the user. */
+function isWeekInProgress(data: BuildWeeklyReportHtmlData): boolean {
+  return data.days.some(d => d.inProgress);
+}
+
+/** Days that are over and have calories logged: the only ones a verdict may be built from. */
+function isJudged(d: DayData): boolean {
+  return d.hasData && !d.inProgress;
+}
+
+function judgedDays(data: BuildWeeklyReportHtmlData) {
+  return data.days.filter(isJudged);
+}
+
 function getWeeklyAdherenceStats(data: BuildWeeklyReportHtmlData): {
+  /** Days of the week that are over — 7 once the week has ended. */
+  finishedDays: number;
   loggedDays: number;
   daysOnTarget: number;
   onTargetRate: number;
@@ -83,30 +135,36 @@ function getWeeklyAdherenceStats(data: BuildWeeklyReportHtmlData): {
   biggestOverLabel: string | null;
   biggestOverDelta: number | null;
 } {
-  const daysWithData = data.days.filter(d => d.hasData);
+  const daysWithData = judgedDays(data);
+  const finishedDays = data.days.filter(d => !d.inProgress).length;
   const loggedDays = daysWithData.length;
   // Per day, against that day's own ceiling — a gym day is measured against its raised target.
-  const daysOnTarget = data.days.filter(d => d.hasData && d.kcal <= d.target).length;
+  // The shared rule (floor and ceiling), so the weekly email, the monthly one and Progress agree on a day.
+  const daysOnTarget = daysWithData.filter(
+    d =>
+      dayTargetStatus({ kcal: d.kcal, mealCount: 1, target: d.target, min: d.min ?? null }) ===
+      DayTargetStatuses.OnTarget,
+  ).length;
   const onTargetRate = loggedDays > 0 ? daysOnTarget / loggedDays : 0;
   const avgDailyKcal = loggedDays > 0 ? daysWithData.reduce((s, d) => s + d.kcal, 0) / loggedDays : 0;
   // Averaged over the logged days' own targets, so a week with training days isn't judged against
   // the rest-day ceiling.
   const avgTarget = loggedDays > 0 ? daysWithData.reduce((s, d) => s + d.target, 0) / loggedDays : data.goalMaxCalories;
 
-  const weekdays = data.days.slice(0, 5).filter(d => d.hasData);
-  const weekend = data.days.slice(5, 7).filter(d => d.hasData);
+  const weekdays = data.days.slice(0, 5).filter(isJudged);
+  const weekend = data.days.slice(5, 7).filter(isJudged);
   const weekdayAvg = weekdays.length > 0 ? weekdays.reduce((s, d) => s + d.kcal, 0) / weekdays.length : null;
   const weekendAvg = weekend.length > 0 ? weekend.reduce((s, d) => s + d.kcal, 0) / weekend.length : null;
   const weekendDrift = weekendAvg !== null && weekdayAvg !== null ? weekendAvg - weekdayAvg : null;
 
-  const overDays = data.days
-    .filter(d => d.hasData)
+  const overDays = daysWithData
     .map(d => ({ day: getWeekDayLabel(d.date), delta: d.kcal - d.target }))
     .filter(d => d.delta > 0)
     .sort((a, b) => b.delta - a.delta);
   const biggestOver = overDays[0] ?? null;
 
   return {
+    finishedDays,
     loggedDays,
     daysOnTarget,
     onTargetRate,
@@ -189,6 +247,8 @@ body {
 }
 .verdict-on-track { background: #0e2a1f; color: #3db87a; border: 1px solid #1a4a33; }
 .verdict-over     { background: #2a1010; color: #e05a5a; border: 1px solid #4a1a1a; }
+.verdict-behind   { background: #2a2312; color: #d4924a; border: 1px solid #4d3a1d; }
+.verdict-neutral  { background: #0d1219; color: #4a7fa5; border: 1px solid #1a2230; }
 
 .section-label {
   font-family: 'IBM Plex Mono', 'Courier New', monospace;
@@ -221,6 +281,11 @@ body {
   letter-spacing: -0.02em;
 }
 .stat-unit { font-size: 12px; color: #4b5a6b; margin-left: 2px; }
+@media (max-width: 480px) {
+  body { padding: 20px 10px; }
+  .stat-value { font-size: 16px; }
+  .stat-unit { display: block; margin-left: 0; }
+}
 .stat-sub { font-size: 11px; color: #4b5a6b; margin-top: 4px; }
 .c-green { color: #3db87a; }
 .c-red   { color: #e05a5a; }
@@ -386,11 +451,24 @@ body {
 
 // ─── Section builders ────────────────────────────────────────────────────────
 
-function buildHeader(data: BuildWeeklyReportHtmlData): string {
-  const { avgDailyKcal, avgTarget } = getWeeklyAdherenceStats(data);
-  const onTrack = avgDailyKcal <= avgTarget;
-  const verdictClass = onTrack ? 'verdict-on-track' : 'verdict-over';
-  const verdictLabel = onTrack ? 'On track' : 'Over';
+/**
+ * The header badge. It weighs the same two things the summary below it does, intake and the
+ * scale; judged on intake alone it read "On track" right above "Scale finished above
+ * projection — behind plan".
+ */
+function weekVerdict(data: BuildWeeklyReportHtmlData, stats: WeekStats): { className: string; label: string } {
+  const { loggedDays, avgDailyKcal, avgTarget } = stats.adherence;
+  if (loggedDays === 0) return { className: 'verdict-neutral', label: 'In progress' };
+  if (avgDailyKcal > avgTarget) return { className: 'verdict-over', label: 'Over' };
+  const { projectionDelta } = stats.weight;
+  if (projectionDelta !== null && !isTowardGoal(projectionDelta, data.goalDirection, MAINTAIN_TOLERANCE_KG)) {
+    return { className: 'verdict-behind', label: 'Behind plan' };
+  }
+  return { className: 'verdict-on-track', label: 'On track' };
+}
+
+function buildHeader(data: BuildWeeklyReportHtmlData, stats: WeekStats): string {
+  const { className: verdictClass, label: verdictLabel } = weekVerdict(data, stats);
 
   return `
   <div class="header">
@@ -406,10 +484,15 @@ function buildHeader(data: BuildWeeklyReportHtmlData): string {
   </div>`;
 }
 
-function buildCoachingSummary(data: BuildWeeklyReportHtmlData): string {
-  const adherence = getWeeklyAdherenceStats(data);
-  const weight = getWeekWeightSummary(data);
-  const daysWithData = data.days.filter(d => d.hasData);
+const MOMENTUM = {
+  neutral: { label: 'The week has just started', tone: 'color:#4a7fa5;background:#0d1219;border-color:#1a2230;' },
+  strong: { label: 'Strong consistency', tone: 'color:#3db87a;background:#0e2a1f;border-color:#1a4a33;' },
+  good: { label: 'Good base', tone: 'color:#d4924a;background:#2a2312;border-color:#4d3a1d;' },
+  weak: { label: 'Rebuild consistency', tone: 'color:#e05a5a;background:#2a1010;border-color:#4a1a1a;' },
+} as const;
+
+function buildCoachingSummary(data: BuildWeeklyReportHtmlData, { adherence, weight }: WeekStats): string {
+  const daysWithData = judgedDays(data);
   const totalKcal = daysWithData.reduce((s, d) => s + d.kcal, 0);
   // Summed per day rather than one target × day count, so training days contribute their own
   // raised ceiling to the week's total.
@@ -420,18 +503,19 @@ function buildCoachingSummary(data: BuildWeeklyReportHtmlData): string {
   // simply the goal.
   const mixedTargets = new Set(daysWithData.map(d => d.target)).size > 1;
 
-  const momentumLabel =
-    adherence.loggedDays >= 6 && adherence.onTargetRate >= 0.6
-      ? 'Strong consistency'
-      : adherence.loggedDays >= 4
-        ? 'Good base'
-        : 'Rebuild consistency';
-  const momentumTone =
-    adherence.loggedDays >= 6 && adherence.onTargetRate >= 0.6
-      ? 'color:#3db87a;background:#0e2a1f;border-color:#1a4a33;'
-      : adherence.loggedDays >= 4
-        ? 'color:#d4924a;background:#2a2312;border-color:#4d3a1d;'
-        : 'color:#e05a5a;background:#2a1010;border-color:#4a1a1a;';
+  // Judged against the days that are over, so a week in progress isn't told to "rebuild
+  // consistency" for the days it hasn't reached yet. On a full week these are 6 and 4 of 7.
+  const { finishedDays, loggedDays } = adherence;
+  const momentum =
+    finishedDays === 0
+      ? 'neutral'
+      : loggedDays >= Math.ceil((finishedDays * 6) / 7) && adherence.onTargetRate >= 0.6
+        ? 'strong'
+        : loggedDays >= Math.ceil((finishedDays * 4) / 7)
+          ? 'good'
+          : 'weak';
+  const { label: momentumLabel, tone: momentumTone } = MOMENTUM[momentum];
+  const loggedBadge = finishedDays === 0 ? 'In progress' : `${loggedDays}/${finishedDays} logged`;
 
   const driftNote =
     adherence.weekendDrift !== null
@@ -444,12 +528,22 @@ function buildCoachingSummary(data: BuildWeeklyReportHtmlData): string {
 
   const projectionNote = buildProjectionNote(weight.projectionDelta, data.goalDirection);
 
-  const CARD = 'background:#0d1219;border:1px solid #1a2230;border-radius:8px;padding:14px 16px;height:120px;';
-  const targetDeltaLabel = fmt(Math.abs(targetDelta));
-  const targetDeltaTitle =
-    targetDelta > 0 ? 'Calories over target' : targetDelta < 0 ? 'Calories under target' : 'Exactly on target';
-  const targetDeltaSubLabel =
-    targetDelta > 0
+  // min-height, not height: on a phone the three cards are ~100px wide, and a fixed height let
+  // their wrapped text spill out over the paragraph below.
+  const CARD =
+    'background:#0d1219;border:1px solid #1a2230;border-radius:8px;padding:14px 12px;min-height:120px;overflow-wrap:anywhere;';
+  const noneFinished = daysWithData.length === 0;
+  const targetDeltaLabel = noneFinished ? '—' : fmt(Math.abs(targetDelta));
+  const targetDeltaTitle = noneFinished
+    ? 'Calories vs target'
+    : targetDelta > 0
+      ? 'Calories over target'
+      : targetDelta < 0
+        ? 'Calories under target'
+        : 'Exactly on target';
+  const targetDeltaSubLabel = noneFinished
+    ? 'No finished day logged yet'
+    : targetDelta > 0
       ? `Finished above goal across ${daysWithData.length} logged day${daysWithData.length === 1 ? '' : 's'}`
       : targetDelta < 0
         ? `Finished below goal across ${daysWithData.length} logged day${daysWithData.length === 1 ? '' : 's'}`
@@ -457,8 +551,9 @@ function buildCoachingSummary(data: BuildWeeklyReportHtmlData): string {
   // "kg vs plan", not "kg fat". This delta is measured against the calorie *goal*, not against
   // maintenance, so it says nothing about fat either way \u2014 and on a gaining goal, finishing under
   // target is a surplus not taken, which the old wording reported as fat lost.
-  const targetDeltaKgLabel =
-    targetDelta > 0
+  const targetDeltaKgLabel = noneFinished
+    ? 'Judged once a day is over'
+    : targetDelta > 0
       ? `\u2248 +${Math.abs(targetDeltaKg).toFixed(2)} kg vs plan`
       : targetDelta < 0
         ? `\u2248 ${MINUS}${Math.abs(targetDeltaKg).toFixed(2)} kg vs plan`
@@ -469,7 +564,7 @@ function buildCoachingSummary(data: BuildWeeklyReportHtmlData): string {
   <div class="chart-block" style="padding:16px 18px;">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:12px;">
       <div style="font-size:14px;color:#e4eaf2;line-height:1.5;">${momentumLabel}. Keep what works, then fix the biggest leak.</div>
-      <span style="display:inline-block;padding:3px 10px;border-radius:20px;border:1px solid;${momentumTone}font-family:'IBM Plex Mono','Courier New',monospace;font-size:11px;font-weight:500;white-space:nowrap;">${adherence.loggedDays}/7 logged</span>
+      <span style="display:inline-block;padding:3px 10px;border-radius:20px;border:1px solid;${momentumTone}font-family:'IBM Plex Mono','Courier New',monospace;font-size:11px;font-weight:500;white-space:nowrap;">${loggedBadge}</span>
     </div>
     <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:16px;">
       <tr>
@@ -541,7 +636,8 @@ function buildBarChart(data: BuildWeeklyReportHtmlData): string {
 
       const delta = day.kcal - day.target;
       const widthPct = Math.min((day.kcal / BAR_SCALE) * 100, 100).toFixed(1);
-      const deltaStr = signedKcal(delta);
+      // A day still in progress is drawn but not scored: being under target at lunch says nothing.
+      const deltaStr = day.inProgress && delta <= 0 ? 'so far' : signedKcal(delta);
 
       return `
     <tr>
@@ -574,7 +670,7 @@ function buildBarChart(data: BuildWeeklyReportHtmlData): string {
 }
 
 function buildMacros(data: BuildWeeklyReportHtmlData): string {
-  const daysWithData = data.days.filter(d => d.hasData);
+  const daysWithData = judgedDays(data);
   if (daysWithData.length < 3) {
     return `
   <div class="section-label">Average macro split</div>
@@ -627,9 +723,9 @@ function buildMacros(data: BuildWeeklyReportHtmlData): string {
   </table>`;
 }
 
-function buildWeightSparkline(data: BuildWeeklyReportHtmlData): string {
+function buildWeightSparkline(data: BuildWeeklyReportHtmlData, { weight }: WeekStats): string {
   const points = data.weightPoints;
-  const { weekStartWeight, projectedEndWeight, actualEndWeight, projectionDelta } = getWeekWeightSummary(data);
+  const { weekStartWeight, projectedEndWeight, actualEndWeight, projectionDelta } = weight;
 
   const ahead = projectionDelta !== null && isTowardGoal(projectionDelta, data.goalDirection, MAINTAIN_TOLERANCE_KG);
   const projectionTagHtml =
@@ -653,7 +749,7 @@ function buildWeightSparkline(data: BuildWeeklyReportHtmlData): string {
       </tr>
       <tr>
         <td style="vertical-align:top;padding-right:8px;padding-top:10px;">
-          <div style="font-size:11px;color:#4b5a6b;margin-bottom:4px;">Actual end-of-week</div>
+          <div style="font-size:11px;color:#4b5a6b;margin-bottom:4px;">${isWeekInProgress(data) ? 'Latest so far' : 'Actual end-of-week'}</div>
           <div class="weight-main">${actualEndWeight !== null ? fmtWeight(actualEndWeight) : '—'} <span style="font-size:16px;color:#4b5a6b;font-weight:400;">kg</span></div>
           ${projectionTagHtml}
         </td>
@@ -675,7 +771,7 @@ function buildWeightSparkline(data: BuildWeeklyReportHtmlData): string {
         : 'No weight measurements logged this week.';
     chartHtml = `<p style="font-size:12px; color:#4b5a6b;">${note}</p>`;
   } else {
-    chartHtml = buildWeightChartImg(data);
+    chartHtml = buildWeightChartImg(weight);
   }
 
   return `
@@ -686,17 +782,21 @@ function buildWeightSparkline(data: BuildWeeklyReportHtmlData): string {
   </div>`;
 }
 
-function buildWeightChartImg(data: BuildWeeklyReportHtmlData): string {
+function buildWeightChartImg({
+  dayValues,
+  weekStartWeight,
+  startIndex,
+  projectedEndWeight,
+}: WeekStats['weight']): string {
   const dayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const { dayValues, weekStartWeight } = getWeekWeightSummary(data);
 
   const lastDataIndex = dayValues.reduce<number>((last, v, i) => (v !== null ? i : last), -1);
 
-  // Projected line: Monday weight → Sunday projected weight (span over all 7 days)
+  // Projected line: the starting weight on the day it was weighed → Sunday's projected weight
   const projectedData: (number | null)[] = new Array(7).fill(null);
   if (weekStartWeight !== null) {
-    projectedData[0] = weekStartWeight;
-    projectedData[6] = parseFloat((weekStartWeight + data.goalWeeklyRateKg).toFixed(2));
+    projectedData[startIndex] = weekStartWeight;
+    projectedData[6] = projectedEndWeight;
   }
 
   const chartConfig = {
@@ -785,7 +885,7 @@ function buildMeasurements(data: BuildWeeklyReportHtmlData): string {
       <td style="padding-left:4px;padding-bottom:8px;vertical-align:top;width:50%;">
         <div style="${ROW_STYLE}">
           <span style="${NAME_STYLE}">Snapshot date</span>
-          <span style="${VAL_STYLE}font-size:12px;color:#4b5a6b;">Up to ${data.weekEnd.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}</span>
+          <span style="${VAL_STYLE}font-size:12px;color:#4b5a6b;">Up to ${new Date(`${data.asOf ?? toUTCDateStr(data.weekEnd)}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}</span>
         </div>
       </td>
     </tr>
@@ -847,6 +947,7 @@ function buildFooter(data: BuildWeeklyReportHtmlData): string {
 // ─── Main export ─────────────────────────────────────────────────────────────
 
 export function buildWeeklyReportHtml(data: BuildWeeklyReportHtmlData): string {
+  const stats: WeekStats = { adherence: getWeeklyAdherenceStats(data), weight: getWeekWeightSummary(data) };
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -859,10 +960,10 @@ ${buildCss()}
 </head>
 <body>
 <div class="email-wrapper">
-${buildHeader(data)}
-${buildCoachingSummary(data)}
+${buildHeader(data, stats)}
+${buildCoachingSummary(data, stats)}
 ${buildBarChart(data)}
-${buildWeightSparkline(data)}
+${buildWeightSparkline(data, stats)}
 ${buildOutlook(data)}
 ${buildMeasurements(data)}
 ${buildMacros(data)}

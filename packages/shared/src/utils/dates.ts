@@ -3,6 +3,11 @@
  * - isValidDate(d) — type guard: true if d is a non-NaN Date object
  * - dateToString(d) — format Date as YYYY-MM-DD using local time
  * - currentDateString(timezone?, now?) — explicit alias for localDateString(timezone, now)
+ * - latestPossibleTodayStr(now?) — the furthest-ahead today anywhere (UTC+14), the bound for "no future dates"
+ * - earliestPossibleTodayStr(now?) — the furthest-behind today anywhere (UTC−12): dates up to it have begun everywhere
+ * - userTodayStr(timezone?, clientToday?, now?) — the user's today: profile timezone, else the client's today, else the server's
+ * - latestTodayFor(timezone?, now?) — the user's today, or UTC+14's without a timezone: the bound for "is it in the future"
+ * - earliestTodayFor(timezone?, now?) — the user's today, or UTC−12's without a timezone: the bound for "has it passed"
  * - dateStringDaysAgo(daysAgo, timezone?) — YYYY-MM-DD for N calendar days ago in resolved timezone
  * - localDateString(timezone?, now?) — today (or `now`'s date) as YYYY-MM-DD, resolved via UTC offset / IANA / local
  * - localHour(timezone?) — current hour (0-23) in the resolved timezone
@@ -39,6 +44,8 @@
  * - startOfWeekMonday(date) — Monday of the week containing date, at local midnight
  * - dayOfWeekMon0(dateStr) — day index for a YYYY-MM-DD string, Monday-first (0=Mon … 6=Sun)
  * - weekStartStr(dateStr) — the Monday of a YYYY-MM-DD date's week, as YYYY-MM-DD
+ * - utcMidnight(dateStr) — a YYYY-MM-DD date as a Date at UTC midnight
+ * - utcWeekStart(d) — the Monday of d's UTC week, at UTC midnight
  * - isSameDay(a, b) — true if two dates fall on the same local calendar day
  * - toDate(value) — coerce unknown to Date; returns null on invalid input
  * - startOfDay(date) — copy of date with time set to 00:00:00.000 local
@@ -60,7 +67,7 @@ export function isValidDate(d: unknown): d is Date {
 /** True when `value` is a real calendar date written as YYYY-MM-DD ('2026-02-30' and '2026-13-01' are not). */
 export function isIsoDateStr(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const d = new Date(`${value}T00:00:00Z`);
+  const d = utcMidnight(value);
   return isValidDate(d) && toUTCDateStr(d) === value;
 }
 
@@ -80,6 +87,53 @@ export function dateToString(d: Date = new Date(), format: SupportedDateFormat =
 /** Returns today's date string (YYYY-MM-DD) in the provided timezone, as of `now` (default: the current time). */
 export function currentDateString(timezone?: string | null, now: Date = new Date()): string {
   return localDateString(timezone, now);
+}
+
+/**
+ * The furthest-ahead calendar date anywhere on Earth as of `now` (UTC+14), as YYYY-MM-DD. A date
+ * after it is in everyone's future, so it is the bound for "no future dates" checks on a server
+ * that doesn't know the user's timezone. The server's UTC date would wrongly refuse a user east
+ * of UTC logging their own today.
+ */
+export function latestPossibleTodayStr(now: Date = new Date()): string {
+  return toUTCDateStr(addHours(now, 14));
+}
+
+/**
+ * The furthest-behind calendar date anywhere on Earth as of `now` (UTC−12), as YYYY-MM-DD. A date
+ * on or before it has begun everywhere, so a "no future dates" check needs the user's timezone
+ * only for a later one.
+ */
+export function earliestPossibleTodayStr(now: Date = new Date()): string {
+  return toUTCDateStr(addHours(now, -12));
+}
+
+/**
+ * The user's today as YYYY-MM-DD, for a date a request left out: in their profile timezone, or
+ * without one the client's own today when it sent it (`clientToday`), and only failing both the
+ * server's date, which is the wrong day for anyone far from it around midnight.
+ */
+export function userTodayStr(timezone?: string | null, clientToday?: string, now: Date = new Date()): string {
+  if (timezone) return currentDateString(timezone, now);
+  return clientToday ?? currentDateString(null, now);
+}
+
+/**
+ * The latest date that can be the user's today, for "is it in the future" checks: their own today,
+ * or without a timezone the furthest-ahead today anywhere. The server's date in that case refused a
+ * user east of the server their own today, right after their midnight.
+ */
+export function latestTodayFor(timezone?: string | null, now: Date = new Date()): string {
+  return timezone ? currentDateString(timezone, now) : latestPossibleTodayStr(now);
+}
+
+/**
+ * The earliest date that can be the user's today, for "has it passed" checks: their own today, or
+ * without a timezone the furthest-behind today anywhere, so a user west of the server isn't told
+ * their day is over before it is.
+ */
+export function earliestTodayFor(timezone?: string | null, now: Date = new Date()): string {
+  return timezone ? currentDateString(timezone, now) : earliestPossibleTodayStr(now);
 }
 
 /** Returns the date string for N calendar days ago in the provided timezone. */
@@ -381,7 +435,7 @@ export function buildMonthGridDays(month: string): MonthGridDay[] {
   const lastOfMonth = monthEndStr(month);
   const gridStart = weekStartStr(firstOfMonth);
   const gridEnd = shiftDateStr(lastOfMonth, 6 - dayOfWeekMon0(lastOfMonth));
-  return calendarDays(new Date(`${gridStart}T00:00:00Z`), new Date(`${gridEnd}T00:00:00Z`)).map(date => ({
+  return calendarDays(utcMidnight(gridStart), utcMidnight(gridEnd)).map(date => ({
     date,
     inMonth: date >= firstOfMonth && date <= lastOfMonth,
   }));
@@ -528,6 +582,16 @@ export function dayOfWeekMon0(dateStr: string): 0 | 1 | 2 | 3 | 4 | 5 | 6 {
  */
 export function weekStartStr(dateStr: string): string {
   return shiftDateStr(dateStr, -dayOfWeekMon0(dateStr));
+}
+
+/** A YYYY-MM-DD date as a Date at UTC midnight of that day, the form UTC-addressed periods take. */
+export function utcMidnight(dateStr: string): Date {
+  return new Date(`${dateStr}T00:00:00Z`);
+}
+
+/** The Monday of `d`'s week, judged by its UTC date, as a Date at UTC midnight. */
+export function utcWeekStart(d: Date): Date {
+  return utcMidnight(weekStartStr(toUTCDateStr(d)));
 }
 
 /** Returns true if `a` and `b` fall on the same local calendar day (year + month + date). */

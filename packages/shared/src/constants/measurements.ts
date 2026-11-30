@@ -1,6 +1,8 @@
 /**
  * Body measurement keys used in profile and measurement logs.
  */
+import { CalorieInputLimits } from './calories';
+
 export const MeasurementTypes = {
   Weight: 'weight',
   Height: 'height',
@@ -20,18 +22,38 @@ export type MeasurementTypeDefinition = {
   key: MeasurementTypeKey;
   label: string;
   unit: string;
+  /** Smallest plausible value, inclusive. */
+  min: number;
+  /** Largest plausible value, inclusive. */
+  max: number;
 };
 
+/*
+ * The ranges are deliberately wide. They are there to stop a typo or a broken automation (a weight
+ * of −90, a body fat of 150 %) from becoming the "latest" reading every calorie target is built
+ * on, not to second-guess a real body.
+ */
 export const measurementTypeDefinitionsByKey = {
-  [MeasurementTypes.Bicep]: { label: 'Bicep', unit: 'cm' },
-  [MeasurementTypes.BodyFat]: { label: 'Body fat', unit: '%' },
-  [MeasurementTypes.Chest]: { label: 'Chest', unit: 'cm' },
-  [MeasurementTypes.Height]: { label: 'Height', unit: 'cm' },
-  [MeasurementTypes.Hips]: { label: 'Hips', unit: 'cm' },
-  [MeasurementTypes.Neck]: { label: 'Neck', unit: 'cm' },
-  [MeasurementTypes.Steps]: { label: 'Steps', unit: 'steps' },
-  [MeasurementTypes.Waist]: { label: 'Waist', unit: 'cm' },
-  [MeasurementTypes.Weight]: { label: 'Weight', unit: 'kg' },
+  [MeasurementTypes.Bicep]: { label: 'Bicep', unit: 'cm', min: 5, max: 100 },
+  [MeasurementTypes.BodyFat]: { label: 'Body fat', unit: '%', min: 1, max: 75 },
+  [MeasurementTypes.Chest]: { label: 'Chest', unit: 'cm', min: 30, max: 250 },
+  [MeasurementTypes.Height]: {
+    label: 'Height',
+    unit: 'cm',
+    min: CalorieInputLimits.heightCmMin,
+    max: CalorieInputLimits.heightCmMax,
+  },
+  [MeasurementTypes.Hips]: { label: 'Hips', unit: 'cm', min: 30, max: 250 },
+  [MeasurementTypes.Neck]: { label: 'Neck', unit: 'cm', min: 15, max: 80 },
+  [MeasurementTypes.Steps]: { label: 'Steps', unit: 'steps', min: 0, max: 200_000 },
+  [MeasurementTypes.Waist]: { label: 'Waist', unit: 'cm', min: 30, max: 250 },
+  // Weight and height share the profile's bounds, so a value one accepts the other can't refuse.
+  [MeasurementTypes.Weight]: {
+    label: 'Weight',
+    unit: 'kg',
+    min: CalorieInputLimits.weightKgMin,
+    max: CalorieInputLimits.weightKgMax,
+  },
 } satisfies Record<MeasurementTypeKey, Omit<MeasurementTypeDefinition, 'key'>>;
 
 export const measurementTypeDefinitions: MeasurementTypeDefinition[] = Object.entries(

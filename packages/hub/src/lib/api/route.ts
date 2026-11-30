@@ -21,6 +21,8 @@ type UserContext = {
   id: string;
   name: string | null;
   email: string;
+  /** The profile timezone, for routes that need the user's own today (`currentDateString`). */
+  timezone: string | null;
 };
 
 /**
@@ -216,7 +218,12 @@ function createRouteHandler<
       }
 
       const user = authUser
-        ? ({ id: authUser.id, name: authUser.name, email: authUser.email } satisfies UserContext)
+        ? ({
+            id: authUser.id,
+            name: authUser.name,
+            email: authUser.email,
+            timezone: authUser.timezone,
+          } satisfies UserContext)
         : null;
       if (user) {
         userId = user.id;

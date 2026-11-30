@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { UserInputError } from '@my-hub/shared/utils';
 import {
   upsertMenuMeal,
   deleteWeeklyMenuMeal,
@@ -356,10 +357,14 @@ describe('deleteWeeklyMenuTool', () => {
 // planWeekTool
 // ---------------------------------------------------------------------------
 
+/** The optional planWeekTool inputs, left out: the meals are what each test is about. */
+const NO_EXTRAS = { title: undefined, prepNotes: undefined, shoppingList: undefined };
+
 describe('planWeekTool', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
+  afterEach(() => vi.useRealTimers());
 
   it('rejects duplicate (dayOfWeek, mealType) slots instead of silently dropping meals', async () => {
     const meal = {
@@ -374,9 +379,7 @@ describe('planWeekTool', () => {
     const result = await planWeekTool(
       {
         weekStart: '2026-07-13',
-        title: undefined,
-        prepNotes: undefined,
-        shoppingList: undefined,
+        ...NO_EXTRAS,
         meals: [
           { ...meal, description: 'Chicken with rice' },
           { ...meal, description: 'Tuna salad' },
@@ -399,9 +402,7 @@ describe('planWeekTool', () => {
     const result = await planWeekTool(
       {
         weekStart: '2026-07-13',
-        title: undefined,
-        prepNotes: undefined,
-        shoppingList: undefined,
+        ...NO_EXTRAS,
         meals: [
           {
             dayOfWeek: 0,
@@ -420,6 +421,84 @@ describe('planWeekTool', () => {
     const payload = parsePayload(result) as { success: boolean; message: string };
     expect(payload.success).toBe(false);
     expect(payload.message).toMatch(/could not save/i);
+  });
+
+  // The service keeps a passed day as it was, so a miss on it is not one the plan made.
+  it('only warns about the days the service writes, not the ones that have passed', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-07-15T09:00:00Z')); // Wednesday in Bucharest
+    vi.mocked(getCalorieProfile).mockResolvedValue({
+      updatedAt: new Date(),
+      goalMinCalories: 1500,
+      goalMaxCalories: 2000,
+    } as never);
+    vi.mocked(getLatestMeasurementsPerType).mockResolvedValue([] as never);
+    vi.mocked(createWeeklyMenu).mockResolvedValue({
+      menuId: 'menu-1',
+      weekStart: '2026-07-13',
+      title: null,
+      notes: null,
+      meals: [],
+      shoppingList: [],
+    } as never);
+    const lunch = { mealType: 'lunch', kcal: 5000, protein: undefined, carbs: undefined, fat: undefined } as const;
+
+    const result = await planWeekTool(
+      {
+        weekStart: '2026-07-13',
+        ...NO_EXTRAS,
+        meals: [
+          { ...lunch, dayOfWeek: 0, description: 'Monday feast' },
+          { ...lunch, dayOfWeek: 3, description: 'Thursday feast' },
+        ],
+      },
+      ctx,
+    );
+
+    const payload = parsePayload(result) as { planFromDayOfWeek: number; warnings: string[] | null };
+    expect(payload.planFromDayOfWeek).toBe(2);
+    expect(payload.warnings).toEqual([expect.stringMatching(/^Day 3: 5000 kcal exceeds max/)]);
+  });
+
+  // Without a timezone the cutoff waits for UTC−12, but "today" told to the model is the real one:
+  // the UTC−12 date had it say "Only planned from Mon (today)" on a Tuesday.
+  it('reports the real today, and judges passed days by the widest bound, without a timezone', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-07-14T10:00:00Z')); // Tuesday; still Monday in UTC−12
+    vi.mocked(getCalorieProfile).mockResolvedValue(null as never);
+    vi.mocked(getLatestMeasurementsPerType).mockResolvedValue([] as never);
+    vi.mocked(createWeeklyMenu).mockResolvedValue({
+      menuId: 'menu-1',
+      weekStart: '2026-07-13',
+      title: null,
+      notes: null,
+      meals: [],
+      shoppingList: [],
+    } as never);
+
+    const result = await planWeekTool({ weekStart: '2026-07-13', ...NO_EXTRAS, meals: [] }, { ...ctx, timezone: '+0' });
+    expect(parsePayload(result)).toMatchObject({ todayDate: '2026-07-14', planFromDayOfWeek: 1 });
+
+    const noTz = await planWeekTool({ weekStart: '2026-07-13', ...NO_EXTRAS, meals: [] }, { ...ctx, timezone: null });
+    expect(parsePayload(noTz)).toMatchObject({ planFromDayOfWeek: 0 });
+  });
+
+  // A rule the plan broke goes back to the model as the tool error, not as "please try again".
+  it('lets a UserInputError from the service through', async () => {
+    vi.mocked(getCalorieProfile).mockResolvedValue(null as never);
+    vi.mocked(getLatestMeasurementsPerType).mockResolvedValue([] as never);
+    vi.mocked(createWeeklyMenu).mockRejectedValue(new UserInputError('The week of 2026-07-06 has already passed'));
+
+    await expect(
+      planWeekTool(
+        {
+          weekStart: '2026-07-06',
+          ...NO_EXTRAS,
+          meals: [],
+        },
+        ctx,
+      ),
+    ).rejects.toThrow(/already passed/);
   });
 
   it('writes prep notes and the shopping list in one call', async () => {
@@ -489,14 +568,6 @@ describe('setPrepNotesTool', () => {
     const payload = parsePayload(result) as { success: boolean; prepNotes: string };
     expect(payload.success).toBe(true);
     expect(payload.prepNotes).toBe('Batch cook Sunday');
-  });
-
-  it('clears the notes when given an empty string', async () => {
-    vi.mocked(updateWeeklyMenu).mockResolvedValue({ menuId: 'menu-1', notes: null } as never);
-
-    await setPrepNotesTool({ menuId: 'menu-1', prepNotes: '   ' }, ctx);
-
-    expect(updateWeeklyMenu).toHaveBeenCalledWith('user-1', 'menu-1', { notes: null });
   });
 
   it('returns success=false when the menu is not found', async () => {

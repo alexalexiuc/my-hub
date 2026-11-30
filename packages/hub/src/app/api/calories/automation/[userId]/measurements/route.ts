@@ -1,18 +1,16 @@
 import { timingSafeEqual } from 'crypto';
 import { z } from 'zod';
 import { created, route, routeHttpError } from '@/lib/api/route';
-import { getCalorieProfile } from '@my-hub/shared/services';
-import { logMeasurementsBatch } from '@my-hub/shared/services';
+import { findUserById, getCalorieProfile, logMeasurementsBatch } from '@my-hub/shared/services';
 import { measurementTypeKeys } from '@my-hub/shared/constants';
-import { arrayfy } from '@my-hub/shared/utils';
+import { arrayfy, currentDateString } from '@my-hub/shared/utils';
+import { pastOrTodayDateSchema } from '@/lib/schemas/common';
 
 const itemSchema = z.object({
   typeKey: z.enum(measurementTypeKeys),
   value: z.number(),
-  date: z
-    .string()
-    .optional()
-    .default(() => new Date().toISOString().split('T')[0]!),
+  /** Defaults to the user's own today — a UTC date put a 21:00 weigh-in in New York on tomorrow. */
+  date: pastOrTodayDateSchema.optional(),
   notes: z.string().optional(),
 });
 
@@ -49,7 +47,11 @@ export const POST = route({ public: true, params: paramsSchema, body: bodySchema
     routeHttpError(401, { error: 'Unauthorized' });
   }
 
-  const measurements = await logMeasurementsBatch(userId, arrayfy(body), 'automation');
+  // A public route has no session user, so the timezone is a lookup — made only when an entry needs it.
+  const entries = arrayfy(body);
+  const today = entries.some(e => !e.date) ? currentDateString((await findUserById(userId))?.timezone) : '';
+  const items = entries.map(item => ({ ...item, date: item.date ?? today }));
+  const measurements = await logMeasurementsBatch(userId, items, 'automation');
 
   return created({ measurements });
 });

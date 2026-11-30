@@ -62,8 +62,8 @@ export const NavRow = forwardRef<HTMLDivElement, NavRowProps>(function NavRow(
       className={cn(
         'relative flex items-center gap-2',
         fullBleed && [
-          // Mobile: full-bleed strip (counteracts layout px-7), top/bottom borders only
-          '-mx-7 border-y border-[var(--border)] bg-[var(--card2)] px-7 py-2.5',
+          // Mobile: full-bleed strip (counteracts the layout's --page-gutter), top/bottom borders only
+          'mx-[calc(-1*var(--page-gutter,1.75rem))] border-y border-[var(--border)] bg-[var(--card2)] px-[var(--page-gutter,1.75rem)] py-2.5',
           // Desktop: reset to inline
           'md:mx-0 md:border-0 md:bg-transparent md:p-0',
         ],

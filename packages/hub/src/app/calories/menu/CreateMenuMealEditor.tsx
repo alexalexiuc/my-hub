@@ -4,18 +4,18 @@ import { Input, Button, Select, Textarea } from '@/components';
 import { PlusOutlineIcon, TrashOutlineIcon } from '@/components/icons';
 import { DAY_LABELS, MealTypesValues } from '@my-hub/shared/constants';
 import type { DayOfWeek, MealType } from '@my-hub/shared/constants';
-import { INGREDIENT_LINE_HINT } from './menu-form.schema';
+import { INGREDIENT_LINE_HINT, sanitizeAmount } from './menu-form.schema';
 import type { MacroKey, MealFormRow } from './menu-form.schema';
 import { mealTypeOptions } from './menu.utils';
 
 const MEAL_TYPE_OPTIONS = mealTypeOptions(MealTypesValues);
 
 /** Render metadata for the per-meal macro inputs. */
-const MACRO_FIELDS: { key: MacroKey; placeholder: string; width: string }[] = [
-  { key: 'kcal', placeholder: 'kcal', width: 'w-16' },
-  { key: 'protein', placeholder: 'P g', width: 'w-14' },
-  { key: 'carbs', placeholder: 'C g', width: 'w-14' },
-  { key: 'fat', placeholder: 'F g', width: 'w-14' },
+const MACRO_FIELDS: { key: MacroKey; placeholder: string; label: string; width: string }[] = [
+  { key: 'kcal', placeholder: 'kcal', label: 'Calories', width: 'w-16' },
+  { key: 'protein', placeholder: 'P g', label: 'Protein (g)', width: 'w-14' },
+  { key: 'carbs', placeholder: 'C g', label: 'Carbs (g)', width: 'w-14' },
+  { key: 'fat', placeholder: 'F g', label: 'Fat (g)', width: 'w-14' },
 ];
 
 // ---------------------------------------------------------------------------
@@ -81,7 +81,9 @@ export function CreateMenuMealEditor({
               <Input
                 key={f.key}
                 value={row[f.key]}
-                onChange={e => onUpdateRow(row.id, { [f.key]: e.target.value.replace(/\D/g, '') })}
+                onChange={e => onUpdateRow(row.id, { [f.key]: sanitizeAmount(f.key, e.target.value) })}
+                inputMode={f.key === 'kcal' ? 'numeric' : 'decimal'}
+                aria-label={f.label}
                 placeholder={f.placeholder}
                 className={`${f.width} text-xs`}
               />

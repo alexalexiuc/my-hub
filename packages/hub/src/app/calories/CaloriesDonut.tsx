@@ -38,7 +38,7 @@ export function CaloriesDonut({ eaten, cap, min = null, innerRadius = 44, textSi
                 strokeWidth={0}
                 isAnimationActive={false}
               >
-                <Cell fill="#ef4444" />
+                <Cell fill="var(--red)" />
               </Pie>
               <Pie
                 data={overflowData}
@@ -52,7 +52,8 @@ export function CaloriesDonut({ eaten, cap, min = null, innerRadius = 44, textSi
                 strokeWidth={0}
                 animationDuration={800}
               >
-                <Cell key="overflow" fill="#fecaca" />
+                {/* The overflow lap: the red, lightened toward the card so it reads on either theme */}
+                <Cell key="overflow" fill="color-mix(in srgb, var(--red) 40%, var(--card))" />
                 <Cell key="overflow-empty" fill="transparent" />
               </Pie>
             </>
@@ -70,7 +71,7 @@ export function CaloriesDonut({ eaten, cap, min = null, innerRadius = 44, textSi
               animationDuration={800}
             >
               {chartData.map((entry, i) => (
-                <Cell key={entry.key} fill={i === 0 ? arcColor : '#27272a'} />
+                <Cell key={entry.key} fill={i === 0 ? arcColor : 'var(--card3)'} />
               ))}
             </Pie>
           )}

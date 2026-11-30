@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { apiFetch } from '@/lib/utils';
-import { Card, Button, DisclosureToggle } from '@/components';
+import { Card, Button, ConfirmModal, DisclosureToggle } from '@/components';
 import { measurementTypeKeys } from '@my-hub/shared/constants';
 
 type AutomationApiSectionProps = {
@@ -16,9 +16,12 @@ export function AutomationApiSection({ userId, initialKey }: AutomationApiSectio
   const [isGenerating, setIsGenerating] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const [instructionsOpenSignal, setInstructionsOpenSignal] = useState(0);
+  const [confirmingRegenerate, setConfirmingRegenerate] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function generateKey() {
     setIsGenerating(true);
+    setError(null);
     try {
       const data = await apiFetch<{ automationApiKey: string }>('/api/calories/profile/automation-key', {
         method: 'POST',
@@ -27,8 +30,11 @@ export function AutomationApiSection({ userId, initialKey }: AutomationApiSectio
       setAutomationKey(data.automationApiKey);
       setShowKey(true);
       setInstructionsOpenSignal(v => v + 1);
+    } catch {
+      setError("Couldn't generate a key — try again in a moment.");
     } finally {
       setIsGenerating(false);
+      setConfirmingRegenerate(false);
     }
   }
 
@@ -55,6 +61,11 @@ export function AutomationApiSection({ userId, initialKey }: AutomationApiSectio
       </div>
 
       <div className="p-5">
+        {error && (
+          <p role="alert" className="mb-3 text-xs text-[var(--red)]">
+            {error}
+          </p>
+        )}
         {!automationKey ? (
           <div className="space-y-2">
             <p className="text-sm text-[var(--muted)]">
@@ -88,12 +99,23 @@ export function AutomationApiSection({ userId, initialKey }: AutomationApiSectio
               <button
                 type="button"
                 className="text-xs text-[var(--subtle)] transition-colors hover:text-[var(--amber)]"
-                onClick={() => void generateKey()}
+                onClick={() => setConfirmingRegenerate(true)}
                 disabled={isGenerating}
               >
                 {isGenerating ? 'Regenerating...' : 'Regenerate'}
               </button>
             </div>
+
+            {confirmingRegenerate && (
+              <ConfirmModal
+                title="Regenerate the API key?"
+                message="The current key stops working straight away — any Shortcut or automation using it fails until you paste in the new one."
+                confirmLabel="Regenerate"
+                loading={isGenerating}
+                onConfirm={() => void generateKey()}
+                onCancel={() => setConfirmingRegenerate(false)}
+              />
+            )}
 
             <DisclosureToggle label="API instructions" openSignal={instructionsOpenSignal}>
               <div className="space-y-3 rounded-lg border border-[var(--border)] bg-[var(--card2)] p-4 text-xs">

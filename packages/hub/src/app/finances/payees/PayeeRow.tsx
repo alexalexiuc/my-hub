@@ -159,7 +159,7 @@ export function PayeeRow({
           onOpen={onSwipeOpen}
           onClose={onSwipeClose}
           onEdit={() => onEdit(payee)}
-          secondAction={{ icon: <MergeIcon />, onClick: () => onMerge(payee) }}
+          secondAction={{ icon: <MergeIcon />, onClick: () => onMerge(payee), label: 'Merge' }}
         >
           <div className="bg-[var(--card)] px-4 py-3">
             <div className="flex items-center justify-between gap-2">

@@ -17,7 +17,7 @@ import { CaloriesDonut } from './CaloriesDonut';
 import { MealModal } from './MealModal';
 import { MeasurementModal } from './MeasurementModal';
 import { mealEvents } from './mealEvents';
-import { sumMealTotals } from './calories.utils';
+import { macroGoalState, sumMealTotals } from './calories.utils';
 import { MACRO_COLORS, STREAK_LOOKBACK_DAYS } from './constants';
 import { useCalendarDays } from './calendar/useCalendarDays';
 import { useCalorieProfile } from './useCalorieProfile';
@@ -26,19 +26,24 @@ import { measurementTypeDefinitions } from '@my-hub/shared/constants';
 
 function MacroBar({
   label,
+  macro,
   value,
   goal,
   sharePct,
   color,
 }: {
   label: string;
+  macro: 'protein' | 'carbs' | 'fat';
   value: number;
   goal: number | null;
   sharePct: number;
   color: string;
 }) {
-  const reached = goal !== null && goal > 0 && value >= goal;
-  const barPct = goal !== null && goal > 0 ? Math.min(100, Math.round((value / goal) * 100)) : sharePct;
+  const hasGoal = goal !== null && goal > 0;
+  const state = macroGoalState(macro, value, goal);
+  const reached = state === 'reached';
+  const exceeded = state === 'exceeded';
+  const barPct = hasGoal ? Math.min(100, Math.round((value / goal) * 100)) : sharePct;
   return (
     <div className="flex-1 text-center">
       <p className="text-xs text-[var(--muted)] mb-1">{label}</p>
@@ -48,7 +53,7 @@ function MacroBar({
             <span className="text-[var(--green)]">✓</span>
           ) : (
             <>
-              {value}
+              <span className={exceeded ? 'text-[var(--red)]' : undefined}>{value}</span>
               <span className="text-xs font-normal text-[var(--muted)]">/{goal}g</span>
             </>
           )}
@@ -60,7 +65,7 @@ function MacroBar({
         {/* Inline colour: the macro palette is shared with the Today page's chart. */}
         <div
           className="h-full rounded-full"
-          style={{ width: `${barPct}%`, backgroundColor: reached ? 'var(--green)' : color }}
+          style={{ width: `${barPct}%`, backgroundColor: exceeded ? 'var(--red)' : reached ? 'var(--green)' : color }}
         />
       </div>
     </div>
@@ -225,6 +230,7 @@ export function CaloriesWidget() {
             <div className="flex gap-4 w-full mt-4 pt-3 border-t border-[var(--border)]">
               <MacroBar
                 label="Carbs"
+                macro="carbs"
                 value={carbs}
                 goal={macroGoals?.carbs ?? null}
                 sharePct={sharePct(carbs * 4)}
@@ -232,6 +238,7 @@ export function CaloriesWidget() {
               />
               <MacroBar
                 label="Protein"
+                macro="protein"
                 value={protein}
                 goal={macroGoals?.protein ?? null}
                 sharePct={sharePct(protein * 4)}
@@ -239,6 +246,7 @@ export function CaloriesWidget() {
               />
               <MacroBar
                 label="Fat"
+                macro="fat"
                 value={fat}
                 goal={macroGoals?.fat ?? null}
                 sharePct={sharePct(fat * 9)}

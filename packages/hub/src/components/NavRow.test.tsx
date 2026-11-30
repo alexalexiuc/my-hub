@@ -57,9 +57,9 @@ describe('NavRow', () => {
   it('is plain-inline by default and only breaks out to the mobile full-bleed strip when fullBleed is set', () => {
     const ref = createRef<HTMLDivElement>();
     const { rerender } = render(<NavRow ref={ref} label={<span>Item</span>} />);
-    expect(ref.current?.className).not.toContain('-mx-7');
+    expect(ref.current?.className).not.toContain('page-gutter');
 
     rerender(<NavRow ref={ref} label={<span>Item</span>} fullBleed />);
-    expect(ref.current?.className).toContain('-mx-7');
+    expect(ref.current?.className).toContain('page-gutter');
   });
 });

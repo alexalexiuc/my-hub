@@ -1,25 +1,19 @@
 import { test, expect, Page } from '@playwright/test';
+import { dateToString, shiftDateStr, shiftWeekStr, weekStartStr } from '@my-hub/shared/utils';
 import { deleteFeatures, periodLabel } from './helpers';
 
-function dateStr(d: Date): string {
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
-}
-
 function currentWeekMondayStr(): string {
-  const now = new Date();
-  const monday = new Date(now);
-  const day = monday.getDay();
-  const daysSinceMonday = (day + 6) % 7;
-  monday.setDate(monday.getDate() - daysSinceMonday);
-  return dateStr(monday);
+  return weekStartStr(dateToString());
 }
 
-function currentMonthStartStr(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+/** Monday of last week: a week that is over, so every day of it is judged and none is in the future. */
+function lastWeekMondayStr(): string {
+  return shiftWeekStr(currentWeekMondayStr(), -1);
+}
+
+/** The 1st of the month that `date` (YYYY-MM-DD) falls in. */
+function monthStartOf(date: string): string {
+  return `${date.slice(0, 7)}-01`;
 }
 
 async function addMealForToday(page: Page) {
@@ -38,18 +32,19 @@ async function addMealForToday(page: Page) {
 }
 
 /**
- * A gaining profile that trains on Mondays, plus a Monday and a Tuesday of meals.
+ * A gaining profile that trains on Mondays, plus last week's Monday and Tuesday of meals. Last
+ * week, not this one: a day still in progress is shown but not judged, and on a Monday this
+ * week's Tuesday would be a future date, which the meals API refuses.
  *
  * The shape matters: the gym day makes the week carry two different calorie ceilings, and the
  * gain goal makes the report's direction visible. A week of identical rest days against a loss
  * goal would render the same whether the two bugs below were fixed or not.
  */
 async function seedGymWeekProfile(page: Page) {
-  const monday = currentWeekMondayStr();
-  const tues = new Date(`${monday}T12:00:00`);
-  tues.setDate(tues.getDate() + 1);
+  const monday = lastWeekMondayStr();
+  const tues = shiftDateStr(monday, 1);
 
-  // A fresh profile: saving over an older one freezes this week's finished days at the older range,
+  // A fresh profile: saving over an older one freezes the week's finished days at the older range,
   // and the report must judge them against this one.
   await deleteFeatures(page, ['calories_profile']);
   await page.request.put('/api/calories/profile', {
@@ -74,7 +69,7 @@ async function seedGymWeekProfile(page: Page) {
     data: { description: 'Gym day meal', mealType: 'lunch', kcal: 4100, date: monday },
   });
   await page.request.post('/api/calories/meals', {
-    data: { description: 'Rest day meal', mealType: 'lunch', kcal: 3050, date: dateStr(tues) },
+    data: { description: 'Rest day meal', mealType: 'lunch', kcal: 3050, date: tues },
   });
 }
 
@@ -93,12 +88,12 @@ test.describe('Calories Reports', () => {
     // ── 1. Weekly empty state ─────────────────────────────────────────────────
     await page.goto('/calories/reports/weekly?weekStart=1990-01-01');
     await expect(page.getByRole('heading', { name: 'Weekly Report', level: 1 })).toBeVisible();
-    await expect(page.getByText('No meals logged for this week.')).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByText('No finished day logged for this week yet.')).toBeVisible({ timeout: 5_000 });
 
     // ── 2. Monthly empty state ────────────────────────────────────────────────
     await page.goto('/calories/reports/monthly?monthStart=1990-01-01');
     await expect(page.getByRole('heading', { name: 'Monthly Report', level: 1 })).toBeVisible();
-    await expect(page.getByText('No meals logged for this month.')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('No finished day logged for this month yet.')).toBeVisible({ timeout: 15_000 });
   });
 
   /**
@@ -116,16 +111,35 @@ test.describe('Calories Reports', () => {
     const label = periodLabel(page);
 
     // ── 1. Opens on the week in progress, which is as far forward as it goes ──
+    // Only today is logged, and today isn't finished: nothing to judge yet, as the monthly says.
     await expect(label).toHaveText('This week');
     await expect(page.getByRole('button', { name: 'Next period' })).toBeDisabled();
-    await expect(page.locator('iframe')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText('No finished day logged for this week yet.')).toBeVisible({ timeout: 10_000 });
 
-    // ── 2. Switching to monthly is reflected in the URL, so the view is linkable ──
+    // ── 2. A finished day renders the report on this page too ────────────────
+    // Yesterday, stepping back a week when it fell in the last one (on a Monday).
+    const yesterday = shiftDateStr(dateToString(), -1);
+    await page.request.post('/api/calories/meals', {
+      data: { description: 'Report E2E finished day', mealType: 'lunch', kcal: 600, date: yesterday },
+    });
+    await page.reload();
+    await page.waitForLoadState('networkidle');
+    const inLastWeek = weekStartStr(yesterday) !== currentWeekMondayStr();
+    if (inLastWeek) {
+      await page.getByRole('button', { name: 'Previous period' }).click();
+    }
+    await expect(page.locator('iframe')).toBeVisible({ timeout: 10_000 });
+    if (inLastWeek) {
+      await page.getByRole('button', { name: 'Next period' }).click();
+    }
+    await expect(label).toHaveText('This week');
+
+    // ── 3. Switching to monthly is reflected in the URL, so the view is linkable ──
     await page.getByRole('button', { name: 'monthly', exact: true }).click();
     await expect(page).toHaveURL(/\?tab=monthly/);
     await expect(label).toHaveText('This month');
 
-    // ── 3. The period resets per tab rather than carrying a week index into months ──
+    // ── 4. The period resets per tab rather than carrying a week index into months ──
     await page.getByRole('button', { name: 'Previous period' }).click();
     await expect(label).not.toHaveText('This month');
 
@@ -139,10 +153,15 @@ test.describe('Calories Reports', () => {
    * cross-report navigation works, and month navigation updates the label.
    */
   test('reports render data and support navigation between views', async ({ page }) => {
-    await addMealForToday(page);
+    // Both reports are built from finished days only, and today isn't finished yet, so they need
+    // yesterday — in its own week and month: on a Monday yesterday is last week, on the 1st last month.
+    const yesterday = shiftDateStr(dateToString(), -1);
+    await page.request.post('/api/calories/meals', {
+      data: { description: 'Report E2E finished day', mealType: 'lunch', kcal: 600, date: yesterday },
+    });
 
     // ── 1. Weekly report renders iframe ───────────────────────────────────────
-    await page.goto(`/calories/reports/weekly?weekStart=${currentWeekMondayStr()}`);
+    await page.goto(`/calories/reports/weekly?weekStart=${weekStartStr(yesterday)}`);
     await expect(page.getByRole('heading', { name: 'Weekly Report', level: 1 })).toBeVisible();
     await expect(page.locator('iframe')).toBeVisible({ timeout: 10_000 });
 
@@ -150,15 +169,14 @@ test.describe('Calories Reports', () => {
     await page.getByLabel('Monthly Reports').click();
     await expect(page).toHaveURL(/\/calories\/reports\/monthly/);
 
-    // Navigate explicitly with monthStart so the page has data (the link may
-    // omit the param, landing on a default period that may differ from today).
-    await page.goto(`/calories/reports/monthly?monthStart=${currentMonthStartStr()}`);
+    await page.goto(`/calories/reports/monthly?monthStart=${monthStartOf(yesterday)}`);
     await expect(page.getByRole('heading', { name: 'Monthly Report', level: 1 })).toBeVisible();
     await expect(page.locator('iframe')).toBeVisible({ timeout: 10_000 });
 
     // ── 3. Month navigation: back a month updates the label, forward is barred ─
     // Stepping back rather than forward, because the page is on the current month and every
     // period beyond it can only be empty — "Next" is deliberately disabled there.
+    await page.goto(`/calories/reports/monthly?monthStart=${monthStartOf(dateToString())}`);
     const nextButton = page.getByRole('button', { name: 'Next period' });
     const prevButton = page.getByRole('button', { name: 'Previous period' });
     const label = page.getByText('This month', { exact: true });
@@ -191,7 +209,7 @@ test.describe('Calories Reports', () => {
     await deleteFeatures(page, ['calories_profile', 'measurements']);
     await seedGymWeekProfile(page);
 
-    await page.goto(`/calories/reports/weekly?weekStart=${currentWeekMondayStr()}`);
+    await page.goto(`/calories/reports/weekly?weekStart=${lastWeekMondayStr()}`);
     const report = page.frameLocator('iframe');
 
     // ── 1. Both ceilings are named — 3,200 on rest days, 4,200 on the gym day ─

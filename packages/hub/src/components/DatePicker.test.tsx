@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { DatePicker } from './DatePicker';
 
@@ -7,6 +7,8 @@ vi.mock('@my-hub/shared/utils', () => ({
   formatMonthStr: vi.fn((m: string) => m),
   shiftWeekStr: vi.fn((m: string, delta: number) => (delta < 0 ? 'prev-week' : 'next-week')),
   formatWeekRangeStr: vi.fn((m: string) => m),
+  dateToString: vi.fn(() => '2026-11-29'),
+  shiftDateStr: vi.fn(() => '2026-11-28'),
 }));
 
 describe('DatePicker', () => {
@@ -62,5 +64,88 @@ describe('DatePicker', () => {
     render(<DatePicker month="2026-06-01" dateMode="week" onChange={vi.fn()} minMonth="2026-06-01" />);
     const prevBtn = screen.getByLabelText('Previous week') as HTMLButtonElement;
     expect(prevBtn.disabled).toBe(true);
+  });
+});
+
+describe('DatePicker day input', () => {
+  function openDayInput(onChange = vi.fn()) {
+    render(<DatePicker month="2026-06-15" dateMode="day" maxMonth="2026-11-29" onChange={onChange} />);
+    fireEvent.click(screen.getByText(/Jun 15/));
+    return document.querySelector('input[type="date"]') as HTMLInputElement;
+  }
+
+  // Typing a year passes through 0002, 0020 and 0202; each was refused and React put the old date
+  // back, so the year segment never reached 2026.
+  it('keeps an in-between typed value on screen, and commits only the finished date', () => {
+    const onChange = vi.fn();
+    const input = openDayInput(onChange);
+
+    for (const value of ['0002-06-15', '0020-06-15', '0202-06-15']) {
+      fireEvent.keyDown(input, { key: value[3]! });
+      fireEvent.change(input, { target: { value } });
+      expect(input.value).toBe(value);
+    }
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input, { key: '5' });
+    fireEvent.change(input, { target: { value: '2025-06-15' } });
+    expect(onChange).toHaveBeenCalledWith({ day: '2025-06-15' });
+    // Typed, so it stays open for more editing (Enter closes it).
+    expect(document.querySelector('input[type="date"]')).toBeTruthy();
+  });
+
+  it('never commits a typed date past max', () => {
+    const onChange = vi.fn();
+    const input = openDayInput(onChange);
+    fireEvent.keyDown(input, { key: '7' });
+    fireEvent.change(input, { target: { value: '2027-06-15' } });
+    expect(input.value).toBe('2027-06-15');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  // The date can move while the input is open (the Today pill); the input must follow it.
+  it('shows the new date when it changes while the input is open', () => {
+    const props = { dateMode: 'day', maxMonth: '2026-11-29', onChange: vi.fn() } as const;
+    const { rerender } = render(<DatePicker month="2026-06-15" {...props} />);
+    fireEvent.click(screen.getByText(/Jun 15/));
+    const input = document.querySelector('input[type="date"]') as HTMLInputElement;
+    fireEvent.keyDown(input, { key: '0' });
+    fireEvent.change(input, { target: { value: '0002-06-15' } });
+
+    rerender(<DatePicker month="2026-11-29" {...props} />);
+    expect((document.querySelector('input[type="date"]') as HTMLInputElement).value).toBe('2026-11-29');
+  });
+
+  it('commits and closes on a pick from the calendar', () => {
+    const onChange = vi.fn();
+    const input = openDayInput(onChange);
+    fireEvent.change(input, { target: { value: '2026-06-10' } });
+    expect(onChange).toHaveBeenCalledWith({ day: '2026-06-10' });
+    expect(document.querySelector('input[type="date"]')).toBeNull();
+  });
+});
+
+describe('DatePicker popover', () => {
+  function openPicker(onChange = vi.fn()) {
+    render(<DatePicker month="2026-06" onChange={onChange} extendedFilters />);
+    fireEvent.click(screen.getByText('2026-06'));
+    expect(screen.getByRole('button', { name: 'Date range' })).toBeTruthy();
+  }
+
+  // It used to stay open over the new period, still showing the old one's picker.
+  it('closes when the arrows step to another period', () => {
+    openPicker();
+    fireEvent.click(screen.getByLabelText('Previous month'));
+    expect(screen.queryByRole('button', { name: 'Date range' })).toBeNull();
+  });
+
+  it('closes on Escape and marks the key handled, so an enclosing modal stays open', () => {
+    openPicker();
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    act(() => {
+      document.dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Date range' })).toBeNull();
   });
 });

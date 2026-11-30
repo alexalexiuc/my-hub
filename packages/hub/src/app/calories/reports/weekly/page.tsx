@@ -9,15 +9,14 @@ import { PERIODS, PeriodReport, parsePeriodParam } from '../ReportView';
 
 /**
  * Standalone weekly report — the "view in app" target of the emailed weekly report, which
- * deep-links it with `?weekStart=`. Without the param it opens on the finished week the email
- * covers, unlike the tabbed page which opens on the week in progress.
+ * deep-links it with `?weekStart=`. Without the param it opens on the week in progress, like the
+ * tabbed page and as the spec asks; the email always names the week it covers.
  */
 function WeeklyReportContent() {
-  const initialStart =
-    parsePeriodParam(useSearchParams().get('weekStart')) ?? PERIODS.weekly.step(PERIODS.weekly.current(), -1);
+  const initialStart = parsePeriodParam(useSearchParams().get('weekStart'));
 
   return (
-    <main className="mx-auto max-w-5xl space-y-4 p-8">
+    <main className="mx-auto max-w-3xl space-y-5">
       <PageHeader
         title="Weekly Report"
         backHref="/calories"
@@ -33,7 +32,7 @@ export default function WeeklyReportPage() {
   return (
     <Suspense
       fallback={
-        <main className="mx-auto max-w-5xl p-8">
+        <main className="mx-auto max-w-3xl py-6">
           <p className="text-sm text-[var(--muted)]">Loading…</p>
         </main>
       }

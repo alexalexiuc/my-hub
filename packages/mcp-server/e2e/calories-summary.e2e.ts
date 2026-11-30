@@ -50,7 +50,8 @@ interface HistoryPeriod {
 
 describe('calories — get_daily_summary', () => {
   let client: McpClient;
-  const testDate = '2099-02-01';
+  // Long past: a meal can't be logged on a day that hasn't started yet.
+  const testDate = '2001-02-01';
   const mealIdsToCleanup: string[] = [];
 
   beforeAll(async () => {

@@ -106,6 +106,24 @@ describe('useCloseOnBackButton', () => {
     outer.unmount();
   });
 
+  it('keeps an overlay that declines to close (returns false) on the stack with a fresh entry', () => {
+    // A modal that asks "Discard?" on Back stays open; it must still be the topmost overlay, so
+    // after Cancel, Escape and the next back-press reach it instead of leaving the page.
+    const onClose = vi.fn().mockReturnValueOnce(false);
+    const before = window.history.length;
+    const { result, unmount } = renderHook(() => useCloseOnBackButton(onClose));
+
+    act(() => back());
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(result.current()).toBe(true);
+    expect(window.history.length).toBe(before + 2); // the mount's entry, and the one re-pushed
+
+    act(() => back());
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(result.current()).toBe(false);
+    unmount();
+  });
+
   it('holds exactly one history entry under StrictMode, which mounts effects twice', async () => {
     // Development StrictMode runs the effect as mount → cleanup → mount. Releasing the entry in
     // that cleanup called history.back() mid-mount, which knocked history out of line with the

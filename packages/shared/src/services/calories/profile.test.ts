@@ -9,7 +9,7 @@ import {
 
 vi.mock('../../db/client.js', () => ({
   db: {
-    query: { calorieProfiles: { findFirst: vi.fn() } },
+    query: { calorieProfiles: { findFirst: vi.fn() }, users: { findFirst: vi.fn().mockResolvedValue(undefined) } },
     select: vi.fn(),
     insert: vi.fn(),
     update: vi.fn(),
@@ -80,6 +80,19 @@ describe('upsertCalorieProfile', () => {
     expect(result.age).toBe(35);
     expect(vi.mocked(db).insert).not.toHaveBeenCalled();
     expect(set).toHaveBeenCalledWith(expect.objectContaining({ age: 35, updatedAt: expect.any(Date) }));
+  });
+
+  // [0, 0, 0] used to be stored as three Mondays; every caller (Hub, MCP) goes through here.
+  it('stores each gym day once, in week order, and still clears with null', async () => {
+    findFirst.mockResolvedValueOnce(PROFILE as any);
+    const set = mockUpdate([PROFILE]);
+    await upsertCalorieProfile('user-1', { gymDays: [4, 0, 0, 2, 4] });
+    expect(set).toHaveBeenCalledWith(expect.objectContaining({ gymDays: [0, 2, 4] }));
+
+    findFirst.mockResolvedValueOnce(PROFILE as any);
+    const cleared = mockUpdate([PROFILE]);
+    await upsertCalorieProfile('user-1', { gymDays: null });
+    expect(cleared).toHaveBeenCalledWith(expect.objectContaining({ gymDays: null }));
   });
 
   it('inserts a first profile when none exists, stamping the owner', async () => {

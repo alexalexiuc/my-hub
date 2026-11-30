@@ -1,11 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { Modal, Button, DatePicker } from '@/components';
+import { Modal, Button, ConfirmModal, DatePicker } from '@/components';
 import { ClipboardIcon } from '@/components/icons';
-import { DAY_LABELS, DaysOfWeekValues } from '@my-hub/shared/constants';
+import { DAY_LABELS_SHORT, DaysOfWeekValues, MealTypesValues } from '@my-hub/shared/constants';
 import type { DayOfWeek } from '@my-hub/shared/constants';
-import { dateToString, dayOfWeekMon0, omitNullish, formatWeekRangeStr } from '@my-hub/shared/utils';
+import { omitNullish, formatWeekRangeStr, weekStartStr } from '@my-hub/shared/utils';
 import { apiFetch } from '@/lib/utils';
 import {
   CreateMenuSchema,
@@ -13,12 +13,19 @@ import {
   GetShoppingListResponseSchema,
   hasDuplicateMealSlot,
 } from '@/app/api/calories/menu/menu.schemas';
-import { dateForDay, currentWeekMonday } from './menu.utils';
+import { dateForDay, firstOpenDay } from './menu.utils';
 import { CreateMenuDayTabs } from './CreateMenuDayTabs';
 import { CreateMenuMealEditor } from './CreateMenuMealEditor';
-import { MACRO_KEYS, existingMenuMealFormValues, makeRow, parseIngredientLines } from './menu-form.schema';
+import {
+  MACRO_KEYS,
+  MenuMealFormSchema,
+  existingMenuMealFormValues,
+  makeRow,
+  menuMealFormToBody,
+} from './menu-form.schema';
 import type { MealFormRow, MacroKey } from './menu-form.schema';
 import type { WeeklyMenu } from './types';
+import { MEAL_LABEL } from '../constants';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -39,10 +46,12 @@ interface Props {
   onCreated: (menu: WeeklyMenu) => void;
   gymDays?: number[];
   defaultWeekStart?: string;
-  /** Weeks that already hold a menu — submitting one of these replaces it rather than adding. */
+  /** Weeks that already hold a menu — submitting one of these re-plans it from today on. */
   existingWeekStarts?: string[];
   /** The menu on screen, offered as a starting point — most weeks resemble the one before them. */
   copyFrom?: WeeklyMenu | null;
+  /** The user's today (their profile timezone): days before it can't be planned. */
+  today: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -56,13 +65,16 @@ export function CreateMenuModal({
   defaultWeekStart,
   existingWeekStarts = [],
   copyFrom = null,
+  today,
 }: Props) {
-  const thisMonday = currentWeekMonday();
+  const thisMonday = weekStartStr(today);
   const [weekStart, setWeekStart] = useState(defaultWeekStart ?? thisMonday);
   const [dayMeals, setDayMeals] = useState<DayMeals>(initialDayMeals);
-  const [activeDay, setActiveDay] = useState<DayOfWeek>(dayOfWeekMon0(dateToString()));
+  // Opens on the week's first day still open: today in the current week, Monday in a future one.
+  const [activeDay, setActiveDay] = useState<DayOfWeek>(() => firstOpenDay(weekStart, today));
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const [copied, setCopied] = useState<{ title: string | null; notes: string | null; shoppingList: string[] } | null>(
     null,
   );
@@ -78,17 +90,11 @@ export function CreateMenuModal({
    */
   async function copyMealsFrom(source: WeeklyMenu) {
     const filled = initialDayMeals();
-    const today = dateToString();
 
     for (const meal of source.meals) {
       if (dateForDay(weekStart, meal.dayOfWeek) < today) continue;
-      // Reuses the meal→form mapping the edit modal already relies on; only `description` is
-      // overridden, because that helper deliberately blanks it for the "replace this dish" flow.
-      const row: MealFormRow = {
-        id: crypto.randomUUID(),
-        ...existingMenuMealFormValues(meal),
-        description: meal.description,
-      };
+      // Reuses the meal→form mapping the edit modal already relies on.
+      const row: MealFormRow = { id: crypto.randomUUID(), ...existingMenuMealFormValues(meal) };
       // initialDayMeals seeds one blank row per day; the first copied meal takes its place.
       const existing = filled[meal.dayOfWeek];
       const isSeedRow = existing.length === 1 && !existing[0]?.description;
@@ -96,6 +102,9 @@ export function CreateMenuModal({
     }
 
     setDayMeals(filled);
+    // Show what landed: a source week planned from midweek has nothing on the tab that was open.
+    const firstFilled = DaysOfWeekValues.find(d => filled[d].some(r => r.description));
+    if (firstFilled !== undefined) setActiveDay(firstFilled);
 
     // A failed list fetch must not lose the meals that already landed — the copy is still useful
     // without it, so this degrades rather than throws.
@@ -128,8 +137,13 @@ export function CreateMenuModal({
   // Meal row helpers
   // ---------------------------------------------------------------------------
 
+  // A new row takes the first meal type the day doesn't use yet — always Lunch made the second
+  // row on a day a duplicate slot the moment it got a description.
   function addRow(day: DayOfWeek) {
-    setDayMeals(prev => ({ ...prev, [day]: [...prev[day], makeRow()] }));
+    setDayMeals(prev => {
+      const used = new Set(prev[day].map(r => r.mealType));
+      return { ...prev, [day]: [...prev[day], makeRow(MealTypesValues.find(t => !used.has(t)))] };
+    });
   }
 
   function removeRow(day: DayOfWeek, id: string) {
@@ -157,9 +171,21 @@ export function CreateMenuModal({
   const filledRowsPerDay = Object.fromEntries(
     DaysOfWeekValues.map(d => [
       d,
-      dateForDay(weekStart, d) < dateToString() ? [] : dayMeals[d].filter(r => r.description.trim().length > 0),
+      dateForDay(weekStart, d) < today ? [] : dayMeals[d].filter(r => r.description.trim().length > 0),
     ]),
   ) as Record<DayOfWeek, MealFormRow[]>;
+
+  // Each filled row checked with the single-meal editor's schema, so the week form refuses what
+  // the API would (a 0 kcal plan, a decimal kcal, a macro over the cap) before a 400 sinks the menu.
+  // Each names its row's meal, and is keyed by the row: two rows can share a message.
+  const rowErrors = DaysOfWeekValues.flatMap(d =>
+    filledRowsPerDay[d].flatMap(r => {
+      const parsed = MenuMealFormSchema.safeParse(r);
+      if (parsed.success) return [];
+      const message = `${DAY_LABELS_SHORT[d]} ${MEAL_LABEL[r.mealType].toLowerCase()}: ${parsed.error.issues[0]?.message}`;
+      return [{ key: `${d}-${r.id}`, message }];
+    }),
+  );
 
   // ---------------------------------------------------------------------------
   // Submit
@@ -170,19 +196,12 @@ export function CreateMenuModal({
     setSubmitting(true);
     setError(null);
     try {
+      // The single-meal editor's mapping: decimal macros stay decimal (parseInt cut 32.5 g to 32).
       const meals = DaysOfWeekValues.flatMap(d =>
-        filledRowsPerDay[d].map(r => ({
-          dayOfWeek: d,
-          mealType: r.mealType,
-          description: r.description.trim(),
-          ...omitNullish({
-            ingredients: parseIngredientLines(r.ingredients),
-            kcal: r.kcal ? parseInt(r.kcal, 10) : undefined,
-            protein: r.protein ? parseInt(r.protein, 10) : undefined,
-            carbs: r.carbs ? parseInt(r.carbs, 10) : undefined,
-            fat: r.fat ? parseInt(r.fat, 10) : undefined,
-          }),
-        })),
+        filledRowsPerDay[d].map(r => {
+          const { mealType, description, ...amounts } = menuMealFormToBody(r);
+          return { dayOfWeek: d, mealType, description, ...omitNullish(amounts) };
+        }),
       );
 
       const data = await apiFetch('/api/calories/menu', {
@@ -220,11 +239,12 @@ export function CreateMenuModal({
     number
   >;
 
-  const toNum = (s: string) => (s ? parseInt(s, 10) : 0);
+  const toNum = (s: string) => Number(s) || 0;
   const zeroTotals = (): Record<MacroKey, number> => ({ kcal: 0, protein: 0, carbs: 0, fat: 0 });
-  // Sum all macros for a day in a single pass over its rows.
+  // Sum all macros for a day in a single pass over the rows that will be saved — not blank rows,
+  // nor rows left on days that have passed.
   const dayTotals = (day: DayOfWeek): Record<MacroKey, number> =>
-    dayMeals[day].reduce((acc, r) => {
+    filledRowsPerDay[day].reduce((acc, r) => {
       for (const k of MACRO_KEYS) acc[k] += toNum(r[k]);
       return acc;
     }, zeroTotals());
@@ -237,7 +257,6 @@ export function CreateMenuModal({
   }, zeroTotals());
   const hasWeeklyMacros = weekTotals.protein > 0 || weekTotals.carbs > 0 || weekTotals.fat > 0;
 
-  const today = dateToString();
   // Each day's calendar date (depends only on weekStart) — computed once and reused below.
   const dayDates = Object.fromEntries(DaysOfWeekValues.map(d => [d, dateForDay(weekStart, d)])) as Record<
     DayOfWeek,
@@ -257,15 +276,24 @@ export function CreateMenuModal({
   );
   // Mirrors the API's `meals.min(1)`: the only real floor is that the week isn't entirely empty.
   const totalMeals = DaysOfWeekValues.reduce<number>((sum, d) => sum + mealCountPerDay[d], 0);
-  const canSubmit = totalMeals > 0 && duplicateSlotDays.length === 0;
-  // The API replaces (delete + insert) rather than merges, so submitting over an existing week
-  // drops its shopping list and logged-meal markers with it. Say so before, not after.
+  const canSubmit = totalMeals > 0 && duplicateSlotDays.length === 0 && rowErrors.length === 0;
+  // The API re-plans rather than merges: from today on, the week's meals and logged-meal markers
+  // are replaced, and so is its shopping list. Say so before, not after.
   const replacesExisting = existingWeekStarts.includes(weekStart);
+
+  // A week of typed meals is too much to lose to a stray backdrop click, Escape or Back: ask first.
+  // Returning false tells the Modal it stays open, so Back and Escape still reach it after Cancel.
+  const hasDraft = DaysOfWeekValues.some(d => dayMeals[d].some(r => r.description.trim().length > 0));
+  const requestClose = () => {
+    if (!hasDraft) return onClose();
+    setConfirmingDiscard(true);
+    return false;
+  };
 
   return (
     <Modal
       title="Create weekly menu"
-      onClose={onClose}
+      onClose={requestClose}
       onSubmit={() => void handleSubmit()}
       submitLabel={replacesExisting ? 'Replace menu' : 'Create menu'}
       submitDisabled={!canSubmit}
@@ -288,11 +316,7 @@ export function CreateMenuModal({
           onChange={({ month: newWeekStart }) => {
             if (!newWeekStart) return;
             setWeekStart(newWeekStart);
-            const now = dateToString();
-            if (dateForDay(newWeekStart, activeDay) < now) {
-              const firstAvailable = DaysOfWeekValues.find(d => dateForDay(newWeekStart, d) >= now);
-              if (firstAvailable !== undefined) setActiveDay(firstAvailable);
-            }
+            if (dateForDay(newWeekStart, activeDay) < today) setActiveDay(firstOpenDay(newWeekStart, today));
           }}
           fullBleed={false}
         />
@@ -318,9 +342,9 @@ export function CreateMenuModal({
 
         {replacesExisting && (
           <div className="rounded-lg border border-[var(--amber)] bg-[var(--amber-d)] px-3 py-2 text-xs text-[var(--amber)]">
-            {formatWeekRangeStr(weekStart)} already has a menu. Creating one here <strong>replaces</strong> it — its
-            shopping list and logged meals are removed too. To change a single meal, close this and use the pencil on
-            that meal instead.
+            {formatWeekRangeStr(weekStart)} already has a menu. Creating one here <strong>replaces</strong> it from
+            today on — its shopping list and the meals logged from today are removed too; days that have passed keep
+            their plan. To change a single meal, close this and use the pencil on that meal instead.
           </div>
         )}
 
@@ -358,21 +382,36 @@ export function CreateMenuModal({
       <div className="shrink-0 px-4 pb-2 md:px-6">
         {duplicateSlotDays.length > 0 && (
           <p className="text-xs text-[var(--red)]">
-            Duplicate meal types on: {duplicateSlotDays.map(d => DAY_LABELS[d].slice(0, 3)).join(', ')} — each type can
-            appear once per day
+            Duplicate meal types on: {duplicateSlotDays.map(d => DAY_LABELS_SHORT[d]).join(', ')} — each type can appear
+            once per day
           </p>
         )}
+        {rowErrors.map(({ key, message }) => (
+          <p key={key} className="text-xs text-[var(--red)]" role="alert">
+            {message}
+          </p>
+        ))}
         {totalMeals === 0 ? (
           <p className="text-xs text-[var(--amber)]">Add at least one meal to create the menu</p>
         ) : missingDays.length > 0 ? (
           /* Stated, not enforced — a partly planned week is a normal thing to save. */
           <p className="text-xs text-[var(--subtle)]">
-            No meals planned for {missingDays.map(d => DAY_LABELS[d].slice(0, 3)).join(', ')} — you can add them later
+            No meals planned for {missingDays.map(d => DAY_LABELS_SHORT[d]).join(', ')} — you can add them later
           </p>
         ) : duplicateSlotDays.length === 0 ? (
           <p className="text-xs text-[var(--green)]">All days have at least one meal ✓</p>
         ) : null}
       </div>
+
+      {confirmingDiscard && (
+        <ConfirmModal
+          title="Discard this menu?"
+          message="The meals you've entered haven't been saved."
+          confirmLabel="Discard"
+          onConfirm={onClose}
+          onCancel={() => setConfirmingDiscard(false)}
+        />
+      )}
     </Modal>
   );
 }

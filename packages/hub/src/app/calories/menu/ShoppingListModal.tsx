@@ -28,6 +28,10 @@ export function ShoppingListModal({ menuId, weekLabel, onClose }: Props) {
   const [items, setItems] = useState<ShoppingItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Kept apart from `error`, which each add or remove clears: after a failed load, adding "milk" hid
+  // the failure and the list read as if milk were all of it.
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -36,7 +40,8 @@ export function ShoppingListModal({ menuId, weekLabel, onClose }: Props) {
         if (!cancelled) setItems(data.items);
       })
       .catch(() => {
-        if (!cancelled) setItems([]);
+        // Not "no list yet": that would tell the user a list Claude wrote doesn't exist.
+        if (!cancelled) setLoadError("Couldn't load the shopping list — close and reopen to try again.");
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -46,15 +51,24 @@ export function ShoppingListModal({ menuId, weekLabel, onClose }: Props) {
     };
   }, [menuId]);
 
-  async function handleAdd(text: string) {
-    const data = await apiFetch(`/api/calories/menu/${menuId}/shopping-list`, {
-      method: 'POST',
-      body: { texts: [text] },
-      bodySchema: AddShoppingItemsSchema,
-      responseSchema: AddShoppingItemsResponseSchema,
-      silentToast: true,
-    });
-    setItems(prev => [...prev, ...data.items]);
+  async function handleAdd(text: string): Promise<boolean> {
+    setError(null);
+    try {
+      const data = await apiFetch(`/api/calories/menu/${menuId}/shopping-list`, {
+        method: 'POST',
+        body: { texts: [text] },
+        bodySchema: AddShoppingItemsSchema,
+        responseSchema: AddShoppingItemsResponseSchema,
+        silentToast: true,
+      });
+      // The server skips an item already on the list (case-insensitively) and returns nothing for it.
+      if (data.items.length === 0) setError(`"${text}" is already on the list`);
+      setItems(prev => [...prev, ...data.items]);
+      return true;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't add the item");
+      return false;
+    }
   }
 
   function toggle(item: ShoppingItem) {
@@ -72,19 +86,27 @@ export function ShoppingListModal({ menuId, weekLabel, onClose }: Props) {
   }
 
   async function remove(item: ShoppingItem) {
-    await apiFetch(`/api/calories/menu/${menuId}/shopping-list/${item.id}`, {
-      method: 'DELETE',
-      silentToast: true,
-    });
-    setItems(prev => prev.filter(i => i.id !== item.id));
+    setError(null);
+    try {
+      await apiFetch(`/api/calories/menu/${menuId}/shopping-list/${item.id}`, {
+        method: 'DELETE',
+        silentToast: true,
+      });
+      setItems(prev => prev.filter(i => i.id !== item.id));
+    } catch {
+      setError(`Couldn't remove "${item.text}" — try again.`);
+    }
   }
 
   function copyAll() {
     const text = items.map(i => `- ${i.text}`).join('\n');
-    void navigator.clipboard.writeText(text).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
+    navigator.clipboard.writeText(text).then(
+      () => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      },
+      () => setError("Couldn't copy — your browser blocked clipboard access."),
+    );
   }
 
   const total = items.length;
@@ -126,6 +148,7 @@ export function ShoppingListModal({ menuId, weekLabel, onClose }: Props) {
         <ShoppingListItems
           items={items}
           loading={loading}
+          error={[loadError, error].filter(Boolean).join(' ') || null}
           onAdd={handleAdd}
           onToggle={toggle}
           onRemove={item => void remove(item)}

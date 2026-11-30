@@ -24,6 +24,12 @@ type LastSevenDaysProps = {
    * card ends in a "View month calendar" button and is no longer a link.
    */
   onOpenMonth?: () => void;
+  /**
+   * The day the page is showing, ringed in the strip when it falls inside it. The card is the
+   * habit signal and always shows the week up to today; marking the viewed day keeps it from
+   * reading as a summary of a past day the user has navigated to.
+   */
+  selectedDate?: string;
 };
 
 /**
@@ -31,7 +37,7 @@ type LastSevenDaysProps = {
  * page you land on, linking through to the month on Progress. Today's dot stays neutral: the day
  * isn't over, and reading it as "under" at breakfast would be wrong.
  */
-export function LastSevenDays({ proteinGoalG, onOpenMonth }: LastSevenDaysProps) {
+export function LastSevenDays({ proteinGoalG, onOpenMonth, selectedDate }: LastSevenDaysProps) {
   const today = dateToString(new Date());
   const { days } = useCalendarDays({ dateFrom: shiftDateStr(today, -(STREAK_LOOKBACK_DAYS - 1)), dateTo: today });
 
@@ -57,15 +63,21 @@ export function LastSevenDays({ proteinGoalG, onOpenMonth }: LastSevenDaysProps)
       <div className="grid grid-cols-7 gap-1">
         {week.map(day => {
           const isToday = day.date === today;
+          const isSelected = !isToday && day.date === selectedDate;
           const color = dayStatusColor(dayTargetStatus(day));
           const label = dayNamesShort[dayOfWeekMon0(day.date)];
           return (
-            <div key={day.date} className="flex flex-col items-center gap-1">
+            <div
+              key={day.date}
+              className="flex flex-col items-center gap-1"
+              aria-current={isSelected ? 'date' : undefined}
+            >
               <span
                 title={`${label}: ${Math.round(day.kcal)} kcal`}
                 className={cn(
                   'size-7 rounded-full border-[1.5px]',
                   isToday ? 'border-dashed border-[var(--muted)]' : 'border-solid',
+                  isSelected && 'ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--card)]',
                 )}
                 style={
                   isToday
@@ -73,7 +85,12 @@ export function LastSevenDays({ proteinGoalG, onOpenMonth }: LastSevenDaysProps)
                     : { borderColor: color, backgroundColor: `color-mix(in srgb, ${color} 22%, transparent)` }
                 }
               />
-              <span className={cn('text-[10px]', isToday ? 'font-bold text-[var(--accent)]' : 'text-[var(--subtle)]')}>
+              <span
+                className={cn(
+                  'text-[10px]',
+                  isToday || isSelected ? 'font-bold text-[var(--accent)]' : 'text-[var(--subtle)]',
+                )}
+              >
                 {label}
               </span>
             </div>
@@ -102,7 +119,9 @@ export function LastSevenDays({ proteinGoalG, onOpenMonth }: LastSevenDaysProps)
   }
 
   return (
-    <Link href="/calories/progress" className="block no-underline" aria-label="Last 7 days — open Progress">
+    // No aria-label: it replaced the card's content, so a screen reader heard neither the streak nor
+    // the verdict — the content (ending "open Progress →") names the link already.
+    <Link href="/calories/progress" className="block no-underline">
       <Card className="flex flex-col gap-3 p-4 transition-colors hover:border-[var(--accent)]">
         {content}
         <p className="text-[11px] text-[var(--muted)]">

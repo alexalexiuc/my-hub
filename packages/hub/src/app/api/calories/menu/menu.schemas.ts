@@ -1,8 +1,9 @@
 import { z } from 'zod';
-import { MealTypesValues, DaysOfWeek, GymTimesValues } from '@my-hub/shared/constants';
+import { CalorieInputLimits, MealTypesValues, DaysOfWeek, GymTimesValues } from '@my-hub/shared/constants';
 import { hasDuplicateMealSlot } from '@my-hub/shared/utils';
 import type { DayCalorieTargets } from '@my-hub/shared/utils';
-import { isoDateSchema } from '@/lib/schemas/common';
+import { isoDateSchema, mondayDateSchema, pastOrTodayDateSchema } from '@/lib/schemas/common';
+import { MealDescriptionSchema, MealKcalSchema, MealMacroSchema } from '../meals/meals.schemas';
 
 // Re-exported for CreateMenuModal's live duplicate hint — the rule itself lives in
 // shared so the Hub API, the modal, and the MCP create tool can never disagree.
@@ -19,10 +20,14 @@ const DayOfWeekSchema = z.nativeEnum(DaysOfWeek);
 const MealTypeSchema = z.enum(MealTypesValues);
 /** Null when the user hasn't said when they train — meal ordering falls back to a fixed order. */
 const GymTimeSchema = z.enum(GymTimesValues).nullable();
-const KcalSchema = z.number().int().positive();
-const MacroGramsSchema = z.number().positive();
+/** A planned meal of 0 kcal is a slot someone forgot to fill, unlike a logged meal, which may genuinely be zero. */
+const KcalSchema = MealKcalSchema.positive();
+/** Zero grams of a macro is a real plan (0 g fat in a fruit bowl). */
+const MacroGramsSchema = MealMacroSchema;
 /** Free-text ingredient lines for one dish, e.g. ["200g chicken breast", "1 red pepper"]. */
-const IngredientsSchema = z.array(z.string().trim().min(1));
+const IngredientsSchema = z.array(z.string().trim().min(1).max(CalorieInputLimits.descriptionLength));
+/** A title or note. The services store a blank one as null (FR-28), whichever client sent it. */
+const OptionalTextSchema = z.string().max(CalorieInputLimits.notesLength);
 // `z.coerce.date()` (not `z.date()`): response payloads cross the wire as JSON, where Dates
 // serialise to ISO strings — both the server's `route({ response })` validation and apiFetch's
 // client-side `responseSchema` validation re-parse that JSON, so the schema must accept strings.
@@ -48,7 +53,7 @@ export const DeleteMenuMealSchema = MealSlotSchema;
 // ---------------------------------------------------------------------------
 
 export const MenuMealInputSchema = MealSlotSchema.extend({
-  description: z.string().trim().min(1),
+  description: MealDescriptionSchema,
   ingredients: IngredientsSchema.optional(),
   kcal: KcalSchema.optional(),
   protein: MacroGramsSchema.optional(),
@@ -57,7 +62,7 @@ export const MenuMealInputSchema = MealSlotSchema.extend({
 });
 
 export const MenuMealWriteSchema = MealSlotSchema.extend({
-  description: z.string().min(1),
+  description: MealDescriptionSchema,
   ingredients: IngredientsSchema.nullish(),
   kcal: KcalSchema.nullish(),
   protein: MacroGramsSchema.nullish(),
@@ -69,11 +74,13 @@ export const MenuMealRecordSchema = MealSlotSchema.extend({
   id: z.number(),
   menuId: z.string(),
   description: z.string(),
-  ingredients: IngredientsSchema.nullable(),
-  kcal: KcalSchema.nullable(),
-  protein: MacroGramsSchema.nullable(),
-  carbs: MacroGramsSchema.nullable(),
-  fat: MacroGramsSchema.nullable(),
+  // Unbounded: a stored row is returned as it is, and a row saved before the input limits must
+  // not turn every menu read into a response-validation 500.
+  ingredients: z.array(z.string()).nullable(),
+  kcal: z.number().nullable(),
+  protein: z.number().nullable(),
+  carbs: z.number().nullable(),
+  fat: z.number().nullable(),
   createdAt: TimestampSchema,
 });
 
@@ -86,9 +93,11 @@ export const MenuMealResponseSchema = z.object({ meal: MenuMealRecordSchema });
 
 export const CreateMenuSchema = z
   .object({
-    weekStart: isoDateSchema,
-    title: z.string().optional(),
-    notes: z.string().optional(),
+    // FR-15: a menu's week starts on a Monday. A Tuesday start used to be stored, and its day
+    // numbers then pointed at the wrong dates.
+    weekStart: mondayDateSchema,
+    title: OptionalTextSchema.optional(),
+    notes: OptionalTextSchema.optional(),
     meals: z.array(MenuMealInputSchema).min(1),
     /**
      * The week's shopping list. Carried here so copying a week can bring the list with it —
@@ -118,10 +127,11 @@ export const WeeklyMenuWithoutMealsSchema = WeeklyMenuSchema.omit({ meals: true 
 /**
  * Body for PATCH /api/calories/menu/[menuId]/details — the menu's own fields. Both are nullish:
  * omitted leaves the field alone, explicit `null` clears it (the service's `omitUndefined` rule).
+ * A blank string clears it too, rather than being stored as "".
  */
 export const UpdateMenuDetailsSchema = z.object({
-  title: z.string().trim().nullish(),
-  notes: z.string().nullish(),
+  title: OptionalTextSchema.nullish(),
+  notes: OptionalTextSchema.nullish(),
 });
 
 export const UpdateMenuDetailsResponseSchema = z.object({ menu: WeeklyMenuWithoutMealsSchema });
@@ -144,6 +154,8 @@ export const GetMenusResponseSchema = z.object({
   dayTargets: z.array(DayTargetSchema).length(7),
   /** When the user trains — drives where the pre/post-workout meals sit in each day's order. */
   gymTime: GymTimeSchema,
+  /** The user's today in their profile timezone: what "past", "today" and "this week" mean on the menu. */
+  today: isoDateSchema,
 });
 
 export const GetMenuResponseSchema = z.object({
@@ -215,9 +227,9 @@ export const ShoppingItemResponseSchema = z.object({ item: ShoppingItemRecordSch
  */
 export const LogDayBodySchema = z.object({
   dayOfWeek: DayOfWeekSchema,
-  loggedDate: isoDateSchema,
+  loggedDate: pastOrTodayDateSchema,
   mealType: MealTypeSchema,
-  description: z.string().min(1),
+  description: MealDescriptionSchema,
   kcal: KcalSchema.nullish(),
   protein: MacroGramsSchema.nullish(),
   carbs: MacroGramsSchema.nullish(),
@@ -229,7 +241,7 @@ export const LogDayBodySchema = z.object({
  * plan itself, so the journal cannot drift from it, and one transaction replaces one request
  * per slot.
  */
-export const LogWholeDaySchema = z.object({ dayOfWeek: DayOfWeekSchema, loggedDate: isoDateSchema });
+export const LogWholeDaySchema = z.object({ dayOfWeek: DayOfWeekSchema, loggedDate: pastOrTodayDateSchema });
 export const UnlogWholeDaySchema = z.object({ dayOfWeek: DayOfWeekSchema });
 export const WholeDayResponseSchema = z.object({ affected: z.number().int().nonnegative() });
 

@@ -267,8 +267,9 @@ async function seedCaloriesFixtures(userId: string): Promise<void> {
   };
 
   // This week has a weekly menu of the same four dishes, so the next-meal card and the day's planned
-  // meals have something to show. Its days so far are logged through the menu, which also marks
-  // each slot as eaten — the grid shows them as "menu logged" rather than "missed".
+  // meals have something to show. Like any menu made mid-week, it only plans today onwards (FR-24:
+  // a past day's plan is read-only), so the days before are plain journal entries. Today's meals so
+  // far are logged through the menu, which also marks each slot as eaten.
   const weekStart = dateToString(startOfWeekMonday(new Date()));
   const { menuId } = await createWeeklyMenu({
     userId,
@@ -294,7 +295,7 @@ async function seedCaloriesFixtures(userId: string): Promise<void> {
     for (const [index, meal] of menu.entries()) {
       // The last day is still in progress — dinner and the snack have not happened yet.
       if (daysAgo === 0 && index >= 2) continue;
-      if (date >= weekStart) {
+      if (date === today) {
         await logMenuMeal(userId, menuId, daysBetweenDateStr(weekStart, date) as DayOfWeek, meal.mealType, date, {
           description: meal.description,
           kcal: Math.round(meal.kcal * scale),

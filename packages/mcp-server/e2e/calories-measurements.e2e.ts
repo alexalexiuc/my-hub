@@ -85,15 +85,16 @@ describe('calories — measurement types', () => {
 
 /**
  * Full measurement lifecycle: log → get → delete → verify gone.
- * Uses weight measurements with a far-future date to avoid polluting real data.
+ * Uses weight measurements on dates long past, so they stay out of every recent view. Not far in the
+ * future: a future-dated reading is refused, because one used to become the "latest" weigh-in.
  */
 describe('calories — measurement lifecycle', () => {
   let client: McpClient;
   let loggedId: number | undefined;
   let secondLoggedId: number | undefined;
 
-  const testDate = '2099-01-01';
-  const testDate2 = '2099-01-02';
+  const testDate = '2001-01-01';
+  const testDate2 = '2001-01-02';
 
   beforeAll(async () => {
     const { baseUrl } = getE2eEnv();
@@ -138,8 +139,13 @@ describe('calories — measurement lifecycle', () => {
     loggedId = data.id;
   });
 
+  // `previousMeasurement` is the newest weight on record when the call is made. A reading dated
+  // in 2001 isn't that, so compare with whatever is newest instead of with the first log.
   it('logs a second measurement and previous measurement is populated', async () => {
     expect(loggedId).toBeDefined();
+    const newest = parseToolResult<GetMeasurementsResult>(
+      await client.callTool({ name: 'calories_get_measurements', arguments: { type: 'weight', limit: 1 } }),
+    ).entries[0]!;
 
     const result = await client.callTool({
       name: 'calories_log_measurement',
@@ -154,8 +160,8 @@ describe('calories — measurement lifecycle', () => {
 
     expect(data.value).toBe(75.2);
     expect(data.previousMeasurement).not.toBeNull();
-    expect(data.previousMeasurement!.value).toBe(75.5);
-    expect(data.previousMeasurement!.date).toBe(testDate);
+    expect(data.previousMeasurement!.value).toBe(newest.value);
+    expect(data.previousMeasurement!.date).toBe(newest.date);
 
     secondLoggedId = data.id;
   });

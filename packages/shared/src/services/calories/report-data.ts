@@ -11,6 +11,11 @@ import {
   toUTCDateStr,
   addDays,
   getISOWeek,
+  currentDateString,
+  daysBetweenDateStr,
+  dayTargetStatus,
+  summariseTargetAdherence,
+  shiftDateStr,
 } from '../../utils/index.js';
 import type { WeeklyReportData, DayData, WeightPoint } from '../email/templates/weekly-report/types.js';
 import type {
@@ -19,15 +24,34 @@ import type {
   MeasurementSnapshot,
   MonthlyWeightPoint,
 } from '../email/templates/monthly-report/types.js';
-import { MeasurementTypes } from '../../constants/index.js';
+import { DayTargetStatuses, MeasurementTypes } from '../../constants/index.js';
 
 // ─── Weekly report data ──────────────────────────────────────────────────────
+
+/** Options for the report fetchers. */
+export interface ReportDataOptions {
+  /**
+   * The period has ended and every day of it is judged. The worker sends at 08:00 server time,
+   * when a user far west of UTC is still on the period's last day; judged by their own today,
+   * that day would read "so far" in an email about a finished week or month.
+   */
+  periodOver?: boolean;
+}
+
+/** The date days are judged against: the day after a period that is over, else the user's own today. */
+function reportToday(periodEndStr: string, timezone: string | null, periodOver: boolean): string {
+  return periodOver ? shiftDateStr(periodEndStr, 1) : currentDateString(timezone);
+}
 
 /**
  * Fetches all data needed to build a weekly calorie report.
  * Returns null when no meal in the week carries a calorie count.
  */
-export async function fetchWeeklyReportCaloriesData(userId: string, weekStart: Date): Promise<WeeklyReportData | null> {
+export async function fetchWeeklyReportCaloriesData(
+  userId: string,
+  weekStart: Date,
+  { periodOver = false }: ReportDataOptions = {},
+): Promise<WeeklyReportData | null> {
   const weekEnd = addDays(weekStart, 6);
   const weekStartStr = toUTCDateStr(weekStart);
   const weekEndStr = toUTCDateStr(weekEnd);
@@ -61,6 +85,8 @@ export async function fetchWeeklyReportCaloriesData(userId: string, weekStart: D
 
   if (!user) return null;
   if (meals.length === 0) return null;
+  // The in-app preview can show the week in progress; today and later are shown but not judged.
+  const today = reportToday(weekEndStr, user.timezone, periodOver);
 
   // Build daily aggregates (Mon=0 … Sun=6)
   const dayMap = new Map<string, { kcal: number; protein: number; carbs: number; fat: number }>();
@@ -73,6 +99,10 @@ export async function fetchWeeklyReportCaloriesData(userId: string, weekStart: D
       fat: existing.fat + (meal.fat ?? 0),
     });
   }
+  // No finished day with calories — none carries a count, or only today is logged: there is no
+  // logged day to judge, and a report built anyway reads "On track · Exactly on target" across zero
+  // logged days. Finished days only, as the monthly report decides it.
+  if (![...dayMap].some(([date, d]) => date < today && Math.round(d.kcal) > 0)) return null;
 
   // Latest value per measurement type up to week end. Rows arrive newest first, so the first one
   // seen for a type wins. Built before the day loop, because every day's target derives from the
@@ -112,28 +142,24 @@ export async function fetchWeeklyReportCaloriesData(userId: string, weekStart: D
     const agg = dayMap.get(date);
     // The same per-day rule every Hub screen uses, so a gym day is judged against its own
     // raised ceiling here too rather than against a flat weekly figure.
-    const dayTarget = dayTargets.get(date)!.target ?? goalMaxCalories;
-    days.push(
-      agg
-        ? {
-            date,
-            kcal: Math.round(agg.kcal),
-            protein: agg.protein,
-            carbs: agg.carbs,
-            fat: agg.fat,
-            // Meals with no calorie count are not a zero-calorie day. Treating them as logged
-            // dragged the week's average down, counted the day as "on target" for eating nothing,
-            // and produced a weekend-vs-weekday drift of thousands of kcal off a single blank entry.
-            hasData: Math.round(agg.kcal) > 0,
-            target: dayTarget,
-          }
-        : { date, kcal: 0, protein: 0, carbs: 0, fat: 0, hasData: false, target: dayTarget },
-    );
+    const range = dayTargets.get(date)!;
+    const kcal = Math.round(agg?.kcal ?? 0);
+    days.push({
+      date,
+      kcal,
+      protein: agg?.protein ?? 0,
+      carbs: agg?.carbs ?? 0,
+      fat: agg?.fat ?? 0,
+      // Meals with no calorie count are not a zero-calorie day. Treating them as logged
+      // dragged the week's average down, counted the day as "on target" for eating nothing,
+      // and produced a weekend-vs-weekday drift of thousands of kcal off a single blank entry.
+      hasData: kcal > 0,
+      target: range.target ?? goalMaxCalories,
+      // The same fallback as the monthly report, so both emails judge a day alike.
+      min: range.min ?? profile?.goalMinCalories ?? targets.minCalories ?? null,
+      inProgress: date >= today,
+    });
   }
-
-  // Meals exist, but none carries a calorie count: there is no logged day to report on, and a
-  // report built anyway reads "On track · Exactly on target" across zero logged days.
-  if (!days.some(d => d.hasData)) return null;
 
   // Weight points (sorted by date asc)
   const weightPoints: WeightPoint[] = weightMeasurements
@@ -165,6 +191,7 @@ export async function fetchWeeklyReportCaloriesData(userId: string, weekStart: D
     weightPoints,
     latestMeasurements,
     priorWeekWeight,
+    asOf: weekEndStr >= today ? today : undefined,
     userEmail: user.email,
   };
 }
@@ -175,29 +202,14 @@ function getDaysInMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
-function longestConsecutiveStreak(loggedDates: Set<string>, year: number, month: number): number {
-  const daysInMonth = getDaysInMonth(year, month);
-  let max = 0;
-  let current = 0;
-  for (let d = 1; d <= daysInMonth; d++) {
-    const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-    if (loggedDates.has(dateStr)) {
-      current++;
-      if (current > max) max = current;
-    } else {
-      current = 0;
-    }
-  }
-  return max;
-}
-
 /**
  * Fetches all data needed to build a monthly calorie report.
- * Returns null if the user logged zero meals in the month.
+ * Returns null when no finished day of the month has a logged meal.
  */
 export async function fetchMonthlyReportCaloriesData(
   userId: string,
   monthStart: Date,
+  { periodOver = false }: ReportDataOptions = {},
 ): Promise<MonthlyReportData | null> {
   const year = monthStart.getUTCFullYear();
   const month = monthStart.getUTCMonth() + 1; // 1-12
@@ -220,7 +232,7 @@ export async function fetchMonthlyReportCaloriesData(
   ]);
 
   if (!user) return null;
-  if (meals.length === 0) return null;
+  const today = reportToday(monthEndStr, user.timezone, periodOver);
 
   // Aggregate per day
   const dayMap = new Map<string, { kcal: number; protein: number; carbs: number; fat: number }>();
@@ -233,9 +245,8 @@ export async function fetchMonthlyReportCaloriesData(
       fat: existing.fat + (meal.fat ?? 0),
     });
   }
-
-  const loggedDates = new Set(dayMap.keys());
-  const daysLogged = loggedDates.size;
+  // No finished day with calories (only today logged, say): every figure would be a zero across zero days.
+  if (![...dayMap].some(([date, d]) => date < today && Math.round(d.kcal) > 0)) return null;
 
   // BMR / TDEE
   const latestWeight =
@@ -261,25 +272,40 @@ export async function fetchMonthlyReportCaloriesData(
 
   const goalMaxCalories = profile?.goalMaxCalories ?? targets.maxCalories ?? 2000;
   const tdee = targets.tdee ?? bmr ?? 2000;
-  // Totals across logged days
-  let totalKcal = 0;
-  let totalProtein = 0;
-  let totalCarbs = 0;
-  let totalFat = 0;
-  let daysOnTarget = 0;
-  for (const [date, agg] of dayMap) {
-    totalKcal += agg.kcal;
-    totalProtein += agg.protein;
-    totalCarbs += agg.carbs;
-    totalFat += agg.fat;
-    if (Math.round(agg.kcal) <= (dayTargets.get(date)!.target ?? goalMaxCalories)) daysOnTarget++;
-  }
 
-  const avgDailyKcal = daysLogged > 0 ? Math.round(totalKcal / daysLogged) : 0;
-  const avgCarbs = daysLogged > 0 ? totalCarbs / daysLogged : 0;
-  const avgProtein = daysLogged > 0 ? totalProtein / daysLogged : 0;
-  const avgFat = daysLogged > 0 ? totalFat / daysLogged : 0;
-  const monthlyDeficit = goalMaxCalories * daysLogged - Math.round(totalKcal);
+  /*
+   * Judged by the rule Progress uses (`summariseTargetAdherence`), so the report and the Progress
+   * tab give the same month the same numbers. It used to count today's half-eaten day, call any day
+   * under the ceiling "on target" (a floor-breaking 600 kcal day included), measure the streak as
+   * days logged rather than days on target, and take the deficit from one flat ceiling.
+   */
+  const finishedDays = Math.min(daysInMonth, Math.max(0, daysBetweenDateStr(monthStartStr, today)));
+  const days = [...dayTargets.entries()].map(([date, range]) => {
+    const agg = dayMap.get(date);
+    return {
+      date,
+      kcal: Math.round(agg?.kcal ?? 0),
+      protein: agg?.protein ?? 0,
+      carbs: agg?.carbs ?? 0,
+      fat: agg?.fat ?? 0,
+      mealCount: agg ? 1 : 0,
+      // The same flat fallback as the rest of the report when a day has no range of its own.
+      target: range.target ?? goalMaxCalories,
+      min: range.min ?? profile?.goalMinCalories ?? targets.minCalories ?? null,
+    };
+  });
+  // Counts, streak and average intake come from the shared rule. The macro averages and the
+  // deficit, which it doesn't compute, use the days it judged.
+  const adherence = summariseTargetAdherence(days, today, null);
+  const judged = days.filter(d => d.date < today && dayTargetStatus(d) !== DayTargetStatuses.NotLogged);
+  const average = (pick: (d: (typeof judged)[number]) => number) =>
+    judged.reduce((s, d) => s + pick(d), 0) / judged.length;
+  const avgCarbs = average(d => d.carbs);
+  const avgProtein = average(d => d.protein);
+  const avgFat = average(d => d.fat);
+  // Each day against its own ceiling, gym-day bonus included.
+  const monthlyDeficit = judged.reduce((s, d) => s + d.target - d.kcal, 0);
+  const finishedLogged = new Set(judged.map(d => d.date));
 
   // Week-by-week breakdown
   const weeks: WeekSummary[] = [];
@@ -299,7 +325,7 @@ export async function fetchMonthlyReportCaloriesData(
     const current = new Date(effectiveStart);
     while (current <= effectiveEnd) {
       const dateStr = toUTCDateStr(current);
-      const agg = dayMap.get(dateStr);
+      const agg = finishedLogged.has(dateStr) ? dayMap.get(dateStr) : undefined;
       if (agg) {
         weekKcal += agg.kcal;
         weekDaysWithData++;
@@ -347,10 +373,10 @@ export async function fetchMonthlyReportCaloriesData(
   }
 
   const startMeasurements = getSnapshot(monthStartStr);
-  const endMeasurements = getSnapshot(monthEndStr);
+  // A month in progress is snapshotted as of today, not as of a date that has not come yet.
+  const endMeasurements = getSnapshot(monthEndStr < today ? monthEndStr : today);
 
   const monthLabel = monthStart.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-  const streak = longestConsecutiveStreak(loggedDates, year, month);
 
   return {
     monthStart,
@@ -358,8 +384,9 @@ export async function fetchMonthlyReportCaloriesData(
     monthLabel,
     year,
     totalDaysInMonth: daysInMonth,
-    daysLogged,
-    longestStreak: streak,
+    finishedDays: finishedDays < daysInMonth ? finishedDays : undefined,
+    daysLogged: adherence.loggedDays,
+    longestStreak: adherence.bestStreak,
     goalMaxCalories,
     // Signed for projection arithmetic only; direction is judged by goalDirection, which survives an unset rate.
     // No fallback rate either: inventing 0.5 kg/week for a profile that never set one had the
@@ -368,8 +395,8 @@ export async function fetchMonthlyReportCaloriesData(
     goalDirection: goalDirection(profile?.goalType ?? null),
     bmr: Math.round(bmr ?? tdee),
     tdee: Math.round(tdee),
-    avgDailyKcal,
-    daysOnTarget,
+    avgDailyKcal: adherence.avgKcal ?? 0,
+    daysOnTarget: adherence.onTargetDays,
     monthlyDeficit,
     avgCarbs,
     avgProtein,

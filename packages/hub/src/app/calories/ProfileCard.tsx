@@ -7,7 +7,7 @@ import type { CalorieProfile } from '@my-hub/shared/types';
 import { apiFetch } from '@/lib/utils';
 import type { MeasurementWithType } from '@my-hub/shared/services';
 import { dateToString, latestWeightKg } from '@my-hub/shared/utils';
-import { MeasurementTypes, GoalTypes, Sexes } from '@my-hub/shared/constants';
+import { MeasurementTypes, Sexes } from '@my-hub/shared/constants';
 import { Card, Field, Button, Input, Select, Textarea } from '@/components';
 import { pctToGrams, gramsToPct, computeMacroSummary } from './calories.utils';
 import {
@@ -18,12 +18,15 @@ import {
   ProfileFormSchema,
   buildFormValues,
   formToProfileBody,
+  goalTypeHasRate,
+  macroGoalErrors,
   type MacroMode,
   type ProfileFormValues,
 } from './profile-form.schema';
 import { ProfileSummary } from './ProfileSummary';
 import { MacroGoalField } from './MacroGoalField';
 import { GymFields } from './GymFields';
+import { FieldErrorText } from './ui';
 
 interface Props {
   profile: CalorieProfile | null;
@@ -44,6 +47,8 @@ export function ProfileCard({ profile, latestMeasurements, onUpdated }: Props) {
     setValue,
     control,
     reset,
+    resetField,
+    setError,
     formState: { isSubmitting, errors, dirtyFields },
   } = useForm<ProfileFormValues>({
     resolver: zodResolver(ProfileFormSchema),
@@ -57,7 +62,7 @@ export function ProfileCard({ profile, latestMeasurements, onUpdated }: Props) {
   const goalCarbs = watch('goalCarbs');
   const goalFat = watch('goalFat');
 
-  const showRate = goalType === GoalTypes.WeightLoss || goalType === GoalTypes.WeightGain;
+  const showRate = goalTypeHasRate(goalType);
   const maxCalNum = goalMaxCalories ? Math.round(Number(goalMaxCalories)) : null;
   const macroSummary = computeMacroSummary(macroMode, goalProtein, goalCarbs, goalFat, maxCalNum);
 
@@ -74,29 +79,46 @@ export function ProfileCard({ profile, latestMeasurements, onUpdated }: Props) {
   }
 
   async function save(values: ProfileFormValues) {
+    const body = formToProfileBody(values, macroMode, maxCalNum);
+    const macroErrors = macroGoalErrors(body);
+    if (macroErrors.length > 0) {
+      for (const [field, message] of macroErrors) setError(field, { message });
+      return;
+    }
     // A new weight is a measurement, not a profile field, so it goes to its own endpoint — and
     // only when it actually changed, so re-saving the form doesn't stamp a duplicate entry into
     // the weight history and flatten the trend chart. "Changed" is against the weight the form opened
     // with, not the live one: the profile reloads on tab focus, and a newer weigh-in logged through
     // Claude meanwhile must not be overwritten by the one the form still holds.
     const enteredWeight = values.weightKg ? Number(values.weightKg) : null;
-    const weightWrite =
-      enteredWeight !== null && dirtyFields.weightKg
-        ? apiFetch('/api/calories/measurements', {
-            method: 'POST',
-            body: { typeKey: MeasurementTypes.Weight, value: enteredWeight, date: dateToString(new Date()) },
-            silentToast: true,
-          })
-        : Promise.resolve();
+    // The weigh-in goes first: a goal set in the same save stamps its starting weight from the
+    // latest weigh-in, so in parallel it could take the old weight, or none at all.
+    const loggingWeight = enteredWeight !== null && dirtyFields.weightKg;
+    if (loggingWeight) {
+      try {
+        await apiFetch('/api/calories/measurements', {
+          method: 'POST',
+          // No date: the server dates it by the profile's timezone, which the browser's may not match.
+          // The browser's today is only its fallback, for a profile with no timezone.
+          body: { typeKey: MeasurementTypes.Weight, value: enteredWeight, localDate: dateToString(new Date()) },
+          silentToast: true,
+        });
+      } catch (e) {
+        setError('weightKg', { message: e instanceof Error ? e.message : "Couldn't save the weight" });
+        return;
+      }
+      // Saved: if the profile write below fails, retrying the form must not log the weigh-in twice.
+      resetField('weightKg', { defaultValue: values.weightKg });
+    }
 
-    // Two independent tables, neither read by the other — no reason to pay for both round trips
-    // in series when the user is waiting on the save.
-    const profileWrite = apiFetch('/api/calories/profile', {
-      method: 'PUT',
-      body: formToProfileBody(values, macroMode, maxCalNum),
-    });
-
-    await Promise.all([weightWrite, profileWrite]);
+    try {
+      await apiFetch('/api/calories/profile', { method: 'PUT', body });
+    } catch {
+      // apiFetch has shown the error. The weigh-in is stored even so: show it, or reopening Edit
+      // offers the old weight again.
+      if (loggingWeight) await onUpdated();
+      return;
+    }
     // Reload before leaving edit mode: reopening Edit straight away must start from the saved values,
     // not from the profile prop as it was before the save.
     await onUpdated();
@@ -118,7 +140,7 @@ export function ProfileCard({ profile, latestMeasurements, onUpdated }: Props) {
             variant="ghost"
             size="xs"
             onClick={openEdit}
-            className="rounded-md border border-[var(--border)] px-2.5 text-[var(--muted)] hover:border-[var(--muted)] hover:bg-[var(--card2)] hover:text-[var(--text)]"
+            className="min-h-9 rounded-md border border-[var(--border)] px-3 text-[var(--muted)] hover:border-[var(--muted)] hover:bg-[var(--card2)] hover:text-[var(--text)] md:min-h-7"
           >
             Edit
           </Button>
@@ -137,10 +159,12 @@ export function ProfileCard({ profile, latestMeasurements, onUpdated }: Props) {
         <h2 className="text-[13px] font-semibold uppercase tracking-[0.06em] text-[var(--muted)]">Profile</h2>
       </div>
       <div className="p-5">
-        <form onSubmit={handleSubmit(save)} className="space-y-3">
+        {/* noValidate: ranges are checked by ProfileFormSchema, with a message under the field. */}
+        <form noValidate onSubmit={handleSubmit(save)} className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
             <Field label="Age">
               <Input type="number" {...register('age')} />
+              <FieldErrorText message={errors.age?.message} />
             </Field>
             <Field label="Sex">
               <Select
@@ -155,9 +179,11 @@ export function ProfileCard({ profile, latestMeasurements, onUpdated }: Props) {
             </Field>
             <Field label="Height (cm)">
               <Input type="number" step="any" placeholder="e.g. 175" {...register('heightCm')} />
+              <FieldErrorText message={errors.heightCm?.message} />
             </Field>
             <Field label="Weight (kg)" info={FIELD_INFO.weight}>
               <Input type="number" step="any" min="0" placeholder="e.g. 78" {...register('weightKg')} />
+              <FieldErrorText message={errors.weightKg?.message} />
             </Field>
             <Field label="Activity level">
               <Select
@@ -172,7 +198,7 @@ export function ProfileCard({ profile, latestMeasurements, onUpdated }: Props) {
             <p className="text-xs text-[var(--subtle)] -mt-1 px-1">{ACTIVITY_DESCRIPTIONS[activityLevel]}</p>
           )}
 
-          <GymFields control={control} register={register} />
+          <GymFields control={control} register={register} bonusError={errors.gymDayCalorieBonus?.message} />
 
           <p className="text-xs font-semibold text-[var(--subtle)] uppercase tracking-wide pt-1">Goal</p>
           <div className="grid grid-cols-2 gap-3">
@@ -196,36 +222,19 @@ export function ProfileCard({ profile, latestMeasurements, onUpdated }: Props) {
             </Field>
             {showRate && (
               <Field label="Rate (kg/week)" info={FIELD_INFO.goalWeeklyRate}>
-                {/*
-                 * `step="any"` on every decimal field here is load-bearing, not cosmetic. A step of
-                 * 0.1 made a stored rate of 0.75 — which `calories_update_profile` accepts, and
-                 * which is a common choice — fail native constraint validation, and the browser
-                 * then blocks submit before React sees it: no error, no request, the whole profile
-                 * form silently unsaveable. The form must be able to save back whatever the rest of
-                 * the system stored, so it constrains range but never granularity.
-                 */}
-                <Input
-                  type="number"
-                  step="any"
-                  min="0.1"
-                  max="2"
-                  placeholder="e.g. 0.5"
-                  {...register('goalWeeklyRateKg')}
-                />
+                <Input type="number" step="any" placeholder="e.g. 0.5" {...register('goalWeeklyRateKg')} />
+                <FieldErrorText message={errors.goalWeeklyRateKg?.message} />
               </Field>
             )}
             {showRate && (
               <Field label="Goal weight (kg)" className="col-span-2" info={FIELD_INFO.goalTargetWeight}>
                 <Input type="number" step="any" min="0" placeholder="Optional" {...register('goalTargetWeightKg')} />
+                <FieldErrorText message={errors.goalTargetWeightKg?.message} />
               </Field>
             )}
             <Field label="Min calories/day" info={FIELD_INFO.goalMinCalories}>
               <Input type="number" step="1" min="0" placeholder="Optional" {...register('goalMinCalories')} />
-              {errors.goalMinCalories && (
-                <p role="alert" className="mt-0.5 text-xs text-[var(--red)]">
-                  {errors.goalMinCalories.message}
-                </p>
-              )}
+              <FieldErrorText message={errors.goalMinCalories?.message} />
             </Field>
             <Field label="Max calories/day" info={FIELD_INFO.goalMaxCalories}>
               <Controller
@@ -251,6 +260,7 @@ export function ProfileCard({ profile, latestMeasurements, onUpdated }: Props) {
                   />
                 )}
               />
+              <FieldErrorText message={errors.goalMaxCalories?.message} />
             </Field>
 
             <div className="col-span-2 flex items-center justify-between pt-1">
@@ -290,6 +300,7 @@ export function ProfileCard({ profile, latestMeasurements, onUpdated }: Props) {
               macroMode={macroMode}
               maxCalNum={maxCalNum}
               registration={register('goalProtein')}
+              error={errors.goalProtein?.message}
             />
             <MacroGoalField
               label="Carbs"
@@ -298,6 +309,7 @@ export function ProfileCard({ profile, latestMeasurements, onUpdated }: Props) {
               macroMode={macroMode}
               maxCalNum={maxCalNum}
               registration={register('goalCarbs')}
+              error={errors.goalCarbs?.message}
             />
             <MacroGoalField
               label="Fat"
@@ -306,6 +318,7 @@ export function ProfileCard({ profile, latestMeasurements, onUpdated }: Props) {
               macroMode={macroMode}
               maxCalNum={maxCalNum}
               registration={register('goalFat')}
+              error={errors.goalFat?.message}
             />
           </div>
 

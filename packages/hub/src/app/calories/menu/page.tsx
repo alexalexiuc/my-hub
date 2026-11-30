@@ -1,18 +1,18 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { apiFetch } from '@/lib/utils';
 import { Button } from '@/components';
 import { PlusOutlineIcon } from '@/components/icons';
 import { GetMenuResponseSchema, GetMenusResponseSchema } from '@/app/api/calories/menu/menu.schemas';
 import type { GymTime } from '@my-hub/shared/constants';
-import { formatWeekRangeStr } from '@my-hub/shared/utils';
+import { dateToString, formatWeekRangeStr, weekStartStr } from '@my-hub/shared/utils';
 import { useRefetchOnVisible } from '@/hooks/useRefetchOnVisible';
 import { WeekNavigator } from './WeekNavigator';
 import { EmptyState } from './EmptyState';
 import { MenuDetail } from './MenuDetail';
 import { CreateMenuModal } from './CreateMenuModal';
-import { toLoggedMeals, nextMenuWeekStart, initialMenuWeek, currentWeekMonday } from './menu.utils';
+import { toLoggedMeals, nextMenuWeekStart, initialMenuWeek, latestMenu } from './menu.utils';
 import type { DayTarget, LoggedMeals } from './menu.utils';
 import type { WeeklyMenu, WeeklyMenuSummary } from './types';
 
@@ -28,10 +28,14 @@ export default function WeeklyMenuPage() {
   const [deleting, setDeleting] = useState(false);
   /** Week the create modal opens on — null while it's closed. */
   const [createWeek, setCreateWeek] = useState<string | null>(null);
+  /** The menu the create modal offers to copy: the one on screen, else the latest one before that week. */
+  const [copySource, setCopySource] = useState<WeeklyMenu | null>(null);
 
-  // Stable for the component's lifetime — recomputing on every render would only churn
-  // the loadMenus useCallback identity and re-trigger its effect.
-  const currentWeekStart = useMemo(() => currentWeekMonday(), []);
+  // The user's today in their profile timezone, as the server sends it with every list load (the
+  // browser's date until the first one lands). Refreshed on tab focus, so a page left open
+  // overnight moves on to the new day — and on a Monday, to the new week.
+  const [today, setToday] = useState(() => dateToString());
+  const currentWeekStart = weekStartStr(today);
   /** The week on screen — with or without a menu. The first load moves it to `initialMenuWeek`. */
   const [selectedWeek, setSelectedWeek] = useState(currentWeekStart);
   const selectedHasMenu = menus.some(m => m.weekStart === selectedWeek);
@@ -51,6 +55,8 @@ export default function WeeklyMenuPage() {
   const showWeek = useCallback(async (weekStart: string, menuList: WeeklyMenuSummary[], silent = false) => {
     const token = ++navToken.current;
     setSelectedWeek(weekStart);
+    // A failure on the week left behind must not stay on screen over this one.
+    if (!silent) setError(null);
     const summary = menuList.find(m => m.weekStart === weekStart);
     if (!summary) {
       setSelectedMenu(null);
@@ -90,15 +96,16 @@ export default function WeeklyMenuPage() {
         setGymDays(data.gymDays);
         setDayTargets(data.dayTargets);
         setGymTime(data.gymTime);
+        setToday(data.today);
         if (silent && navToken.current !== startToken) return;
-        await showWeek(refreshWeek ?? initialMenuWeek(data.menus, currentWeekStart), data.menus, silent);
+        await showWeek(refreshWeek ?? initialMenuWeek(data.menus, weekStartStr(data.today)), data.menus, silent);
       } catch (e) {
         if (!silent) setError(e instanceof Error ? e.message : 'Failed to load menus');
       } finally {
         if (!silent) setLoading(false);
       }
     },
-    [currentWeekStart, showWeek],
+    [showWeek],
   );
 
   useEffect(() => {
@@ -123,15 +130,42 @@ export default function WeeklyMenuPage() {
 
   function handleCreated(createdMenu: WeeklyMenu) {
     const { meals: _meals, ...summary } = createdMenu;
-    setMenus(prev => {
-      const rest = prev.filter(m => m.weekStart !== createdMenu.weekStart);
-      return [summary, ...rest].sort((a, b) => a.weekStart.localeCompare(b.weekStart));
-    });
-    navToken.current += 1; // a menu still loading for another week must not replace this one
-    setSelectedWeek(createdMenu.weekStart);
+    const next = [summary, ...menus.filter(m => m.weekStart !== createdMenu.weekStart)].sort((a, b) =>
+      a.weekStart.localeCompare(b.weekStart),
+    );
+    setMenus(next);
     setSelectedMenu(createdMenu);
-    setLoggedMeals({});
+    // Re-read the week rather than clearing its ticks: a re-plan keeps the days that have passed,
+    // logged meals included, and clearing them showed those days as unlogged until a reload. A menu
+    // for another week starts with none: the ticks on screen are the old week's (keyed by day and
+    // meal), and would show on the new one until the read landed, or for good if it failed.
+    if (createdMenu.weekStart !== selectedWeek) setLoggedMeals({});
+    void showWeek(createdMenu.weekStart, next, true);
   }
+
+  // Bumped by every openCreate, so a copy source fetched for an earlier opening can't replace this one's.
+  const copySourceToken = useRef(0);
+
+  /** Opens the create modal on `week`, with a menu to copy from when there is one. */
+  async function openCreate(week: string) {
+    const token = ++copySourceToken.current;
+    setCreateWeek(week);
+    setCopySource(shownMenu);
+    if (shownMenu) return;
+    const source = latestMenu(menus.filter(m => m.weekStart < week));
+    if (!source) return;
+    // Planning an empty week: the latest earlier menu is the obvious starting point.
+    const detail = await apiFetch(`/api/calories/menu/${source.menuId}`, {
+      responseSchema: GetMenuResponseSchema,
+      silentToast: true,
+    }).catch(() => null);
+    if (detail && token === copySourceToken.current) setCopySource(detail.menu);
+  }
+
+  /** A local edit makes any fetch still in flight stale: it would put back the state before the edit. */
+  const markEdited = () => {
+    navToken.current += 1;
+  };
 
   if (loading) {
     return <div className="flex items-center justify-center h-64 text-[var(--subtle)]">Loading menus…</div>;
@@ -149,7 +183,7 @@ export default function WeeklyMenuPage() {
         <Button
           variant="accent"
           size="sm"
-          onClick={() => setCreateWeek(nextMenuWeekStart(menus, currentWeekStart))}
+          onClick={() => void openCreate(nextMenuWeekStart(menus, currentWeekStart))}
           className="shrink-0 flex items-center"
         >
           <PlusOutlineIcon className="w-4 h-4 mr-1.5" />
@@ -175,7 +209,8 @@ export default function WeeklyMenuPage() {
           gymDays={gymDays}
           defaultWeekStart={createWeek}
           existingWeekStarts={menus.map(m => m.weekStart)}
-          copyFrom={shownMenu}
+          copyFrom={copySource}
+          today={today}
         />
       )}
 
@@ -222,7 +257,7 @@ export default function WeeklyMenuPage() {
                   <Button
                     variant="accent"
                     size="sm"
-                    onClick={() => setCreateWeek(selectedWeek)}
+                    onClick={() => void openCreate(selectedWeek)}
                     className="flex items-center"
                   >
                     <PlusOutlineIcon className="mr-1.5 h-4 w-4" />
@@ -231,6 +266,10 @@ export default function WeeklyMenuPage() {
                 )
               }
             />
+          )}
+
+          {selectedHasMenu && !shownMenu && !error && (
+            <div className="flex h-32 items-center justify-center text-sm text-[var(--subtle)]">Loading menu…</div>
           )}
 
           {shownMenu && (
@@ -244,15 +283,17 @@ export default function WeeklyMenuPage() {
                 setSelectedMenu(prev => (prev ? { ...prev, ...meta } : prev));
                 setMenus(prev => prev.map(m => (m.menuId === shownMenu.menuId ? { ...m, ...meta } : m)));
               }}
-              onMealLogChanged={(day, mealType, logged) =>
+              onMealLogChanged={(day, mealType, logged) => {
+                markEdited();
                 setLoggedMeals(prev => {
                   const key = `${day}:${mealType}`;
                   if (logged) return { ...prev, [key]: true };
                   const { [key]: _removed, ...rest } = prev;
                   return rest;
-                })
-              }
-              onMealSwapped={(day, updated) =>
+                });
+              }}
+              onMealSwapped={(day, updated) => {
+                markEdited();
                 setSelectedMenu(prev =>
                   prev
                     ? {
@@ -262,21 +303,24 @@ export default function WeeklyMenuPage() {
                         ),
                       }
                     : prev,
-                )
-              }
-              onMealAdded={(_day, added) =>
-                setSelectedMenu(prev => (prev ? { ...prev, meals: [...prev.meals, added] } : prev))
-              }
-              onMealDeleted={(day, mealType) =>
+                );
+              }}
+              onMealAdded={(_day, added) => {
+                markEdited();
+                setSelectedMenu(prev => (prev ? { ...prev, meals: [...prev.meals, added] } : prev));
+              }}
+              onMealDeleted={(day, mealType) => {
+                markEdited();
                 setSelectedMenu(prev =>
                   prev
                     ? { ...prev, meals: prev.meals.filter(m => !(m.dayOfWeek === day && m.mealType === mealType)) }
                     : prev,
-                )
-              }
+                );
+              }}
               onDelete={handleDelete}
               deleting={deleting}
               isCurrentWeek={shownMenu.weekStart === currentWeekStart}
+              today={today}
             />
           )}
         </div>

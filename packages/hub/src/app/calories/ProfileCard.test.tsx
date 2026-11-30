@@ -79,12 +79,14 @@ describe('ProfileCard', () => {
     }
   });
 
-  it('keeps range limits even though granularity is unconstrained', () => {
+  // The same failure from the other side: a native max="2" made a stored rate of 2.5 block Save
+  // silently. Ranges are the schema's job, with a message; the form never validates natively.
+  it('checks ranges in the schema, never with native constraints that block submit silently', () => {
     renderEditing();
 
     const rate = screen.getByLabelText(/rate \(kg\/week\)/i, INPUT) as HTMLInputElement;
-    expect(rate.min).toBe('0.1');
-    expect(rate.max).toBe('2');
+    expect(rate.max).toBe('');
+    expect(rate.closest('form')!.noValidate).toBe(true);
   });
 
   it('pre-fills the goal weight from the profile', () => {
@@ -125,6 +127,35 @@ describe('ProfileCard', () => {
     await waitFor(() => expect(onUpdated).toHaveBeenCalled());
     const paths = vi.mocked(apiFetch).mock.calls.map(([path]) => path);
     expect(paths).toEqual(['/api/calories/profile']);
+  });
+
+  // The weigh-in goes first: a goal set in the same save takes its starting weight from it. It has
+  // no date, so the server dates it by the profile's timezone rather than the browser's.
+  it('logs a changed weight before saving the profile, dated by the server', async () => {
+    const onUpdated = vi.fn();
+    render(<ProfileCard profile={PROFILE} latestMeasurements={MEASUREMENTS} onUpdated={onUpdated} />);
+    fireEvent.click(screen.getByRole('button', { name: /edit/i }));
+    fireEvent.change(screen.getByLabelText(/^weight/i, INPUT), { target: { value: '89' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(onUpdated).toHaveBeenCalled());
+    const { calls } = vi.mocked(apiFetch).mock;
+    expect(calls.map(([path]) => path)).toEqual(['/api/calories/measurements', '/api/calories/profile']);
+    expect(calls[0]![1]).toMatchObject({ body: { typeKey: 'weight', value: 89, localDate: expect.any(String) } });
+    expect((calls[0]![1] as { body: object }).body).not.toHaveProperty('date');
+  });
+
+  // Otherwise reopening Edit offered the old weight, although the new one was stored.
+  it('reloads after the weigh-in saves but the profile save fails', async () => {
+    const onUpdated = vi.fn();
+    vi.mocked(apiFetch).mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('boom'));
+    render(<ProfileCard profile={PROFILE} latestMeasurements={MEASUREMENTS} onUpdated={onUpdated} />);
+    fireEvent.click(screen.getByRole('button', { name: /edit/i }));
+    fireEvent.change(screen.getByLabelText(/^weight/i, INPUT), { target: { value: '89' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(onUpdated).toHaveBeenCalledOnce());
+    expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
   });
 
   it('offers no goal weight for a maintain goal, which has no finish line', () => {

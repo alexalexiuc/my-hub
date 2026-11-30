@@ -83,6 +83,15 @@ export function DatePicker({
   fullBleed = true,
 }: DatePickerProps) {
   const [open, setOpen] = useState(false);
+  /** Set by a key press in the day input, so its change event can tell typing from a calendar pick. */
+  const typingRef = useRef(false);
+  /**
+   * A typed day not committed yet. The input is controlled, so a refused keystroke left on `month`
+   * was put straight back and the year never got past 0002. Dropped once `month` moves (a commit,
+   * an arrow, Today) or the picker closes, so the input always shows the date on screen.
+   */
+  const [dayDraft, setDayDraft] = useState<string | null>(null);
+  useEffect(() => setDayDraft(null), [month, open]);
   const [tab, setTab] = useState<DateMode>(dateMode);
   const [pickerYear, setPickerYear] = useState(() => parseInt(month.slice(0, 4)));
   const [rangeFrom, setRangeFrom] = useState(fromDate);
@@ -107,8 +116,17 @@ export function DatePicker({
     function handler(e: MouseEvent) {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     }
+    function handleEscape(e: KeyboardEvent) {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      setOpen(false);
+    }
     document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handler);
+      document.removeEventListener('keydown', handleEscape);
+    };
   }, [open]);
 
   const selectedYear = parseInt(month.slice(0, 4));
@@ -135,6 +153,11 @@ export function DatePicker({
         ? { unit: 'week', step: (n: number) => onChange({ month: shiftWeekStr(month, n) }) }
         : { unit: 'month', step: (n: number) => onChange({ month: shiftMonthStr(month, n) }) };
   const canStep = dateMode === 'month' || dateMode === 'day' || dateMode === 'week';
+
+  function stepAndClose(n: number) {
+    setOpen(false);
+    stepConfig.step(n);
+  }
 
   const displayLabel =
     dateMode === 'all'
@@ -204,13 +227,23 @@ export function DatePicker({
         <div className="absolute left-1/2 top-full z-30 mt-2 -translate-x-1/2 rounded-xl border border-[var(--border)] bg-[var(--card)] p-3 shadow-xl">
           <Input
             type="date"
-            value={month}
+            value={dayDraft ?? month}
             max={maxMonth}
+            onKeyDown={e => {
+              typingRef.current = true;
+              if (e.key === 'Enter') setOpen(false);
+            }}
             onChange={e => {
-              if (e.target.value) {
-                onChange({ day: e.target.value });
-                setOpen(false);
-              }
+              const { value } = e.target;
+              const typing = typingRef.current;
+              typingRef.current = false;
+              setDayDraft(value);
+              // Typing fires a change per keystroke: the year passes through 0002, 0020, 0202 on the
+              // way to 2026, and `max` isn't enforced on typed input. Commit only a real date in range,
+              // and close only on a pick from the calendar — a typed date closes on Enter or outside.
+              if (!value || value < (minMonth ?? '1900-01-01') || (maxMonth && value > maxMonth)) return;
+              onChange({ day: value });
+              if (!typing) setOpen(false);
             }}
             variant="ghost"
             className="text-[13px] text-[var(--text)]"
@@ -315,8 +348,9 @@ export function DatePicker({
   return (
     <NavRow
       ref={ref}
-      onPrev={canStep ? () => stepConfig.step(-1) : undefined}
-      onNext={canStep ? () => stepConfig.step(1) : undefined}
+      // Stepping closes the popover: it showed the previous period's picker floating over the new one.
+      onPrev={canStep ? () => stepAndClose(-1) : undefined}
+      onNext={canStep ? () => stepAndClose(1) : undefined}
       prevLabel={`Previous ${stepConfig.unit}`}
       nextLabel={`Next ${stepConfig.unit}`}
       prevDisabled={minMonth !== undefined && month <= minMonth}

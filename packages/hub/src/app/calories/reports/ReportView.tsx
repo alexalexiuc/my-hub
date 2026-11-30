@@ -4,11 +4,13 @@ import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '@/lib/utils';
 import {
   addDays,
+  dateToString,
   shiftMonthStart,
-  getLastMonday,
-  getLastMonthStart,
   toUTCDateStr,
+  utcMidnight,
+  utcWeekStart,
   weekLabel,
+  weekStartStr,
   monthLabel,
 } from '@my-hub/shared/utils';
 import { isoDateSchema } from '@/lib/schemas/common';
@@ -16,9 +18,13 @@ import { PeriodNav } from '../ui';
 
 export type ReportPeriod = 'weekly' | 'monthly';
 
-/** The Monday of the current week, and the first of the current month — in the UTC terms the report endpoints use. */
-export const currentWeekStart = () => addDays(getLastMonday(), 7);
-export const currentMonthStart = () => shiftMonthStart(getLastMonthStart(), 1);
+/**
+ * The Monday of the user's current week, and the first of their current month, as UTC-midnight
+ * dates (what the report endpoints take). Judged by the user's local date like the menu and the
+ * calendar: a UTC "today" was still last week for the first hours of a Monday east of UTC.
+ */
+export const currentWeekStart = () => utcMidnight(weekStartStr(dateToString()));
+export const currentMonthStart = () => utcMidnight(`${dateToString().slice(0, 7)}-01`);
 
 /**
  * What differs between the weekly and monthly views. Everything else about them is identical, so
@@ -28,6 +34,8 @@ export type PeriodConfig = {
   endpoint: string;
   param: string;
   current: () => Date;
+  /** The start of the period `d` falls in — a deep link may name any day of it. */
+  snap: (d: Date) => Date;
   step: (from: Date, direction: 1 | -1) => Date;
   label: (date: Date) => string;
   currentLabel: string;
@@ -40,20 +48,22 @@ export const PERIODS: Record<ReportPeriod, PeriodConfig> = {
     endpoint: '/api/calories/reports/weekly-preview',
     param: 'weekStart',
     current: currentWeekStart,
+    snap: utcWeekStart,
     step: (from, direction) => addDays(from, 7 * direction),
     label: weekLabel,
     currentLabel: 'This week',
-    emptyMessage: 'No meals logged for this week.',
+    emptyMessage: 'No finished day logged for this week yet.',
     minHeight: 800,
   },
   monthly: {
     endpoint: '/api/calories/reports/monthly-preview',
     param: 'monthStart',
     current: currentMonthStart,
+    snap: d => shiftMonthStart(d, 0),
     step: (from, direction) => shiftMonthStart(from, direction),
     label: monthLabel,
     currentLabel: 'This month',
-    emptyMessage: 'No meals logged for this month.',
+    emptyMessage: 'No finished day logged for this month yet.',
     minHeight: 900,
   },
 };
@@ -100,13 +110,14 @@ export function ReportFrame({ html, minHeight }: { html: string; minHeight: numb
  * One period's report plus its stepper, shared by the tabbed reports page and the two standalone
  * pages the emailed reports deep-link into.
  *
- * `initialStart` is what the deep link carries; without one the tabbed page opens on the period in
- * progress, while a standalone page opens on the finished period its email covers.
+ * `initialStart` is what the deep link carries; without one every report page opens on the period
+ * in progress.
  */
 export function PeriodReport({ config, initialStart }: { config: PeriodConfig; initialStart?: Date }) {
-  const [start, setStart] = useState<Date>(() => initialStart ?? config.current());
+  const [start, setStart] = useState<Date>(() => (initialStart ? config.snap(initialStart) : config.current()));
   const [html, setHtml] = useState<string | null>(null);
   const [noData, setNoData] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const isCurrent = toUTCDateStr(start) === toUTCDateStr(config.current());
 
@@ -115,13 +126,18 @@ export function PeriodReport({ config, initialStart }: { config: PeriodConfig; i
     setLoading(true);
     setHtml(null);
     setNoData(false);
+    setError(null);
     apiFetch<{ html?: string; skipped?: string }>(config.endpoint, {
       query: { [config.param]: toUTCDateStr(start) },
+      silentToast: true,
     })
       .then(json => {
         if (cancelled) return;
         if (json.skipped === 'no_data') setNoData(true);
         else setHtml(json.html ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) setError("Couldn't load this report — try again in a moment.");
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -141,6 +157,11 @@ export function PeriodReport({ config, initialStart }: { config: PeriodConfig; i
       />
       {loading && <p className="text-sm text-[var(--muted)]">Loading…</p>}
       {noData && <p className="text-sm text-[var(--muted)]">{config.emptyMessage}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-[var(--red)]">
+          {error}
+        </p>
+      )}
       {html && <ReportFrame html={html} minHeight={config.minHeight} />}
     </div>
   );
@@ -159,8 +180,8 @@ export function PeriodReport({ config, initialStart }: { config: PeriodConfig; i
  * anything was wrong. Returning the date the link named, or nothing, is the only honest answer.
  */
 export function parsePeriodParam(value: string | null): Date | undefined {
-  if (!isoDateSchema.safeParse(value).success) return undefined;
-  const parsed = new Date(`${value}T00:00:00Z`);
+  if (value === null || !isoDateSchema.safeParse(value).success) return undefined;
+  const parsed = utcMidnight(value);
   if (Number.isNaN(parsed.getTime())) return undefined;
   return toUTCDateStr(parsed) === value ? parsed : undefined;
 }

@@ -84,6 +84,35 @@ export const GymTimes = {
 export type GymTime = (typeof GymTimes)[keyof typeof GymTimes];
 export const GymTimesValues: GymTime[] = Object.values(GymTimes);
 
+/**
+ * Upper bounds for user-entered calorie data, shared by the Hub API, its forms and the MCP tools.
+ * Generous on purpose. They exist to turn a typo (10,000,000 kcal, an age of 500) into a clear
+ * error instead of a corrupted target or a Postgres integer overflow, which used to surface as a 500.
+ */
+export const CalorieInputLimits = {
+  /** One meal's calories. */
+  mealKcal: 20_000,
+  /** One meal's protein, carbs or fat, in grams. */
+  mealMacroG: 2_000,
+  /** A meal's description. */
+  descriptionLength: 500,
+  /** A meal's free-text notes. */
+  notesLength: 2_000,
+  ageMin: 13,
+  ageMax: 120,
+  heightCmMin: 50,
+  heightCmMax: 272,
+  /** Weekly loss or gain. The Hub form and the MCP tool cap it at the same value. */
+  weeklyRateKgMin: 0.1,
+  weeklyRateKgMax: 2,
+  weightKgMin: 20,
+  weightKgMax: 400,
+  /** A daily calorie floor, ceiling or gym-day bonus. */
+  dailyKcalMax: 20_000,
+  /** A daily macro goal, in grams. */
+  dailyMacroGMax: 2_000,
+} as const;
+
 /** UI labels for the gym-time bands, shared by the Hub settings form and MCP tool descriptions. */
 export const GYM_TIME_LABELS: Record<GymTime, string> = {
   morning: 'Morning',

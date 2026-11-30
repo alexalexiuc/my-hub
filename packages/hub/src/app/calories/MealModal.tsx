@@ -1,5 +1,6 @@
 'use client';
 
+import { useId } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { MealLog } from '@my-hub/shared/types';
@@ -36,7 +37,10 @@ type MealModalProps = {
 
 export function MealModal({ date, meal, gymTime, onClose, onSaved }: MealModalProps) {
   const isEdit = !!meal;
+  // Editing a meal that had calories: a cleared field means "clear it", not "work it out from the macros".
+  const keepsBlankKcal = isEdit && meal.kcal != null;
 
+  const formId = useId();
   const form = useForm<MealFormValues>({
     resolver: zodResolver(MealFormSchema),
     defaultValues: meal ? mealToFormValues(meal) : newMealFormValues(),
@@ -62,7 +66,8 @@ export function MealModal({ date, meal, gymTime, onClose, onSaved }: MealModalPr
   }
 
   async function handleSubmit(formValues: MealFormValues) {
-    const values = withMacroKcal(formValues);
+    // FR-33: filling a cleared field back in from the macros made a meal's calories impossible to remove.
+    const values = keepsBlankKcal ? formValues : withMacroKcal(formValues);
     if (isEdit) {
       await apiFetch(`/api/calories/meals/${meal.mealId}`, {
         method: 'PATCH',
@@ -83,12 +88,13 @@ export function MealModal({ date, meal, gymTime, onClose, onSaved }: MealModalPr
         isEdit ? 'Edit Meal' : date === dateToString(new Date()) ? 'Add Meal' : `Add Meal · ${formatDateLabel(date)}`
       }
       onClose={onClose}
-      onSubmit={form.handleSubmit(handleSubmit)}
+      formId={formId}
       submitLabel={isEdit ? 'Save' : 'Add'}
       submitLoading={form.formState.isSubmitting}
       className="md:max-w-[480px]"
     >
-      <form onSubmit={form.handleSubmit(handleSubmit)} className="flex flex-col gap-2.5">
+      {/* noValidate: the schema checks the amounts; a native step="0.1" would block 12.25 g silently. */}
+      <form id={formId} noValidate onSubmit={form.handleSubmit(handleSubmit)} className="flex flex-col gap-2.5">
         {/* Repeats only. Editing an existing meal is a correction to that one entry, so a row of
             other dishes to overwrite it with would be a trap rather than a shortcut. */}
         {!isEdit && <RecentMealChips mealType={selectedType} onPick={applySuggestion} />}
@@ -189,7 +195,9 @@ export function MealModal({ date, meal, gymTime, onClose, onSaved }: MealModalPr
 
         {macroKcal !== null && (
           <p className="text-[11px] text-[var(--muted)]">
-            ≈ {macroKcal} kcal from the macros — saved as the calories unless you enter them.
+            {keepsBlankKcal
+              ? `≈ ${macroKcal} kcal from the macros. Calories left blank are saved as none.`
+              : `≈ ${macroKcal} kcal from the macros — saved as the calories unless you enter them.`}
           </p>
         )}
       </form>

@@ -225,6 +225,20 @@
       "when": 1795365321550,
       "tag": "0031_modern_night_thrasher",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1795974451359,
+      "tag": "0032_dedupe_weekly_menus",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795977563669,
+      "tag": "0033_weekly_menu_week_unique",
+      "breakpoints": true
     }
   ]
 }

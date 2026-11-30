@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { route, routeHttpError } from '@/lib/api/route';
+import { invalidateAuthUserCacheByEmail } from '@/lib/auth-user';
 import { findUserById, updateUserProfile } from '@my-hub/shared/services';
 import { COUNTRIES, TIMEZONES } from '@my-hub/shared/constants';
 
@@ -35,6 +36,8 @@ export const PUT = route({ body: UpdateUserProfileSchema })(async ({ user, body 
   if (timezone !== undefined) patch.timezone = timezone || null;
 
   const updated = await updateUserProfile(user.id, patch);
+  // Routes read the timezone off the cached auth user: a change must show up on the next request.
+  await invalidateAuthUserCacheByEmail(user.email);
   const { passwordHash: _ph, googleId: _gi, ...publicFields } = updated;
   return { user: publicFields };
 });

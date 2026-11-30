@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { apiFetch } from '@/lib/utils';
 import type { MeasurementWithType } from '@my-hub/shared/services';
-import { dateToString, shiftDateStr } from '@my-hub/shared/utils';
+import { buildWeightTrend, dateToString, shiftDateStr, trendOn } from '@my-hub/shared/utils';
 import { measurementTypeDefinitions } from '@my-hub/shared/constants';
 import { useRefetchOnVisible } from '@/hooks/useRefetchOnVisible';
 import { GoalProgressCard } from '../GoalProgressCard';
@@ -58,8 +58,12 @@ export default function ProgressPage() {
     void loadWeights();
   }, [loadWeights]);
 
-  /** Profile and weights together, quietly — after a weigh-in or a baseline reset. */
+  /**
+   * Profile and weights together, quietly — after a weigh-in or a baseline reset. Either can move
+   * the daily target (it follows the weight), so the month summary and seven-day strip refresh too.
+   */
   async function reloadAll() {
+    mealEvents.emit('changed');
     await Promise.all([reloadProfile(true), loadWeights(true)]);
   }
 
@@ -81,15 +85,17 @@ export default function ProgressPage() {
   const trendSamples = trendFrom === null ? weightSamples : weightSamples.filter(s => s.date >= trendFrom);
 
   /**
-   * Moves the goal baseline to today at the latest weigh-in, which is how a stalled or abandoned
-   * run gets forgiven — deliberately, by the user, rather than silently every Monday.
+   * Moves the goal baseline to today at today's trend weight, which is how a stalled or abandoned
+   * run gets forgiven — deliberately, by the user, rather than silently every Monday. The trend,
+   * not the last weigh-in: the card judges progress on the trend, so a baseline at a heavy day's
+   * reading put the user "ahead of goal" the moment they restarted.
    */
   const resetGoalBaseline = async () => {
-    const latest = [...weightSamples].sort((a, b) => b.date.localeCompare(a.date))[0];
-    if (!latest) return;
+    const trendKg = trendOn(buildWeightTrend(weightSamples), today);
+    if (trendKg === null) return;
     await apiFetch('/api/calories/profile', {
       method: 'PUT',
-      body: { goalStartDate: today, goalStartWeightKg: latest.value },
+      body: { goalStartDate: today, goalStartWeightKg: Math.round(trendKg * 10) / 10 },
     });
     await reloadAll();
   };

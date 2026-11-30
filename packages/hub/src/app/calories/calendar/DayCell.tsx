@@ -6,7 +6,7 @@ import { dayStatusColor, macroCalorieSplit } from '../calories.utils';
 import { MACRO_COLORS } from '../constants';
 import { MenuStatusBadge } from './MenuStatusBadge';
 import { MenuStatusIcon } from './MenuStatusIcon';
-import { menuDayStatus } from './calendar.utils';
+import { MENU_STATUS_LABEL, menuDayStatus } from './calendar.utils';
 import type { CalendarDay } from './types';
 import type { MonthGridDay } from '@my-hub/shared/utils';
 import type { DayRelation } from './calendar.utils';
@@ -55,14 +55,24 @@ export function DayCell({ day, summary, isToday, isPast, onSelect }: DayCellProp
   return (
     <button
       type="button"
+      // A neighbouring month's day has no summary loaded here: opening it showed "Nothing logged"
+      // above that day's meals. Its own month shows it.
+      disabled={!day.inMonth}
       onClick={() => onSelect(day.date)}
       aria-haspopup="dialog"
-      aria-label={`${formatDayHeadingLong(day.date)}${hasData ? `, ${Math.round(kcal)} kcal` : ''}`}
+      aria-label={[
+        formatDayHeadingLong(day.date),
+        hasData ? `${Math.round(kcal)} kcal` : null,
+        MENU_STATUS_LABEL[status],
+      ]
+        .filter(Boolean)
+        .join(', ')}
       className={cn(
         'relative flex flex-col items-center rounded-lg border text-center transition-colors',
         day.inMonth ? 'border-[var(--border)] bg-[var(--card2)]' : 'border-transparent bg-transparent opacity-40',
         isToday && 'border-dashed border-[var(--accent)]',
-        'hover:border-[var(--accent)]/60',
+        // A day outside the month stays borderless, hovered or not, like its neighbours.
+        day.inMonth && 'hover:border-[var(--accent)]/60',
       )}
       style={cellStyle}
     >

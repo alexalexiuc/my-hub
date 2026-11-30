@@ -124,7 +124,7 @@ export function MealRow({
                   onClick={() => setShowEditor(true)}
                   disabled={isPast}
                   variant="ghost"
-                  className="rounded-sm px-1.5 py-0.5 border border-[var(--border)] text-[var(--subtle)] hover:border-[var(--accent)]/50 hover:text-[var(--accent)]"
+                  className="flex min-h-9 min-w-9 items-center justify-center rounded-sm border border-[var(--border)] px-1.5 py-0.5 text-[var(--subtle)] hover:border-[var(--accent)]/50 hover:text-[var(--accent)] md:min-h-7 md:min-w-7"
                 />
                 <IconButton
                   label="Remove this meal"
@@ -132,7 +132,7 @@ export function MealRow({
                   onClick={() => setShowDeleteConfirm(true)}
                   disabled={deleting || isPast}
                   variant="ghost"
-                  className="rounded-sm px-1.5 py-0.5 border border-[var(--border)] text-[var(--subtle)] hover:border-[var(--red)] hover:text-[var(--red)]"
+                  className="flex min-h-9 min-w-9 items-center justify-center rounded-sm border border-[var(--border)] px-1.5 py-0.5 text-[var(--subtle)] hover:border-[var(--red)] hover:text-[var(--red)] md:min-h-7 md:min-w-7"
                 />
               </span>
             )}

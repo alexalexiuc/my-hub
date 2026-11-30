@@ -5,6 +5,7 @@ import { hashSecret, verifySecret } from '../../crypto/';
 import type { User } from '../../types';
 import { MAX_FAILED_LOGIN_ATTEMPTS } from '../../constants/auth';
 import { generateEmailVerificationToken, verifyEmailVerificationToken } from './email-verification-token';
+import { earliestPossibleTodayStr, latestTodayFor } from '../../utils/dates';
 
 export async function findUserByEmail(email: string): Promise<User | undefined> {
   return db.query.users.findFirst({
@@ -16,6 +17,18 @@ export async function findUserById(userId: string): Promise<User | undefined> {
   return db.query.users.findFirst({
     where: eq(users.id, userId),
   });
+}
+
+/**
+ * Whether `date` (YYYY-MM-DD) is still in the future for this user: after their own today, or
+ * after the furthest-ahead today anywhere when they have no timezone. Pass `timezone` when the
+ * caller already has it (null = none set) to skip the lookup; dates every timezone has already
+ * reached are answered without one too.
+ */
+export async function isFutureDateForUser(userId: string, date: string, timezone?: string | null): Promise<boolean> {
+  if (date <= earliestPossibleTodayStr()) return false;
+  const tz = timezone !== undefined ? timezone : (await findUserById(userId))?.timezone;
+  return date > latestTodayFor(tz);
 }
 
 export async function findUsersByEmails(emails: string[]): Promise<User[]> {

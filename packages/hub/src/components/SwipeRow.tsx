@@ -13,7 +13,12 @@ type SwipeRowProps = {
   onEdit?: () => void;
   onDelete?: () => void;
   /** Custom second action rendered instead of / alongside onDelete. */
-  secondAction?: { icon: React.ReactNode; onClick: () => void };
+  secondAction?: {
+    icon: React.ReactNode;
+    onClick: () => void;
+    /** Accessible name for the icon-only button. */
+    label: string;
+  };
   /** Swipe-right action (e.g. mark done). Triggers at threshold; no persistent open state. */
   onComplete?: () => void;
   /** When true the swipe-right hint shows an undo icon (item is already done). */
@@ -32,9 +37,15 @@ export function SwipeRow({
   completeDone,
   children,
 }: SwipeRowProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const leftPanelRef = useRef<HTMLDivElement>(null);
   const startXRef = useRef(0);
+  const startYRef = useRef(0);
+  /** Which way this gesture is going, settled by its first few pixels: a scroll must never swipe a row. */
+  const axisRef = useRef<'x' | 'y' | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const hasActions = onEdit || onDelete || secondAction;
 
   useEffect(() => {
@@ -43,8 +54,21 @@ export function SwipeRow({
     contentRef.current.style.transform = isOpen ? `translateX(${-ACTION_WIDTH}px)` : 'translateX(0)';
   }, [isOpen]);
 
+  // An open row closes when the user touches anything else, as swipe rows do in native lists;
+  // it used to stay open until it was swiped back.
+  useEffect(() => {
+    if (!isOpen) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) onCloseRef.current();
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [isOpen]);
+
   function handleTouchStart(e: React.TouchEvent) {
     startXRef.current = e.touches[0]!.clientX;
+    startYRef.current = e.touches[0]!.clientY;
+    axisRef.current = null;
     if (contentRef.current) contentRef.current.style.transition = 'none';
   }
 
@@ -57,6 +81,11 @@ export function SwipeRow({
   function handleTouchMove(e: React.TouchEvent) {
     if (!contentRef.current) return;
     const dx = e.touches[0]!.clientX - startXRef.current;
+    const dy = e.touches[0]!.clientY - startYRef.current;
+    if (axisRef.current === null && Math.max(Math.abs(dx), Math.abs(dy)) > 8) {
+      axisRef.current = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    }
+    if (axisRef.current !== 'x') return;
     if (onComplete && !isOpen && dx > 0) {
       const clamped = Math.min(COMPLETE_THRESHOLD, dx);
       contentRef.current.style.transform = `translateX(${clamped}px)`;
@@ -70,8 +99,9 @@ export function SwipeRow({
 
   function handleTouchEnd(e: React.TouchEvent) {
     if (!contentRef.current) return;
-    const dx = e.changedTouches[0]!.clientX - startXRef.current;
     contentRef.current.style.transition = 'transform 0.2s ease';
+    // A tap or a vertical scroll counts as no horizontal movement, so the row snaps back as it was.
+    const dx = axisRef.current === 'x' ? e.changedTouches[0]!.clientX - startXRef.current : 0;
     if (onComplete && !isOpen && dx >= COMPLETE_THRESHOLD) {
       contentRef.current.style.transform = 'translateX(0)';
       setLeftPanelOpacity(0, true);
@@ -95,12 +125,14 @@ export function SwipeRow({
   if (!hasActions && !onComplete) return <>{children}</>;
 
   return (
-    <div className="relative overflow-hidden">
+    <div ref={rootRef} className="relative overflow-hidden">
       {/* Right panel — edit / delete (swipe left) */}
       {hasActions && (
         <div className="absolute inset-y-0 right-0 flex gap-px bg-[var(--border)]" style={{ width: ACTION_WIDTH }}>
           {onEdit && (
             <button
+              type="button"
+              aria-label="Edit"
               className="flex flex-1 items-center justify-center bg-[var(--card2)] text-[var(--blue)]"
               onClick={() => {
                 onClose();
@@ -112,6 +144,8 @@ export function SwipeRow({
           )}
           {onDelete && (
             <button
+              type="button"
+              aria-label="Delete"
               className="flex flex-1 items-center justify-center bg-[var(--card2)] text-[var(--red)]"
               onClick={() => {
                 onClose();
@@ -123,6 +157,8 @@ export function SwipeRow({
           )}
           {secondAction && (
             <button
+              type="button"
+              aria-label={secondAction.label}
               className="flex flex-1 items-center justify-center bg-[var(--card2)] text-[var(--muted)]"
               onClick={() => {
                 onClose();

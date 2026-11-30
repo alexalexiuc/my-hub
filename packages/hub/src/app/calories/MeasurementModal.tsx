@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { MeasurementType } from '@my-hub/shared/types';
 import type { MeasurementWithType } from '@my-hub/shared/services';
 import { apiFetch } from '@/lib/utils';
 import { Modal, Input, SearchableSelect } from '@/components';
 import { dateToString } from '@my-hub/shared/utils';
 import { FieldCard } from './ui';
+import { validateMeasurementForm } from './measurement-form.utils';
 
 type MeasurementModalProps = {
   measurementTypes: MeasurementType[];
@@ -25,15 +26,19 @@ export function MeasurementModal({
   onSaved,
 }: MeasurementModalProps) {
   const isEdit = !!measurement;
+  const today = dateToString(new Date());
   const [saving, setSaving] = useState(false);
+  const formId = useId();
   const [form, setForm] = useState({
     typeKey: measurement?.typeKey ?? defaultTypeKey ?? '',
     value: measurement?.value?.toString() ?? '',
-    date: measurement?.date ?? dateToString(new Date()),
+    date: measurement?.date ?? today,
     notes: measurement?.notes ?? '',
   });
 
   const selectedType = measurementTypes.find(t => t.key === form.typeKey);
+  const errors = validateMeasurementForm(form, today);
+  const invalid = !form.typeKey || !form.value || !!errors.value || !!errors.date;
 
   const typeOptions = measurementTypes.map(t => ({
     id: t.key,
@@ -41,7 +46,7 @@ export function MeasurementModal({
   }));
 
   async function handleSubmit() {
-    if (!form.typeKey || !form.value) return;
+    if (invalid || saving) return;
     setSaving(true);
     try {
       await apiFetch(isEdit ? `/api/calories/measurements/${measurement.id}` : '/api/calories/measurements', {
@@ -63,13 +68,22 @@ export function MeasurementModal({
     <Modal
       title={isEdit ? 'Edit Measurement' : 'Log Measurement'}
       onClose={onClose}
-      onSubmit={handleSubmit}
+      formId={formId}
       submitLabel="Save"
       submitLoading={saving}
-      submitDisabled={!form.typeKey || !form.value}
+      submitDisabled={invalid}
       className="md:max-w-[380px]"
     >
-      <div className="flex flex-col gap-2.5">
+      {/* A form so Enter saves; noValidate because the value's checks are the app's, not step="0.1". */}
+      <form
+        id={formId}
+        noValidate
+        onSubmit={e => {
+          e.preventDefault();
+          void handleSubmit();
+        }}
+        className="flex flex-col gap-2.5"
+      >
         <FieldCard label="Type *">
           <SearchableSelect
             options={typeOptions}
@@ -80,7 +94,7 @@ export function MeasurementModal({
           />
         </FieldCard>
 
-        <FieldCard label={`Value${selectedType ? ` (${selectedType.unit})` : ''} *`}>
+        <FieldCard label={`Value${selectedType ? ` (${selectedType.unit})` : ''} *`} error={errors.value}>
           <Input
             type="number"
             step="0.1"
@@ -94,9 +108,10 @@ export function MeasurementModal({
         </FieldCard>
 
         <div className="grid grid-cols-2 gap-2.5">
-          <FieldCard label="Date">
+          <FieldCard label="Date *" error={errors.date}>
             <Input
               type="date"
+              max={today}
               value={form.date}
               onChange={e => setForm(f => ({ ...f, date: e.target.value }))}
               variant="ghost"
@@ -113,7 +128,7 @@ export function MeasurementModal({
             />
           </FieldCard>
         </div>
-      </div>
+      </form>
     </Modal>
   );
 }

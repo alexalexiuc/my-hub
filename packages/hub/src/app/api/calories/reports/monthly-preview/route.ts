@@ -1,22 +1,15 @@
-import { z } from 'zod';
 import { route } from '@/lib/api/route';
 import { fetchMonthlyReportCaloriesData, buildMonthlyReportHtml } from '@my-hub/shared/services';
+import { getLastMonthStart, utcMidnight } from '@my-hub/shared/utils';
+import { MonthlyPreviewQuerySchema } from '../reports.schemas';
 
 /**
  * GET /api/calories/reports/monthly-preview?monthStart=YYYY-MM-DD
- * Returns the rendered monthly report HTML for the authenticated user.
+ * Returns the rendered monthly report HTML for the authenticated user. Without `monthStart` it
+ * renders the last finished month, the one the monthly email covers.
  */
-export const GET = route({ query: z.object({ monthStart: z.string().optional() }) })(async ({ user, query }) => {
-  const monthStartParam = query.monthStart;
-
-  let monthStart: Date;
-  if (monthStartParam && /^\d{4}-\d{2}-\d{2}$/.test(monthStartParam)) {
-    monthStart = new Date(`${monthStartParam}T00:00:00Z`);
-  } else {
-    // Default: first day of previous month
-    const now = new Date();
-    monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
-  }
+export const GET = route({ query: MonthlyPreviewQuerySchema })(async ({ user, query }) => {
+  const monthStart = query.monthStart ? utcMidnight(query.monthStart) : getLastMonthStart();
 
   const data = await fetchMonthlyReportCaloriesData(user.id, monthStart);
   if (!data) {
