@@ -73,7 +73,8 @@ interface DeleteMealResult {
  * E2e tests for calories meal tools.
  *
  * Full lifecycle: log_meal → get_meals → delete_meal → verify gone.
- * Uses a far-future date (2099-01-01) so test data does not pollute real logs.
+ * Uses a date long past (2001-01-01), so test data stays out of every recent view. Not far in the
+ * future: a meal on a day that hasn't started yet is refused.
  * A unique runId identifies test artefacts across parallel runs.
  */
 describe('calories — meal lifecycle', () => {
@@ -81,7 +82,7 @@ describe('calories — meal lifecycle', () => {
   let mealId: string | undefined;
   const itemMealIds: string[] = [];
 
-  const testDate = '2099-01-01';
+  const testDate = '2001-01-01';
   const runId = Date.now().toString(36);
   const mealDescription = `[e2e:${runId}] Grilled chicken with rice and salad`;
 
