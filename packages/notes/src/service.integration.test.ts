@@ -160,15 +160,23 @@ describe.skipIf(!url)('NotesService (integration, FakeProvider)', () => {
     expect((await svc().search({ queries: ['450'], legs: { vec: false, namesVec: false } })).hits).toHaveLength(0);
 
     const second = await remember('Carpet cleaning', 'second');
-    expect(await svc().deleteEntry(r.path, second.entryId)).toEqual({ path: r.path, noteDeleted: false });
+    expect(await svc().deleteEntry(r.path, second.entryId)).toEqual({
+      path: r.path,
+      affectedEntries: [],
+      noteDeleted: false,
+    });
     expect(await svc().entries(r.path)).toHaveLength(1);
     await expect(svc().deleteEntry(r.path, second.entryId)).rejects.toThrow(/No entry/);
-    await expect(svc().editEntry(r.path, r.entryId, {})).rejects.toThrow(/Pass text and\/or type/);
+    await expect(svc().editEntry(r.path, r.entryId, {})).rejects.toThrow(/Pass text, type and\/or expiresWhen/);
   });
 
   it('deletes a note together with its last entry', async () => {
     const r = await remember('Carpet cleaning', 'CleanPro');
-    expect(await svc().deleteEntry(r.path, r.entryId)).toEqual({ path: r.path, noteDeleted: true });
+    expect(await svc().deleteEntry(r.path, r.entryId)).toEqual({
+      path: r.path,
+      affectedEntries: [],
+      noteDeleted: true,
+    });
     await expect(svc().read(r.path)).rejects.toThrow(/No note/);
     expect((await svc().browse()).map(n => n.path)).not.toContain(r.path);
   });
@@ -400,6 +408,293 @@ describe.skipIf(!url)('NotesService (integration, FakeProvider)', () => {
 
     await expect(svc().merge(into, into)).rejects.toThrow(/itself/);
     await expect(svc().merge('car/none.md', into)).rejects.toThrow(/No note at/);
+  });
+
+  describe('merge keeps entry ids', () => {
+    it('keeps the original ids, so ids taken from search before the merge still work', async () => {
+      const a = await remember('Engine oil castrol', 'castrol 5W-30', { category: 'car' });
+      const b = await remember('Engine oil mobil', 'mobil 0W-40', { category: 'car', type: 'price' });
+      const c = await remember('Engine oil mobil', 'changed at 120,000 km', {
+        category: 'car',
+        basedOn: [b.entryId],
+        expiresWhen: 'car sold',
+      });
+      const res = await svc().merge(b.path, a.path);
+      expect(res).toMatchObject({ movedEntries: 2, skippedDuplicates: 0 });
+      expect(res).not.toHaveProperty('renamedIds');
+      const entries = await svc().entries(a.path);
+      expect(entries.map(e => e.id)).toEqual([a.entryId, b.entryId, c.entryId]);
+      expect(entries[2]).toMatchObject({ basedOn: [b.entryId], expiresWhen: 'car sold' });
+      // The pre-merge id is directly usable on the merged note, and provenance still resolves.
+      const edit = await svc().editEntry(a.path, b.entryId, { text: 'mobil 0W-40, 5 L' });
+      expect(edit.affectedEntries).toEqual([
+        { path: a.path, id: c.entryId, text: 'changed at 120,000 km', basedOn: [b.entryId] },
+      ]);
+    });
+
+    it('gives a new id only when the target already uses the same one', async () => {
+      await mkdir(join(root, user, 'car'), { recursive: true });
+      await writeFile(join(root, user, 'car/a.md'), '---\ntitle: A\n---\n- 2026-01-01 [fact] one ^ab12\n');
+      await writeFile(
+        join(root, user, 'car/b.md'),
+        '---\ntitle: B\n---\n- 2026-01-02 [fact] two ^ab12\n- 2026-01-03 [fact] three ^cd34\n',
+      );
+      await svc().reindex();
+      const res = await svc().merge('car/b.md', 'car/a.md');
+      expect(res.renamedIds).toHaveLength(1);
+      expect(res.renamedIds![0]!.from).toBe('ab12');
+      const ids = (await svc().entries('car/a.md')).map(e => e.id);
+      expect(ids).toEqual(['ab12', res.renamedIds![0]!.to, 'cd34']);
+    });
+
+    it('skips entries whose text the target already has and reports how many', async () => {
+      const a = await remember('Barber', 'Figaro, 150 MDL', { category: 'services' });
+      await remember('Barbershop', 'Figaro, 150 MDL', { category: 'services' });
+      await remember('Barbershop', 'Open on Sundays', { category: 'services' });
+      const res = await svc().merge('services/barbershop.md', a.path);
+      expect(res).toMatchObject({ movedEntries: 1, skippedDuplicates: 1 });
+      expect((await svc().entries(a.path)).map(e => e.text)).toEqual(['Figaro, 150 MDL', 'Open on Sundays']);
+    });
+  });
+
+  describe('move', () => {
+    it('moves a note to another category keeping ids, aliases, tags, expiry and embeddings', async () => {
+      const r = await remember('Battery charger', 'Einhell CE-BC 4 M', {
+        category: 'car',
+        tags: ['car', 'motorbike'],
+        aliases: ['Einhell charger'],
+        noteExpiresWhen: 'charger sold',
+      });
+      const dep = await remember('Motorbike battery', 'charge in 12V M mode', {
+        category: 'moto',
+        basedOn: [r.entryId],
+      });
+      const before = await rt.db.query(
+        'SELECT e.id FROM entries e JOIN notes n ON n.id = e.note_id WHERE n.path = $1',
+        [r.path],
+      );
+      const res = await svc().move(r.path, 'Tools');
+      expect(res).toEqual({
+        from: 'car/battery-charger.md',
+        to: 'tools/battery-charger.md',
+        category: 'tools',
+        newCategory: true,
+        removedCategory: 'car',
+      });
+      const file = await readFile(join(root, user, res.to), 'utf8');
+      expect(file).toContain('category: tools');
+      expect(file).toContain('tags: [car, motorbike]');
+      expect(file).toContain('aliases: [Einhell charger]');
+      expect(file).toContain('expires: charger sold');
+      expect((await svc().entries(res.to))[0]!.id).toBe(r.entryId);
+      // Same entry rows (renamed in place, not re-embedded).
+      const after = await rt.db.query('SELECT e.id FROM entries e JOIN notes n ON n.id = e.note_id WHERE n.path = $1', [
+        res.to,
+      ]);
+      expect(after.rows).toEqual(before.rows);
+      await expect(svc().read(r.path)).rejects.toThrow(/No note/);
+      expect((await svc().categories()).map(c => c.name).sort()).toEqual(['moto', 'tools']);
+      expect((await svc().search({ queries: ['einhell'] })).hits[0]?.path).toBe(res.to);
+      // basedOn still points at the moved entry.
+      const del = await svc().deleteEntry(dep.path, dep.entryId);
+      expect(del.affectedEntries).toEqual([]);
+      const edit = await svc().editEntry(res.to, r.entryId, { text: 'Einhell CE-BC 4 M, 4 A' });
+      expect(edit.affectedEntries).toEqual([]);
+    });
+
+    it('returns dependents of a moved entry under the new path', async () => {
+      const src = await remember('Charger', 'max 4 A', { category: 'car' });
+      const dep = await remember('Charger', 'so a 40 Ah battery takes ~10 h', {
+        category: 'car',
+        basedOn: [src.entryId],
+      });
+      const { to } = await svc().move(src.path, 'tools');
+      const res = await svc().deleteEntry(to, src.entryId);
+      expect(res.affectedEntries).toEqual([
+        { path: to, id: dep.entryId, text: 'so a 40 Ah battery takes ~10 h', basedOn: [src.entryId] },
+      ]);
+      expect(res.warning).toMatch(/based on this one/);
+    });
+
+    it('refuses to overwrite an existing note or move into the same category', async () => {
+      const a = await remember('Charger', 'x', { category: 'car' });
+      await remember('Charger', 'y', { path: 'tools/charger.md' });
+      await expect(svc().move(a.path, 'tools')).rejects.toThrow(/already exists/);
+      await expect(svc().move(a.path, 'car')).rejects.toThrow(/already in/);
+    });
+  });
+
+  describe('aliases and tags', () => {
+    it('removes an alias and a tag', async () => {
+      const r = await remember('MICB card', 'World Elite', {
+        category: 'finance',
+        aliases: ['Cashback', 'promos'],
+        tags: ['micb', 'cashback'],
+      });
+      expect(await svc().removeAlias(r.path, 'cashback')).toEqual({ path: r.path, aliases: ['promos'] });
+      expect(await svc().removeTag(r.path, '#Cashback')).toEqual({ path: r.path, tags: ['micb'] });
+      await expect(svc().removeAlias(r.path, 'cashback')).rejects.toThrow(/has no alias/);
+      expect((await remember('cashback', 'new note')).created).toBe(true);
+    });
+
+    it('does not let two notes claim the same name', async () => {
+      const card = await remember('MICB card', 'World Elite', { category: 'finance', aliases: ['card benefits'] });
+      const perks = await remember('Card perks', '3% on flowers', {
+        category: 'finance',
+        aliases: ['Card Benefits', 'promos', 'MICB card'],
+      });
+      expect(perks.skippedAliases).toEqual([
+        { alias: 'Card Benefits', ownedBy: card.path },
+        { alias: 'MICB card', ownedBy: card.path },
+      ]);
+      expect(await svc().read(perks.path)).toMatchObject({ content: expect.stringContaining('aliases: [promos]') });
+      await expect(svc().addAlias(perks.path, 'card benefits')).rejects.toThrow(/already names finance\/micb-card.md/);
+      // Re-adding a note's own alias is fine.
+      expect((await svc().addAlias(card.path, 'card benefits')).aliases).toEqual(['card benefits']);
+      expect(await remember('Card perks', 'more', { aliases: ['promos'] })).not.toHaveProperty('skippedAliases');
+    });
+  });
+
+  describe('expiry', () => {
+    const today = '2026-11-28';
+
+    async function seed() {
+      const pc = await remember('Home server mini PC', 'Candidate: NUC8 i5, 3,500 MDL', {
+        category: 'home',
+        noteExpiresWhen: 'Alex buys a mini PC',
+      });
+      const voucher = await remember('Miele dryer voucher', 'Code 0001: free fragrance flacon', {
+        category: 'home',
+        expiresWhen: 'voucher used or after 2026-12-31',
+      });
+      const car = await remember('Toyota RAV4', 'Winter tyres: Nokian', { category: 'car', expiresWhen: 'car sold' });
+      return { pc, voucher, car };
+    }
+
+    it('stores conditions in the entry line and the frontmatter', async () => {
+      const { pc, voucher } = await seed();
+      expect((await svc().read(pc.path)).content).toContain('expires: Alex buys a mini PC');
+      expect((await svc().read(voucher.path)).content).toContain(
+        `[expires:: voucher used or after 2026-12-31] ^${voucher.entryId}`,
+      );
+      const hit = (await svc().search({ queries: ['dryer voucher'] })).hits[0]!;
+      expect(hit.entries[0]).toMatchObject({ expiresWhen: 'voucher used or after 2026-12-31' });
+      expect((await svc().browse({ category: 'home' })).find(h => h.path === pc.path)).toMatchObject({
+        expiresWhen: 'Alex buys a mini PC',
+      });
+    });
+
+    it('returns the closest conditions as candidates, without a threshold or a verdict', async () => {
+      const { pc, car } = await seed();
+      const matches = await svc().checkExpiry('I bought a mini PC');
+      expect(matches[0]).toEqual({
+        path: pc.path,
+        title: 'Home server mini PC',
+        condition: 'Alex buys a mini PC',
+        similarity: expect.any(Number),
+      });
+      // Every active condition is a candidate; judging them is the caller's job.
+      expect(matches).toHaveLength(3);
+      expect(matches[0]).not.toHaveProperty('matchedBy');
+
+      const sold = await svc().checkExpiry('sold the car', { limit: 1 });
+      expect(sold.map(m => [m.path, m.entryId, m.text])).toEqual([[car.path, car.entryId, 'Winter tyres: Nokian']]);
+    });
+
+    it('does not decide anything from dates in a condition', async () => {
+      const { voucher } = await seed();
+      const late = await svc().checkExpiry('went for a walk');
+      expect(late.find(m => m.entryId === voucher.entryId)).toMatchObject({
+        condition: 'voucher used or after 2026-12-31',
+      });
+      expect(late[0]).not.toHaveProperty('dueDate');
+    });
+
+    it('hides expired notes and entries by default and shows them with includeExpired', async () => {
+      const { pc, voucher } = await seed();
+      const kept = await remember('Miele dryer voucher', 'Delivery only in Romania', { category: 'home' });
+      expect(await svc().expire(pc.path, undefined, 'bought a NUC', { today })).toMatchObject({
+        path: pc.path,
+        expired: '2026-11-28 bought a NUC',
+        affectedEntries: [],
+      });
+      await svc().expire(voucher.path, voucher.entryId, 'used it', { today });
+      expect((await svc().read(pc.path)).content).toContain('expired: 2026-11-28 bought a NUC');
+      expect((await svc().read(voucher.path)).content).toContain('[expired:: 2026-11-28 used it]');
+
+      expect((await svc().search({ queries: ['NUC8 mini PC'] })).hits.map(h => h.path)).not.toContain(pc.path);
+      expect((await svc().search({ queries: ['NUC8 mini PC'], includeExpired: true })).hits[0]?.path).toBe(pc.path);
+      const voucherHit = (await svc().search({ queries: ['Miele voucher fragrance'] })).hits[0]!;
+      expect(voucherHit.entries.map(e => e.id)).toEqual([kept.entryId]);
+
+      expect((await svc().browse()).map(h => h.path)).not.toContain(pc.path);
+      expect((await svc().browse({ includeExpired: true })).find(h => h.path === pc.path)).toMatchObject({
+        expired: '2026-11-28 bought a NUC',
+      });
+      expect((await svc().browse()).find(h => h.path === voucher.path)).toMatchObject({ entryCount: 1 });
+
+      const recent = (await svc().recent(50)).map(e => e.id);
+      expect(recent).not.toContain(pc.entryId);
+      expect(recent).not.toContain(voucher.entryId);
+      expect((await svc().recent(50, { includeExpired: true })).map(e => e.id)).toContain(voucher.entryId);
+
+      // Resolved conditions no longer match.
+      expect((await svc().checkExpiry('I bought a mini PC')).map(m => m.path)).not.toContain(pc.path);
+      await expect(svc().expire(pc.path, undefined, 'again', { today })).rejects.toThrow(/already expired/);
+      // A new note on the same subject starts fresh instead of appending to the archived one.
+      expect((await remember('Home server mini PC', 'Bought: NUC8', { category: 'home' })).path).not.toBe(pc.path);
+    });
+
+    it('sets and clears conditions on existing entries and notes', async () => {
+      const r = await remember('Ventilation', 'Prana offer 10% off', { category: 'home' });
+      await svc().editEntry(r.path, r.entryId, { expiresWhen: 'offer ends 2026-12-15' });
+      expect((await svc().entries(r.path))[0]!.expiresWhen).toBe('offer ends 2026-12-15');
+      await svc().setExpiry(r.path, undefined, 'ventilation installed');
+      const matches = await svc().checkExpiry('ventilation installed');
+      expect(matches.find(m => m.entryId === undefined)).toMatchObject({ condition: 'ventilation installed' });
+      await svc().setExpiry(r.path, undefined, null);
+      await svc().editEntry(r.path, r.entryId, { expiresWhen: null });
+      expect((await svc().read(r.path)).content).not.toMatch(/expires/);
+      expect((await svc().checkExpiry('offer ends')).map(m => m.path)).not.toContain(r.path);
+    });
+
+    it('browses notes with an active condition, whatever their dates', async () => {
+      const { pc, voucher, car } = await seed();
+      await remember('Dishwasher capsules', 'Fairy 96 pcs: 99.95 RON', {
+        category: 'home',
+        type: 'price',
+        date: '2026-07-01',
+      });
+      const expiring = async () => (await svc().browse({ expiringOnly: true })).map(n => n.path);
+      expect(await expiring()).toEqual([car.path, pc.path, voucher.path]);
+      await svc().expire(voucher.path, voucher.entryId, 'used', { today });
+      expect(await expiring()).toEqual([car.path, pc.path]);
+    });
+  });
+
+  describe('corrections and provenance', () => {
+    it('returns the entries based on an edited or deleted entry, without blocking the delete', async () => {
+      const salary = await remember('Salary', '9,000 EUR/month gross', { category: 'finance' });
+      const tax = await remember('Taxes', 'Income tax ~1,080 EUR/month', {
+        category: 'finance',
+        basedOn: [salary.entryId],
+      });
+      expect((await svc().read(tax.path)).content).toContain(`[basedOn:: ${salary.entryId}]`);
+      const edit = await svc().editEntry(salary.path, salary.entryId, { text: '9,098 EUR/month gross' });
+      expect(edit).toMatchObject({
+        affectedEntries: [{ path: tax.path, id: tax.entryId, basedOn: [salary.entryId] }],
+        warning: expect.stringMatching(/1 other entry was based on this one/),
+      });
+      const del = await svc().deleteEntry(salary.path, salary.entryId);
+      expect(del).toMatchObject({ noteDeleted: true, affectedEntries: [{ id: tax.entryId }] });
+      expect(await svc().entries(tax.path)).toHaveLength(1);
+    });
+
+    it('gives new entries ids that are unique across notes', async () => {
+      const ids = new Set<string>();
+      for (let i = 0; i < 30; i++) ids.add((await remember(`Subject ${i % 3}`, `fact ${i}`)).entryId);
+      expect(ids.size).toBe(30);
+    });
   });
 
   it('rejects unsafe paths', async () => {

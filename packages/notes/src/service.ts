@@ -11,6 +11,8 @@ import {
   appendEntry,
   bodyText,
   createNoteText,
+  fieldValue,
+  formatExpired,
   listEntries,
   oneLine,
   parseNote,
@@ -20,10 +22,20 @@ import {
   serializeNote,
   setFrontmatterKey,
   setFrontmatterList,
+  setFrontmatterScalar,
 } from './markdown';
-import { findExactNote } from './resolve';
-import { searchNotes, type SearchHit, type SearchOptions, type SearchResult } from './search';
-import { slugify } from './slug';
+import { findExpiryCandidates, type ExpiryCandidate } from './expiry';
+import { findExactNote, findNameOwners } from './resolve';
+import {
+  ENTRY_EXTRA_COLS,
+  entryExtras,
+  searchNotes,
+  type SearchEntry,
+  type SearchHit,
+  type SearchOptions,
+  type SearchResult,
+} from './search';
+import { normalizeForMatch, slugify } from './slug';
 import { NoteStore, assertNotePath, categoryOf, defaultTitle, userDirName } from './store';
 
 export interface NotesRuntimeConfig {
@@ -47,6 +59,12 @@ export interface RememberInput {
   aliases?: string[];
   /** YYYY-MM-DD; defaults to today. */
   date?: string;
+  /** Condition that makes this entry obsolete ("voucher used or after 2026-12-31"). */
+  expiresWhen?: string;
+  /** Condition that makes the whole note obsolete; set on the note (new or existing). */
+  noteExpiresWhen?: string;
+  /** Ids of the entries this fact was derived from (provenance). */
+  basedOn?: string[];
 }
 
 export interface WriteOptions {
@@ -66,19 +84,47 @@ export interface RememberResult {
   newCategory?: true;
   /** Set with `newCategory`: the categories that existed before this write (the new one is not in it). */
   existingCategories?: string[];
+  /** Aliases not added because another note already has that name (title or alias). */
+  skippedAliases?: { alias: string; ownedBy: string }[];
   timings: { totalMs: number };
 }
 
-export interface RecentEntry {
+export interface RecentEntry extends SearchEntry {
   path: string;
   title: string;
-  id: string;
-  date: string | null;
-  type: string;
-  text: string;
 }
 
-export interface BrowseOptions extends Pick<HeaderFilter, 'category' | 'tag' | 'updatedSince' | 'unreviewedOnly'> {
+/** An entry whose `basedOn` points at an entry that was just edited, deleted or expired. */
+export interface DependentEntry {
+  path: string;
+  id: string;
+  text: string;
+  /** Which of the changed entry ids it is based on. */
+  basedOn: string[];
+}
+
+export interface EntryChangeResult {
+  path: string;
+  /** Entries built on the changed entry: review them and fix or remove them too. Empty when none. */
+  affectedEntries: DependentEntry[];
+  /** Set when `affectedEntries` is not empty. */
+  warning?: string;
+}
+
+export interface MoveResult {
+  from: string;
+  to: string;
+  category: string;
+  /** Set when the move created the category folder. */
+  newCategory?: true;
+  /** Set when the move left the old category empty (it no longer exists). */
+  removedCategory?: string;
+}
+
+export interface BrowseOptions extends Pick<
+  HeaderFilter,
+  'category' | 'tag' | 'updatedSince' | 'unreviewedOnly' | 'includeExpired' | 'expiringOnly'
+> {
   /** 1-5 phrasings; when given, notes are ranked by hybrid search instead of ordered by category and title. */
   queries?: string[];
   /** Default 50, max 200. */
@@ -95,11 +141,20 @@ export interface MergeResult {
   into: string;
   from: string;
   movedEntries: number;
+  /** Entries of `from` not moved because `into` already has an entry with exactly the same text. */
+  skippedDuplicates: number;
+  /** Ids that had to change because `into` already used them. Omitted when every id was kept. */
+  renamedIds?: { from: string; to: string }[];
   /** The aliases `into` has after the merge. */
   aliases: string[];
 }
 
 const utcToday = () => new Date().toISOString().slice(0, 10);
+
+/** The warning returned with `affectedEntries`. */
+const dependentsWarning = (n: number) =>
+  `${n} other ${n === 1 ? 'entry was' : 'entries were'} based on this one: check ${n === 1 ? 'it' : 'them'} and ` +
+  'fix (notes_edit_entry) or remove (notes_delete_entry) what is no longer true.';
 /** The later of two YYYY-MM-DD dates, so `updated` never moves backwards. */
 const laterDate = (a: string | null, b: string): string => (a && isIsoDateStr(a) && a > b ? a : b);
 
@@ -303,12 +358,29 @@ export class NotesService {
       const note = parseNote(source);
       const fm = readFrontmatter(note, { title: subject, category: categoryOf(path) });
 
-      const aliases = mergeUnique(fm.aliases, input.aliases ?? []);
+      // An alias another note already answers to would make two notes claim one name: skip it and say so.
+      const wanted = dedupeTrimmed((input.aliases ?? []).map(oneLine));
+      const owners = await findNameOwners(this.rt.db, this.userId, wanted, created ? null : path);
+      const aliases = mergeUnique(
+        fm.aliases,
+        wanted.filter(a => !owners.has(a)),
+      );
       if (aliases.length !== fm.aliases.length) setFrontmatterList(note, 'aliases', aliases);
       const tags = mergeUnique(fm.tags, input.tags ?? []);
       if (tags.length !== fm.tags.length) setFrontmatterList(note, 'tags', tags);
+      if (input.noteExpiresWhen?.trim()) setFrontmatterScalar(note, 'expires', fieldValue(input.noteExpiresWhen));
 
-      const entryId = appendEntry(note, { date, type: input.type ?? DEFAULT_ENTRY_TYPE, text: input.text });
+      const entryId = appendEntry(
+        note,
+        {
+          date,
+          type: input.type ?? DEFAULT_ENTRY_TYPE,
+          text: input.text,
+          basedOn: input.basedOn,
+          expiresWhen: input.expiresWhen?.trim() || null,
+        },
+        await this.usedEntryIds(),
+      );
       // A back-dated entry must not make the note look stale.
       setFrontmatterKey(note, 'updated', laterDate(fm.updated, date));
       await this.store.write(path, serializeNote(note));
@@ -328,41 +400,170 @@ export class NotesService {
         omitUndefined({
           newCategory: opensCategory ? (true as const) : undefined,
           existingCategories: opensCategory ? existing : undefined,
+          skippedAliases: owners.size ? [...owners].map(([alias, ownedBy]) => ({ alias, ownedBy })) : undefined,
         }),
       );
     });
   }
 
+  /**
+   * Rewrites one entry line (text, type and/or expiry condition; `expiresWhen: null` clears it). Returns the
+   * entries based on it (`affectedEntries`), which may need the same fix.
+   */
   async editEntry(
     path: string,
     entryId: string,
-    patch: { text?: string; type?: string },
+    patch: { text?: string; type?: string; expiresWhen?: string | null },
     opts: WriteOptions = {},
-  ): Promise<{ path: string }> {
-    if (patch.text === undefined && patch.type === undefined) throw new UserInputError('Pass text and/or type.');
-    return this.mutate(path, `~entry ^${entryId}`, opts, note => {
-      if (!replaceEntry(note, entryId, patch)) throw new UserInputError(`No entry ^${entryId} in ${path}.`);
+  ): Promise<EntryChangeResult> {
+    if (patch.text === undefined && patch.type === undefined && patch.expiresWhen === undefined)
+      throw new UserInputError('Pass text, type and/or expiresWhen.');
+    const expiresWhen = patch.expiresWhen === undefined ? undefined : patch.expiresWhen?.trim() || null;
+    await this.mutate(path, `~entry ^${entryId}`, opts, note => {
+      if (!replaceEntry(note, entryId, omitUndefined({ text: patch.text, type: patch.type, expiresWhen })))
+        throw new UserInputError(`No entry ^${entryId} in ${path}.`);
     });
+    return this.withDependents(path, [entryId]);
   }
 
-  /** Deletes one entry. A note left with no entries and no free text is deleted too (`noteDeleted`). */
+  /**
+   * Deletes one entry. A note left with no entries and no free text is deleted too (`noteDeleted`). Entries based
+   * on it are returned (`affectedEntries`) but do not block the delete.
+   */
   async deleteEntry(
     path: string,
     entryId: string,
     opts: WriteOptions = {},
-  ): Promise<{ path: string; noteDeleted: boolean }> {
+  ): Promise<EntryChangeResult & { noteDeleted: boolean }> {
     let noteDeleted = false;
     await this.mutate(path, `-entry ^${entryId}`, opts, note => {
       if (!removeEntry(note, entryId)) throw new UserInputError(`No entry ^${entryId} in ${path}.`);
       noteDeleted = listEntries(note).length === 0 && bodyText(note) === '';
       return noteDeleted ? 'remove' : 'write';
     });
-    return { path, noteDeleted };
+    return { ...(await this.withDependents(path, [entryId])), noteDeleted };
   }
 
+  /**
+   * Sets (or with null clears) the expiry condition of one entry, or of the whole note when `entryId` is omitted.
+   */
+  async setExpiry(
+    path: string,
+    entryId: string | undefined,
+    expiresWhen: string | null,
+    opts: WriteOptions = {},
+  ): Promise<{ path: string; entryId?: string; expiresWhen: string | null }> {
+    const value = expiresWhen?.trim() ? fieldValue(expiresWhen) : null;
+    await this.mutate(path, `expires ${entryId ?? 'note'}`, opts, note => {
+      if (entryId === undefined) setFrontmatterScalar(note, 'expires', value);
+      else if (!replaceEntry(note, entryId, { expiresWhen: value }))
+        throw new UserInputError(`No entry ^${entryId} in ${path}.`);
+    });
+    return { path, ...omitUndefined({ entryId }), expiresWhen: value };
+  }
+
+  /**
+   * Archives one entry, or the whole note when `entryId` is omitted: it stays in the file, marked
+   * `expired: <date> <reason>`, and is hidden from search, browse and recent unless `includeExpired` is set.
+   */
+  async expire(
+    path: string,
+    entryId: string | undefined,
+    reason: string,
+    opts: WriteOptions = {},
+  ): Promise<EntryChangeResult & { entryId?: string; expired: string }> {
+    const expired = { date: opts.today ?? utcToday(), reason: fieldValue(reason) };
+    if (!expired.reason) throw new UserInputError('reason must not be empty');
+    let ids: string[] = [];
+    await this.mutate(path, `expire ${entryId ?? 'note'}`, opts, note => {
+      const entries = listEntries(note);
+      if (entryId === undefined) {
+        const fm = readFrontmatter(note, { title: defaultTitle(path), category: categoryOf(path) });
+        if (fm.expired) throw new UserInputError(`${path} already expired on ${fm.expired.date}.`);
+        setFrontmatterScalar(note, 'expired', formatExpired(expired));
+        ids = entries.filter(e => !e.expired).map(e => e.key);
+        return;
+      }
+      const target = entries.find(e => e.key === entryId);
+      if (!target) throw new UserInputError(`No entry ^${entryId} in ${path}.`);
+      if (target.expired) throw new UserInputError(`Entry ^${entryId} already expired on ${target.expired.date}.`);
+      replaceEntry(note, entryId, { expired });
+      ids = [entryId];
+    });
+    return {
+      ...(await this.withDependents(path, ids)),
+      ...omitUndefined({ entryId }),
+      expired: formatExpired(expired),
+    };
+  }
+
+  /**
+   * The active expiry conditions closest to `event`, for the caller to judge. Nothing is decided or changed here;
+   * expire the ones the user confirms with `expire`.
+   */
+  async checkExpiry(event: string, opts: { limit?: number } = {}): Promise<ExpiryCandidate[]> {
+    if (!event.trim()) throw new UserInputError('event must not be empty');
+    await this.ready();
+    return findExpiryCandidates(this.rt.db, this.rt.embedder, this.userId, event, opts);
+  }
+
+  /**
+   * Moves a note to another category folder. The file is unchanged apart from its `category:` line, so entries,
+   * ids, aliases, tags and expiry stay; the index row is renamed in place, so no entry is re-embedded.
+   */
+  async move(path: string, newCategory: string): Promise<MoveResult> {
+    assertNotePath(path);
+    const category = slugify(newCategory);
+    const to = `${category}/${path.replace(/^.*\//, '')}`;
+    if (to === path) throw new UserInputError(`${path} is already in "${category}".`);
+    await this.ready();
+    return this.store.serialize(async () => {
+      await this.ensureFresh();
+      const source = await this.store.read(path);
+      if (source === null) throw new UserInputError(`No note at "${path}".`);
+      if (await this.store.exists(to)) throw new UserInputError(`A note already exists at "${to}".`);
+      const before = (await fetchCategories(this.rt.db, this.userId)).map(c => c.name);
+      const note = parseNote(source);
+      setFrontmatterKey(note, 'category', category);
+      await this.store.write(to, serializeNote(note));
+      await this.store.remove(path);
+      const emptied = await this.store.pruneFolder(path);
+      try {
+        await this.rt.db.query('UPDATE notes SET path = $3, category = $4 WHERE user_id = $1 AND path = $2', [
+          this.userId,
+          path,
+          to,
+          category,
+        ]);
+      } catch (err) {
+        logger.warn(
+          `[notes] renaming ${path} in the index failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+        this.synced = null;
+      }
+      await this.indexAfterWrite(path, to);
+      const result: MoveResult = { from: path, to, category };
+      return Object.assign(
+        result,
+        omitUndefined({
+          newCategory: before.includes(category) ? undefined : (true as const),
+          removedCategory: emptied ? categoryOf(path) : undefined,
+        }),
+      );
+    });
+  }
+
+  /** Adds an alias. Rejected when another note already has that name as its title or an alias. */
   async addAlias(path: string, alias: string, opts: WriteOptions = {}): Promise<{ path: string; aliases: string[] }> {
     const value = oneLine(alias);
     if (!value) throw new UserInputError('alias must not be empty');
+    assertNotePath(path);
+    await this.ready();
+    const owner = (await findNameOwners(this.rt.db, this.userId, [value], path)).get(value);
+    if (owner)
+      throw new UserInputError(
+        `"${value}" already names ${owner}. Two notes cannot share a name; remove it there first or pick another alias.`,
+      );
     let aliases: string[] = [];
     await this.mutate(path, `+alias ${value}`, opts, note => {
       const fm = readFrontmatter(note, { title: defaultTitle(path), category: '' });
@@ -372,17 +573,71 @@ export class NotesService {
     return { path, aliases };
   }
 
-  /** Newest entries across all notes, by entry date. */
-  async recent(limit = 10): Promise<RecentEntry[]> {
+  /** Removes an alias (case and accents ignored). */
+  async removeAlias(
+    path: string,
+    alias: string,
+    opts: WriteOptions = {},
+  ): Promise<{ path: string; aliases: string[] }> {
+    return this.removeListItem(path, 'aliases', alias, opts).then(({ items }) => ({ path, aliases: items }));
+  }
+
+  /** Removes a note-level tag (case and accents ignored). */
+  async removeTag(path: string, tag: string, opts: WriteOptions = {}): Promise<{ path: string; tags: string[] }> {
+    return this.removeListItem(path, 'tags', tag.replace(/^#/, ''), opts).then(({ items }) => ({ path, tags: items }));
+  }
+
+  private async removeListItem(
+    path: string,
+    key: 'aliases' | 'tags',
+    value: string,
+    opts: WriteOptions,
+  ): Promise<{ items: string[] }> {
+    const folded = normalizeForMatch(value);
+    if (!folded) throw new UserInputError(`${key === 'aliases' ? 'alias' : 'tag'} must not be empty`);
+    let items: string[] = [];
+    await this.mutate(path, `-${key} ${value}`, opts, note => {
+      const current = readFrontmatter(note, { title: defaultTitle(path), category: '' })[key];
+      items = current.filter(v => normalizeForMatch(v) !== folded);
+      if (items.length === current.length)
+        throw new UserInputError(
+          `${path} has no ${key === 'aliases' ? 'alias' : 'tag'} "${value}" (it has: ${current.join(', ') || 'none'}).`,
+        );
+      setFrontmatterList(note, key, items);
+    });
+    return { items };
+  }
+
+  /** Newest entries across all notes, by entry date. Expired notes and entries are left out unless asked for. */
+  async recent(limit = 10, opts: { includeExpired?: boolean } = {}): Promise<RecentEntry[]> {
     await this.ready();
-    const res = await this.rt.db.query<RecentEntry>(
-      `SELECT n.path, n.title, e.entry_key AS id, e.entry_date::text AS date, e.type, e.text
+    const res = await this.rt.db.query<{
+      path: string;
+      title: string;
+      id: string;
+      date: string | null;
+      type: string;
+      text: string;
+      based_on: string[];
+      expires_when: string | null;
+      expired: string | null;
+    }>(
+      `SELECT n.path, n.title, e.entry_key AS id, e.entry_date::text AS date, e.type, e.text, ${ENTRY_EXTRA_COLS}
        FROM entries e JOIN notes n ON n.id = e.note_id
        WHERE n.user_id = $1 AND e.entry_key <> '_body'
+         AND ($3::boolean OR (n.expired_on IS NULL AND e.expired_on IS NULL))
        ORDER BY e.entry_date DESC NULLS LAST, e.id DESC LIMIT $2`,
-      [this.userId, Math.min(Math.max(limit, 1), 50)],
+      [this.userId, Math.min(Math.max(limit, 1), 50), opts.includeExpired ?? false],
     );
-    return res.rows;
+    return res.rows.map(r => ({
+      path: r.path,
+      title: r.title,
+      id: r.id,
+      date: r.date,
+      type: r.type,
+      text: r.text,
+      ...entryExtras(r),
+    }));
   }
 
   /** All of the user's categories with their note counts, most used first, then by name. */
@@ -400,14 +655,18 @@ export class NotesService {
       tag: opts.tag,
       updatedSince: opts.updatedSince,
       unreviewedOnly: opts.unreviewedOnly,
+      includeExpired: opts.includeExpired,
+      expiringOnly: opts.expiringOnly,
     });
     if (!opts.queries?.length) return fetchHeaders(this.rt.db, this.userId, filter, { limit });
 
     // The search takes the category; the other filters are applied to its (widened) result list.
-    const postFilters = filter.tag !== undefined || filter.updatedSince !== undefined || filter.unreviewedOnly;
+    const postFilters =
+      filter.tag !== undefined || filter.updatedSince !== undefined || filter.unreviewedOnly || filter.expiringOnly;
     const { hits } = await searchNotes(this.rt.db, this.rt.embedder, this.userId, {
       queries: opts.queries,
       category: opts.category,
+      includeExpired: opts.includeExpired,
       limit: postFilters ? 200 : limit,
     });
     return (await this.rankedHeaders(hits, filter)).slice(0, limit);
@@ -461,8 +720,36 @@ export class NotesService {
       const srcFm = readFrontmatter(src, { title: defaultTitle(from), category: categoryOf(from) });
       const dstFm = readFrontmatter(dst, { title: defaultTitle(into), category: categoryOf(into) });
 
-      const moved = listEntries(src);
-      for (const e of moved) appendEntry(dst, { date: e.date, type: e.type, text: e.text });
+      // Entries keep their ^ids (ids from notes_search/notes_recent stay valid); only an id `into` already uses is
+      // replaced. An entry whose text `into` already has word for word is dropped as a duplicate.
+      const dstTexts = new Set(listEntries(dst).map(e => e.text.trim()));
+      const usedIds = await this.usedEntryIds();
+      let movedEntries = 0;
+      let skippedDuplicates = 0;
+      const renamedIds: { from: string; to: string }[] = [];
+      for (const e of listEntries(src)) {
+        if (dstTexts.has(e.text.trim())) {
+          skippedDuplicates++;
+          continue;
+        }
+        const id = appendEntry(
+          dst,
+          {
+            date: e.date,
+            type: e.type,
+            text: e.text,
+            id: e.id,
+            basedOn: e.basedOn,
+            expiresWhen: e.expiresWhen,
+            expired: e.expired,
+          },
+          usedIds,
+        );
+        if (e.id && id !== e.id) renamedIds.push({ from: e.id, to: id });
+        dstTexts.add(e.text.trim());
+        movedEntries++;
+      }
+      if (!dstFm.expiresWhen && srcFm.expiresWhen) setFrontmatterScalar(dst, 'expires', srcFm.expiresWhen);
 
       const dstTitle = dstFm.title.trim().toLowerCase();
       const aliases = mergeUnique(
@@ -490,7 +777,8 @@ export class NotesService {
       await this.store.write(into, serializeNote(dst));
       await this.store.remove(from);
       await this.indexAfterWrite(from, into);
-      return { into, from, movedEntries: moved.length, aliases };
+      const result: MergeResult = { into, from, movedEntries, skippedDuplicates, aliases };
+      return Object.assign(result, omitUndefined({ renamedIds: renamedIds.length ? renamedIds : undefined }));
     });
   }
 
@@ -542,6 +830,44 @@ export class NotesService {
     return listEntries(parseNote(content));
   }
 
+  /** Every entry id the user's notes use, so a new id is unique across notes (`basedOn` refers to bare ids). */
+  private async usedEntryIds(): Promise<string[]> {
+    const res = await this.rt.db.query<{ entry_key: string }>(
+      `SELECT DISTINCT e.entry_key FROM entries e JOIN notes n ON n.id = e.note_id WHERE n.user_id = $1`,
+      [this.userId],
+    );
+    return res.rows.map(r => r.entry_key);
+  }
+
+  /** `{ path, affectedEntries, warning? }`: the entries whose `basedOn` names one of `ids`. */
+  private async withDependents(path: string, ids: string[]): Promise<EntryChangeResult> {
+    const affectedEntries = await this.dependentsOf(ids);
+    const result: EntryChangeResult = { path, affectedEntries };
+    return Object.assign(
+      result,
+      omitUndefined({ warning: affectedEntries.length ? dependentsWarning(affectedEntries.length) : undefined }),
+    );
+  }
+
+  /** Non-expired entries (in any note) whose `basedOn` lists one of `ids`. */
+  async dependentsOf(ids: string[]): Promise<DependentEntry[]> {
+    if (ids.length === 0) return [];
+    const res = await this.rt.db.query<{ path: string; id: string; text: string; based_on: string[] }>(
+      `SELECT n.path, e.entry_key AS id, e.text, e.based_on
+       FROM entries e JOIN notes n ON n.id = e.note_id
+       WHERE n.user_id = $1 AND e.based_on && $2::text[] AND e.expired_on IS NULL AND n.expired_on IS NULL
+       ORDER BY n.path, e.id`,
+      [this.userId, ids],
+    );
+    const wanted = new Set(ids);
+    return res.rows.map(r => ({
+      path: r.path,
+      id: r.id,
+      text: r.text,
+      basedOn: r.based_on.filter(b => wanted.has(b)),
+    }));
+  }
+
   /** Headers for search hits, in rank order, with score and matchedBy; the filter drops the rest. */
   private async rankedHeaders(hits: SearchHit[], filter: HeaderFilter): Promise<NoteHeader[]> {
     if (hits.length === 0) return [];
@@ -590,3 +916,4 @@ export class NotesService {
 }
 
 export { ENTRY_TYPES };
+export type { ExpiryCandidate };

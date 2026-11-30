@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DEFAULT_ENTRY_TYPE, ENTRY_TYPES } from '@my-hub/notes';
-import { currentDateString, isIsoDateStr } from '@my-hub/shared/utils';
+import { currentDateString, isIsoDateStr, omitUndefined } from '@my-hub/shared/utils';
 import { yyyyMmDdSchema } from '../../shared/schemas';
 import { toolResponse } from '../../shared/toolsUtils';
 import type { ToolHandler } from '../../shared/types';
@@ -16,6 +16,20 @@ const entryIdSchema = z
   .min(1)
   .describe('Entry id (the ^id of the line, without the caret), as returned in search results.');
 
+const expiresWhenSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(300)
+  .describe(
+    'Free-text condition that makes this obsolete, e.g. "Alex buys a mini PC", "voucher used or after 2026-12-31", ' +
+      '"car sold". Write dates as YYYY-MM-DD: once that date passes the item counts as stale.',
+  );
+const includeExpiredSchema = z
+  .boolean()
+  .optional()
+  .describe('Also return expired (archived) notes and entries. Default false: they are hidden.');
+
 const ENTRY_TYPE_HELP = 'note (anything general) | idea | fact | verdict (was it good?) | contact | price | how-to.';
 
 // ---- notes_search -------------------------------------------------------------
@@ -28,6 +42,7 @@ export const SearchNotesSchema = z.object({
     .describe('2-4 phrasings of the same question: English synonyms and broader or narrower terms, no translations.'),
   category: z.string().trim().optional().describe('Restrict to one category folder.'),
   limit: z.number().int().min(1).max(20).optional().describe('Notes to return. Default 5.'),
+  includeExpired: includeExpiredSchema,
 });
 
 export const searchNotesTool: ToolHandler<typeof SearchNotesSchema.shape> = async (input, { userId }) => {
@@ -77,6 +92,26 @@ export const RememberSchema = z.object({
     .refine(isIsoDateStr, 'Must be a real calendar date (YYYY-MM-DD)')
     .optional()
     .describe('When it happened (YYYY-MM-DD). Defaults to today.'),
+  expiresWhen: expiresWhenSchema
+    .optional()
+    .describe(
+      'Condition that makes THIS entry obsolete. Set it for temporary facts: candidates, listings, vouchers, ' +
+        'offers, plans. E.g. "voucher used or after 2026-12-31". Dates as YYYY-MM-DD.',
+    ),
+  noteExpiresWhen: expiresWhenSchema
+    .optional()
+    .describe(
+      'Condition that makes the WHOLE note obsolete (a candidates list, a plan), e.g. "Alex buys a mini PC". Set ' +
+        'on the note, new or existing.',
+    ),
+  basedOn: z
+    .array(entryIdSchema)
+    .max(10)
+    .optional()
+    .describe(
+      'Ids of the entries this fact was derived from (a total from a salary entry, a choice from a comparison). ' +
+        'When one of them is later corrected or deleted, this entry is returned as affected so it can be fixed too.',
+    ),
 });
 
 export const rememberTool: ToolHandler<typeof RememberSchema.shape> = async (input, { userId, timezone }) => {
@@ -91,15 +126,21 @@ export const EditEntrySchema = z.object({
   entryId: entryIdSchema,
   text: z.string().trim().min(1).optional().describe('New text for the line (one line).'),
   type: z.enum(ENTRY_TYPES).optional().describe(`New type. ${ENTRY_TYPE_HELP}`),
+  expiresWhen: expiresWhenSchema
+    .nullable()
+    .optional()
+    .describe('Set the entry\'s expiry condition (e.g. "offer ends 2026-12-15"); null clears it.'),
 });
 
 // The service throws a UserInputError (a tool error) when neither text nor type is given.
 export const editEntryTool: ToolHandler<typeof EditEntrySchema.shape> = async (
-  { path, entryId, text, type },
+  { path, entryId, text, type, expiresWhen },
   { userId, timezone },
 ) =>
   toolResponse(
-    await (await notesFor(userId)).editEntry(path, entryId, { text, type }, { today: currentDateString(timezone) }),
+    await (
+      await notesFor(userId)
+    ).editEntry(path, entryId, omitUndefined({ text, type, expiresWhen }), { today: currentDateString(timezone) }),
   );
 
 export const DeleteEntrySchema = z.object({ path: pathSchema, entryId: entryIdSchema });
@@ -117,14 +158,88 @@ export const AddAliasSchema = z.object({
 export const addAliasTool: ToolHandler<typeof AddAliasSchema.shape> = async ({ path, alias }, { userId, timezone }) =>
   toolResponse(await (await notesFor(userId)).addAlias(path, alias, { today: currentDateString(timezone) }));
 
+export const RemoveAliasSchema = z.object({
+  path: pathSchema,
+  alias: z.string().trim().min(1).describe('The alias to remove (case and accents ignored).'),
+});
+
+export const removeAliasTool: ToolHandler<typeof RemoveAliasSchema.shape> = async (
+  { path, alias },
+  { userId, timezone },
+) => toolResponse(await (await notesFor(userId)).removeAlias(path, alias, { today: currentDateString(timezone) }));
+
+export const RemoveTagSchema = z.object({
+  path: pathSchema,
+  tag: z.string().trim().min(1).describe('The note-level tag to remove (with or without #, case ignored).'),
+});
+
+export const removeTagTool: ToolHandler<typeof RemoveTagSchema.shape> = async ({ path, tag }, { userId, timezone }) =>
+  toolResponse(await (await notesFor(userId)).removeTag(path, tag, { today: currentDateString(timezone) }));
+
+// ---- notes_move -------------------------------------------------------------------
+
+export const MoveNoteSchema = z.object({
+  path: pathSchema,
+  newCategory: z
+    .string()
+    .trim()
+    .min(1)
+    .describe('Target category folder: an existing one from notes_browse `categories` when one fits.'),
+});
+
+export const moveNoteTool: ToolHandler<typeof MoveNoteSchema.shape> = async ({ path, newCategory }, { userId }) =>
+  toolResponse(await (await notesFor(userId)).move(path, newCategory));
+
+// ---- notes_set_expiry / notes_check_expiry / notes_expire ---------------------------
+
+export const SetExpirySchema = z.object({
+  path: pathSchema,
+  entryId: entryIdSchema.optional().describe('The entry to set the condition on. Omit for the whole note.'),
+  expiresWhen: expiresWhenSchema.nullable().describe('The condition; null removes it.'),
+});
+
+export const setExpiryTool: ToolHandler<typeof SetExpirySchema.shape> = async (
+  { path, entryId, expiresWhen },
+  { userId, timezone },
+) =>
+  toolResponse(
+    await (await notesFor(userId)).setExpiry(path, entryId, expiresWhen, { today: currentDateString(timezone) }),
+  );
+
+export const CheckExpirySchema = z.object({
+  event: z
+    .string()
+    .trim()
+    .min(1)
+    .describe('What just happened, in English, e.g. "I bought a mini PC", "sold the RAV4", "used the Miele voucher".'),
+  limit: z.number().int().min(1).max(20).optional().describe('Candidates to return. Default 5.'),
+});
+
+export const checkExpiryTool: ToolHandler<typeof CheckExpirySchema.shape> = async ({ event, limit }, { userId }) => {
+  const candidates = await (await notesFor(userId)).checkExpiry(event, omitUndefined({ limit }));
+  return toolResponse({ count: candidates.length, candidates });
+};
+
+export const ExpireSchema = z.object({
+  path: pathSchema,
+  entryId: entryIdSchema.optional().describe('The entry to expire. Omit to expire the whole note.'),
+  reason: z.string().trim().min(1).max(300).describe('Why it no longer applies, e.g. "bought a NUC8 on 2026-11-28".'),
+});
+
+export const expireTool: ToolHandler<typeof ExpireSchema.shape> = async (
+  { path, entryId, reason },
+  { userId, timezone },
+) => toolResponse(await (await notesFor(userId)).expire(path, entryId, reason, { today: currentDateString(timezone) }));
+
 // ---- notes_recent / notes_browse -------------------------------------------------
 
 export const RecentSchema = z.object({
   limit: z.number().int().min(1).max(50).optional().describe('How many entries. Default 10.'),
+  includeExpired: includeExpiredSchema,
 });
 
-export const recentNotesTool: ToolHandler<typeof RecentSchema.shape> = async ({ limit }, { userId }) =>
-  toolResponse({ entries: await (await notesFor(userId)).recent(limit ?? 10) });
+export const recentNotesTool: ToolHandler<typeof RecentSchema.shape> = async ({ limit, includeExpired }, { userId }) =>
+  toolResponse({ entries: await (await notesFor(userId)).recent(limit ?? 10, omitUndefined({ includeExpired })) });
 
 export const BrowseNotesSchema = z.object({
   queries: z
@@ -139,6 +254,14 @@ export const BrowseNotesSchema = z.object({
   tag: z.string().trim().optional().describe('Only notes with this tag.'),
   updatedSince: yyyyMmDdSchema.optional().describe('Only notes updated on or after this date (YYYY-MM-DD).'),
   unreviewedOnly: z.boolean().optional().describe('Only notes not yet checked by a duplicate review.'),
+  expiringOnly: z
+    .boolean()
+    .optional()
+    .describe(
+      'Only notes with an active `expiresWhen` condition (on the note or an entry). For a clean-up: notes_read ' +
+        'them, judge each condition yourself, then notes_expire what the user confirms.',
+    ),
+  includeExpired: includeExpiredSchema,
   limit: z.number().int().min(1).max(200).optional().describe('Headers to return. Default 50.'),
 });
 

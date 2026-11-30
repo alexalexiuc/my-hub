@@ -55,6 +55,8 @@ describe('markdown parser', () => {
       aliases: ['rug cleaning', 'covoare', 'curățare covoare', 'химчистка ковров'],
       updated: '2026-11-21',
       reviewed: true,
+      expiresWhen: null,
+      expired: null,
     });
   });
 
@@ -212,5 +214,57 @@ describe('markdown parser', () => {
   it('does not treat a line with an impossible calendar date as an entry', () => {
     const note = parseNote('---\ntitle: X\n---\n- 2026-02-30 [fact] nope\n- 2026-02-28 [fact] ok\n');
     expect(listEntries(note).map(e => e.date)).toEqual(['2026-02-28']);
+  });
+
+  it('parses basedOn, expires and expired fields off the end of an entry line and round-trips them', () => {
+    const line =
+      '- 2026-11-20 [price] NUC8 for 3,000 MDL #nuc [basedOn:: ab12, cd34] [expires:: Alex buys a mini PC] ' +
+      '[expired:: 2026-11-28 bought a NUC] ^ef56';
+    const text = `---\ntitle: X\nexpires: voucher used or after 2026-12-31\nexpired: 2026-11-28 sold\n---\n${line}\n`;
+    const note = parseNote(text);
+    expect(serializeNote(note)).toBe(text);
+    expect(listEntries(note)[0]).toMatchObject({
+      text: 'NUC8 for 3,000 MDL #nuc',
+      tags: ['nuc'],
+      id: 'ef56',
+      basedOn: ['ab12', 'cd34'],
+      expiresWhen: 'Alex buys a mini PC',
+      expired: { date: '2026-11-28', reason: 'bought a NUC' },
+    });
+    expect(readFrontmatter(note, { title: 'x', category: 'y' })).toMatchObject({
+      expiresWhen: 'voucher used or after 2026-12-31',
+      expired: { date: '2026-11-28', reason: 'sold' },
+    });
+  });
+
+  it('writes the fields back in a fixed order and keeps them through an edit', () => {
+    const note = parseNote('');
+    const id = appendEntry(note, {
+      date: '2026-11-20',
+      type: 'fact',
+      text: 'Offer',
+      basedOn: ['ab12'],
+      expiresWhen: 'offer [ends] after 2026-12-01',
+    });
+    expect(note.body.at(-1)!.raw).toBe(
+      `- 2026-11-20 [fact] Offer [basedOn:: ab12] [expires:: offer (ends) after 2026-12-01] ^${id}`,
+    );
+    replaceEntry(note, id, { text: 'Offer, 10% off', expired: { date: '2026-12-02', reason: 'ended' } });
+    expect(listEntries(note)[0]).toMatchObject({
+      text: 'Offer, 10% off',
+      basedOn: ['ab12'],
+      expiresWhen: 'offer (ends) after 2026-12-01',
+      expired: { date: '2026-12-02', reason: 'ended' },
+    });
+    replaceEntry(note, id, { expiresWhen: null });
+    expect(listEntries(note)[0]!.expiresWhen).toBeNull();
+  });
+
+  it('keeps a given id unless the note already uses it', () => {
+    const note = parseNote('- 2026-01-01 [fact] a ^ab12\n');
+    expect(appendEntry(note, { date: '2026-01-02', type: 'fact', text: 'b', id: 'cd34' })).toBe('cd34');
+    const renamed = appendEntry(note, { date: '2026-01-03', type: 'fact', text: 'c', id: 'ab12' }, ['zz99']);
+    expect(renamed).not.toBe('ab12');
+    expect(listEntries(note).map(e => e.id)).toEqual(['ab12', 'cd34', renamed]);
   });
 });

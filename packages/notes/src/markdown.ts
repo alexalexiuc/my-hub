@@ -10,6 +10,9 @@ export const DEFAULT_ENTRY_TYPE: EntryType = 'note';
 const ENTRY_RE = /^- (\d{4}-\d{2}-\d{2}) \[([^\]\s]+)\] (.*?)(?: \^([a-z0-9]{2,16}))?\s*$/;
 const TAG_RE = /(?:^|\s)#([\p{L}\p{N}_-]+)/gu;
 const KEY_LINE_RE = /^([A-Za-z_][\w-]*):(?:\s*(.*))?$/;
+/** A trailing Dataview-style inline field of an entry line: ` [basedOn:: …]`, ` [expires:: …]`, ` [expired:: …]`. */
+const FIELD_RE = /\s*\[(basedOn|expires|expired):: ([^\]]*)\]$/;
+const EXPIRED_RE = /^(\d{4}-\d{2}-\d{2})(?:\s+(.*))?$/;
 
 /** One `- YYYY-MM-DD [type] text #tags ^id` line. `raw` is the exact original line. */
 export interface EntryLine {
@@ -22,6 +25,18 @@ export interface EntryLine {
   tags: string[];
   /** The `^id`, or null for hand-written lines that have none yet. */
   id: string | null;
+  /** `[basedOn:: a, b]`: ids of the entries this one was derived from. */
+  basedOn: string[];
+  /** `[expires:: …]`: free-text condition that makes the entry obsolete. */
+  expiresWhen: string | null;
+  /** `[expired:: YYYY-MM-DD reason]`: set once the entry was archived. */
+  expired: Expired | null;
+}
+
+/** When and why an entry or note was archived. */
+export interface Expired {
+  date: string;
+  reason: string;
 }
 
 /** Any other body line (description, blank line, comment, a malformed bullet...). Preserved verbatim. */
@@ -40,6 +55,10 @@ export interface Frontmatter {
   updated: string | null;
   /** False only when the file says `reviewed: false` (a note created by `remember` that no review pass has seen). */
   reviewed: boolean;
+  /** `expires:` — condition that makes the whole note obsolete. */
+  expiresWhen: string | null;
+  /** `expired: YYYY-MM-DD reason` — the whole note is archived. */
+  expired: Expired | null;
 }
 
 /**
@@ -143,9 +162,31 @@ function parseBodyLine(raw: string): BodyLine {
   const m = ENTRY_RE.exec(raw);
   // A calendar-invalid date (2026-02-30) is not an entry: it stays free text and can never reach the date column.
   if (!m || !isIsoDateStr(m[1]!)) return { kind: 'text', raw };
-  const [, date, type, text, id] = m;
-  const tags = [...(text ?? '').matchAll(TAG_RE)].map(t => t[1]!.toLowerCase());
-  return { kind: 'entry', raw, date: date!, type: type!, text: text!, tags, id: id ?? null };
+  const [, date, type, , id] = m;
+  let text = m[3] ?? '';
+  let basedOn: string[] = [];
+  let expiresWhen: string | null = null;
+  let expired: Expired | null = null;
+  for (let f = FIELD_RE.exec(text); f; f = FIELD_RE.exec(text)) {
+    const value = f[2]!.trim();
+    if (f[1] === 'basedOn') basedOn = value.split(/[\s,]+/).filter(Boolean);
+    else if (f[1] === 'expires') expiresWhen = value || null;
+    else expired = parseExpired(value);
+    text = text.slice(0, f.index);
+  }
+  const tags = [...text.matchAll(TAG_RE)].map(t => t[1]!.toLowerCase());
+  return { kind: 'entry', raw, date: date!, type: type!, text, tags, id: id ?? null, basedOn, expiresWhen, expired };
+}
+
+/** Parses `YYYY-MM-DD reason` (the stored form of an expiry). Null when it does not start with a date. */
+function parseExpired(value: string): Expired | null {
+  const m = EXPIRED_RE.exec(value.trim());
+  return m && isIsoDateStr(m[1]!) ? { date: m[1]!, reason: (m[2] ?? '').trim() } : null;
+}
+
+/** One-line text that is safe inside a `[field:: …]` (brackets become parentheses). */
+export function fieldValue(value: string): string {
+  return oneLine(value).replace(/\[/g, '(').replace(/\]/g, ')');
 }
 
 /** Joins the parsed lines back into file text. Unedited notes round-trip exactly. */
@@ -182,6 +223,8 @@ export function readFrontmatter(note: ParsedNote, fallback: { title: string; cat
     aliases: list('aliases'),
     updated: unquote(data.get('updated') ?? '') || null,
     reviewed: unquote(data.get('reviewed') ?? '') !== 'false',
+    expiresWhen: unquote(data.get('expires') ?? '') || null,
+    expired: parseExpired(unquote(data.get('expired') ?? '')),
   };
 }
 
@@ -198,6 +241,27 @@ export function setFrontmatterKey(note: ParsedNote, key: string, value: string):
     lines.splice(idx, end - idx, next);
   }
   note.hasFrontmatter = true;
+}
+
+/** Removes one top-level frontmatter key (and its block list). No-op when absent. */
+export function removeFrontmatterKey(note: ParsedNote, key: string): void {
+  const lines = note.frontmatterLines;
+  const idx = lines.findIndex(l => KEY_LINE_RE.exec(l)?.[1] === key);
+  if (idx === -1) return;
+  let end = idx + 1;
+  while (end < lines.length && /^\s+-\s+/.test(lines[end]!)) end++;
+  lines.splice(idx, end - idx);
+}
+
+/** Sets (or, with null, removes) a scalar frontmatter key, quoting the value when YAML needs it. */
+export function setFrontmatterScalar(note: ParsedNote, key: string, value: string | null): void {
+  if (value === null) removeFrontmatterKey(note, key);
+  else setFrontmatterKey(note, key, quoteIfNeeded(oneLine(value)));
+}
+
+/** The stored form of an expiry: `YYYY-MM-DD reason`. */
+export function formatExpired(expired: Expired): string {
+  return `${expired.date}${expired.reason ? ` ${fieldValue(expired.reason)}` : ''}`;
 }
 
 /** Writes a list-valued frontmatter key in inline form (`[a, b]`). */
@@ -229,9 +293,22 @@ export function bodyText(note: ParsedNote): string {
     .join('\n');
 }
 
-/** Formats an entry line. `text` must be a single line. */
-function formatEntryLine(entry: { date: string; type: string; text: string; id: string }): string {
-  return `- ${entry.date} [${entry.type}] ${entry.text.replace(/\s*\n\s*/g, ' ').trim()} ^${entry.id}`;
+/** The optional parts of an entry line besides its text. */
+export interface EntryFields {
+  basedOn?: string[];
+  expiresWhen?: string | null;
+  expired?: Expired | null;
+}
+
+/** Formats an entry line: `- date [type] text [basedOn:: …] [expires:: …] [expired:: …] ^id`. */
+function formatEntryLine(entry: { date: string; type: string; text: string; id: string } & EntryFields): string {
+  const parts = [`- ${entry.date} [${entry.type}] ${entry.text.replace(/\s*\n\s*/g, ' ').trim()}`];
+  const basedOn = (entry.basedOn ?? []).map(id => id.replace(/[^a-z0-9]/gi, '').toLowerCase()).filter(Boolean);
+  if (basedOn.length) parts.push(`[basedOn:: ${[...new Set(basedOn)].join(', ')}]`);
+  const expires = entry.expiresWhen ? fieldValue(entry.expiresWhen) : '';
+  if (expires) parts.push(`[expires:: ${expires}]`);
+  if (entry.expired) parts.push(`[expired:: ${formatExpired(entry.expired)}]`);
+  return `${parts.join(' ')} ^${entry.id}`;
 }
 
 /** Random short id (4 lowercase alphanumerics) not present in `taken`, Obsidian block-reference style. */
@@ -247,10 +324,17 @@ export function newEntryId(taken: Iterable<string>): string {
   }
 }
 
-/** Appends an entry line after the last entry (or at the end of the body). Returns the new line's id. */
-export function appendEntry(note: ParsedNote, entry: { date: string; type: string; text: string }): string {
-  const taken = listEntries(note).map(e => e.id ?? e.key);
-  const id = newEntryId(taken);
+/**
+ * Appends an entry line after the last entry (or at the end of the body). Returns the line's id: `entry.id` when
+ * given and not already used in this note, else a new one that also avoids `alsoAvoid` (ids used elsewhere).
+ */
+export function appendEntry(
+  note: ParsedNote,
+  entry: { date: string; type: string; text: string; id?: string | null } & EntryFields,
+  alsoAvoid: Iterable<string> = [],
+): string {
+  const inNote = new Set(listEntries(note).map(e => e.id ?? e.key));
+  const id = entry.id && !inNote.has(entry.id) ? entry.id : newEntryId([...inNote, ...alsoAvoid]);
   const raw = formatEntryLine({ ...entry, id });
   const parsed = parseBodyLine(raw);
   // Drop trailing blank lines so entries stay contiguous, then append.
@@ -260,8 +344,12 @@ export function appendEntry(note: ParsedNote, entry: { date: string; type: strin
   return id;
 }
 
-/** Replaces one entry line (matched by key) with new text and/or type. Returns false when not found. */
-export function replaceEntry(note: ParsedNote, key: string, patch: { text?: string; type?: string }): boolean {
+/** Replaces one entry line (matched by key). Fields left undefined keep their value. Returns false when not found. */
+export function replaceEntry(
+  note: ParsedNote,
+  key: string,
+  patch: { text?: string; type?: string } & EntryFields,
+): boolean {
   const entries = listEntries(note);
   const target = entries.find(e => e.key === key);
   if (!target) return false;
@@ -271,6 +359,9 @@ export function replaceEntry(note: ParsedNote, key: string, patch: { text?: stri
       date: target.date,
       type: patch.type ?? target.type,
       text: patch.text ?? target.text,
+      basedOn: patch.basedOn ?? target.basedOn,
+      expiresWhen: patch.expiresWhen === undefined ? target.expiresWhen : patch.expiresWhen,
+      expired: patch.expired === undefined ? target.expired : patch.expired,
       id,
     }),
   );
@@ -294,6 +385,7 @@ export function createNoteText(meta: {
   updated: string;
   /** Pass false to mark the note as awaiting a duplicate review. */
   reviewed?: boolean;
+  expiresWhen?: string | null;
 }): string {
   const lines = [
     '---',
@@ -303,6 +395,7 @@ export function createNoteText(meta: {
     `aliases: [${meta.aliases.map(quoteIfNeeded).join(', ')}]`,
     `updated: ${meta.updated}`,
     ...(meta.reviewed === false ? ['reviewed: false'] : []),
+    ...(meta.expiresWhen ? [`expires: ${quoteIfNeeded(oneLine(meta.expiresWhen))}`] : []),
     '---',
     '',
   ];

@@ -106,7 +106,9 @@ updated: 2026-11-21
 
 Rules:
 
-- Entry line: `- YYYY-MM-DD [type] text #optional-tags ^id`
+- Entry line: `- YYYY-MM-DD [type] text #optional-tags [basedOn:: id, id] [expires:: condition] [expired:: YYYY-MM-DD reason] ^id`
+  (the three Dataview-style fields are optional, written in that order, and not part of the indexed text).
+- Note-level expiry in the frontmatter: `expires: <condition>` and, once archived, `expired: YYYY-MM-DD reason`.
 - `type` ∈ `note | idea | fact | verdict | contact | price | how-to` (fixed list for now, see §13; `note` is the default).
 - `^id` = short stable random ID (Obsidian block-ref style), unique within the file, so entries can be edited/deleted precisely.
 - Free-form text between frontmatter and entries (e.g. a short description) is allowed and should be preserved and indexed, but Claude only appends or edits single entry lines. It never rewrites a whole file.
@@ -557,3 +559,22 @@ the `push` command are gone; the earlier git sections above are historical.
   note is visible and cheap to merge later. Re-run `bench:resolve` (review-suggestion recall) and `bench:lists` when the model or search changes.
 
 _Changed 2026-11-23:_ notes are English-only, and the full-text leg now uses the `'english'` config (stemming, stopwords) instead of `'simple'`; `SCHEMA_VERSION` 4 rebuilds the disposable index on the next start. The `'simple'` / RO-RU-EN wording in §2, §6 and §8 is superseded.
+
+### Expiry, moves and provenance (2026-11-28)
+
+- Schema version 5: `entries` gains `based_on`, `expires_when`, `expired_on`, `expired_reason`; `notes` gains the
+  note-level expiry columns; new `conditions` table (one row per active condition, `entry_key = '_note'` for a
+  note-level one) with the condition, its context (condition + note title + aliases), the earliest YYYY-MM-DD date
+  in it, an English tsvector and an embedding. The version bump rebuilds the index from the files on deploy.
+- ~~`notes_check_expiry` legs: vector similarity ≥ 0.84, English full text, and due date < today.~~ Superseded below.
+- `notes_move` renames the `notes` row in place, so entry rows and embeddings are kept.
+- `notes_merge` keeps entry ids; new ids avoid every id the user already has, so a bare id in `basedOn` resolves
+  across notes.
+
+_Changed 2026-11-28 (later):_ the model judges conditions, the server never does. Whether "Alex buys a mini PC" is
+resolved by "I picked up a Beelink yesterday" can't be decided by a similarity threshold or a date parser, so:
+`notes_check_expiry` returns the closest active conditions as `candidates` (shared words first, then cosine; no
+threshold, no `matchedBy`, no due date, default 5), and Claude judges them against the conversation and today's date;
+search hits and browse headers carry `expiresWhen` so Claude judges a condition whenever it sees one; `notes_browse`
+`staleOnly` (passed dates, 90-day prices) is replaced by `expiringOnly` (any active condition). Expiring still needs
+the user's confirmation. Schema version 6 drops `conditions.due_date`.

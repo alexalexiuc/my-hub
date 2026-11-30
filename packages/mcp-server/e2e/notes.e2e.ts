@@ -39,6 +39,8 @@ describe('notes — remember, search and edit', () => {
   const runId = Date.now().toString(36);
   const subject = `E2e carpet cleaning zq${runId}`;
   const created: { path: string; entryId: string }[] = [];
+  /** Notes outside `created` (moved ones), purged in afterAll. */
+  const movedPaths: string[] = [];
 
   async function call<T>(name: string, args: Record<string, unknown>): Promise<T> {
     const result = await client.callTool({ name, arguments: args });
@@ -60,13 +62,15 @@ describe('notes — remember, search and edit', () => {
     const { baseUrl } = getE2eEnv();
     client = await createMcpClient(baseUrl, '/notes/mcp', await generateToken());
     // Leftovers of an aborted run (on a persistent stack) would push this run's notes out of the paged lists.
-    const { notes } = await call<{ notes: Header[] }>('notes_browse', { category: 'e2e', limit: 200 });
-    for (const n of notes) await purgeNote(n.path);
+    for (const category of ['e2e', 'e2emoved']) {
+      const { notes } = await call<{ notes: Header[] }>('notes_browse', { category, limit: 200, includeExpired: true });
+      for (const n of notes) await purgeNote(n.path);
+    }
   });
 
   afterAll(async () => {
     try {
-      for (const path of new Set(created.map(e => e.path))) await purgeNote(path);
+      for (const path of new Set([...created.map(e => e.path), ...movedPaths])) await purgeNote(path);
     } finally {
       await client.close();
     }
@@ -81,7 +85,13 @@ describe('notes — remember, search and edit', () => {
     expect(tools.map(t => t.name).sort()).toEqual(
       [
         'notes_add_alias',
+        'notes_check_expiry',
         'notes_delete_entry',
+        'notes_expire',
+        'notes_move',
+        'notes_remove_alias',
+        'notes_remove_tag',
+        'notes_set_expiry',
         'notes_edit_entry',
         'notes_browse',
         'notes_mark_reviewed',
@@ -208,6 +218,53 @@ describe('notes — remember, search and edit', () => {
     expect(reviewed.reviewed).toEqual([created[0]!.path]);
     const after = await call<{ notes: Header[] }>('notes_browse', { category: 'e2e', unreviewedOnly: true });
     expect(after.notes.map(n => n.path)).not.toContain(created[0]!.path);
+  });
+
+  it('moves a note, keeps ids and basedOn, and expires it after a matching event', async () => {
+    const base = await call<Saved>('notes_remember', {
+      subject: `E2e mini PC zq${runId}`,
+      text: `NUC8 candidate (${runId})`,
+      type: 'price',
+      category: 'e2e',
+      aliases: [`e2e nuc zq${runId}`],
+      noteExpiresWhen: `Alex buys a mini PC zq${runId}`,
+    });
+    const derived = await call<Saved>('notes_remember', {
+      path: base.path,
+      subject: `E2e mini PC zq${runId}`,
+      text: `Best value of the candidates (${runId})`,
+      basedOn: [base.entryId],
+    });
+    const moved = await call<{ to: string; category: string }>('notes_move', {
+      path: base.path,
+      newCategory: 'e2emoved',
+    });
+    expect(moved.category).toBe('e2emoved');
+    movedPaths.push(moved.to);
+
+    const found = await call<{ candidates: { path: string; condition: string }[] }>('notes_check_expiry', {
+      event: `I bought a mini PC zq${runId}`,
+    });
+    expect(found.candidates.map(m => m.path)).toContain(moved.to);
+
+    const edit = await call<{ affectedEntries: { id: string }[] }>('notes_edit_entry', {
+      path: moved.to,
+      entryId: base.entryId,
+      text: `NUC8 candidate, 3,000 MDL (${runId})`,
+    });
+    expect(edit.affectedEntries.map(e => e.id)).toEqual([derived.entryId]);
+
+    await call('notes_expire', { path: moved.to, reason: 'bought one' });
+    const hidden = await call<{ notes: Header[] }>('notes_browse', { category: 'e2emoved' });
+    expect(hidden.notes.map(n => n.path)).not.toContain(moved.to);
+    const shown = await call<{ notes: Header[] }>('notes_browse', { category: 'e2emoved', includeExpired: true });
+    expect(shown.notes.map(n => n.path)).toContain(moved.to);
+
+    const removed = await call<{ aliases: string[] }>('notes_remove_alias', {
+      path: moved.to,
+      alias: `e2e nuc zq${runId}`,
+    });
+    expect(removed.aliases).toEqual([]);
   });
 
   it('rejects an unknown note path with a tool error', async () => {

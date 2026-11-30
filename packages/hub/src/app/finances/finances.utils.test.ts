@@ -181,21 +181,37 @@ describe('computePlannedExpenses', () => {
       makeCategoryRow({ id: 2, monthlyTarget: 200, spent: 250, includeInSpendingBudget: true }),
       makeCategoryRow({ id: 3, monthlyTarget: 1000, spent: 1000, includeInSpendingBudget: false }),
     ];
-    expect(computePlannedExpenses(categories)).toEqual({ totalPlanned: 700, spentTowardPlan: 550 });
+    expect(computePlannedExpenses(categories)).toEqual({
+      totalPlanned: 700,
+      spentTowardPlan: 550,
+      remainingPlanned: 200,
+    });
   });
 
   it('treats a null monthlyTarget as 0 for the planned total but still counts its spend', () => {
     const categories = [makeCategoryRow({ id: 1, monthlyTarget: null, spent: 120, includeInSpendingBudget: true })];
-    expect(computePlannedExpenses(categories)).toEqual({ totalPlanned: 0, spentTowardPlan: 120 });
+    expect(computePlannedExpenses(categories)).toEqual({
+      totalPlanned: 0,
+      spentTowardPlan: 120,
+      remainingPlanned: 0,
+    });
+  });
+
+  it('floors remainingPlanned at 0 per category, so overspending never adds to it', () => {
+    const categories = [
+      makeCategoryRow({ id: 1, monthlyTarget: 1000, spent: 5000, includeInSpendingBudget: true }),
+      makeCategoryRow({ id: 2, monthlyTarget: 400, spent: 100, includeInSpendingBudget: true }),
+    ];
+    expect(computePlannedExpenses(categories).remainingPlanned).toBe(300);
   });
 
   it('returns zero totals for an empty or fully excluded category list', () => {
-    expect(computePlannedExpenses([])).toEqual({ totalPlanned: 0, spentTowardPlan: 0 });
+    expect(computePlannedExpenses([])).toEqual({ totalPlanned: 0, spentTowardPlan: 0, remainingPlanned: 0 });
     expect(
       computePlannedExpenses([
         makeCategoryRow({ id: 1, monthlyTarget: 500, spent: 100, includeInSpendingBudget: false }),
       ]),
-    ).toEqual({ totalPlanned: 0, spentTowardPlan: 0 });
+    ).toEqual({ totalPlanned: 0, spentTowardPlan: 0, remainingPlanned: 0 });
   });
 });
 

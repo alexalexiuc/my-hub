@@ -50,6 +50,16 @@ describe('buildDepositSchedule', () => {
     expect(Math.round(schedule.reduce((s, e) => s + e.net, 0) * 100) / 100).toBe(15_040);
   });
 
+  it('pays a full month after a clamped February boundary for a day-29..31 start', () => {
+    for (const startDate of ['2026-11-29', '2026-11-30', '2026-12-31']) {
+      const schedule = buildDepositSchedule({ ...micb, startDate });
+      expect(schedule).toHaveLength(12);
+      expect(schedule.slice(0, -1).every(e => e.gross === 1333.33)).toBe(true);
+      expect(Math.round(schedule.reduce((s, e) => s + e.net, 0) * 100) / 100).toBe(15_040);
+      expect(calculateDepositSummary({ ...micb, startDate }, { asOfDate: startDate }).effectiveNetYield).toBe(7.52);
+    }
+  });
+
   it('pays quarterly', () => {
     const schedule = buildDepositSchedule({ ...micb, payout: 'quarterly' });
     expect(schedule.map(e => e.date)).toEqual(['2027-02-17', '2027-05-17', '2027-08-17', '2027-11-17']);
