@@ -287,7 +287,7 @@ describe('notes — remember, search and edit', () => {
       path: saved.path,
     });
     expect(read.reference.text).toBe(rule);
-    expect(read.reference.about).toMatch(/not facts/i);
+    expect(read.reference.about).toMatch(/not indexed/i);
     expect(read.content).toContain(`> [!reference]\n> ${rule}`);
 
     // The rule's unique word is in no search leg; the entry still is, and its hit flags the block.
