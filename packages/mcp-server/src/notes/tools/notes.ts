@@ -55,10 +55,11 @@ export const searchNotesTool: ToolHandler<typeof SearchNotesSchema.shape> = asyn
 
 export const ReadNoteSchema = z.object({ path: pathSchema });
 
-/** Label sent with a reference block, so Claude treats it as instructions for the note rather than as facts. */
+/** Label sent with a reference block, so Claude treats it as context for the note rather than as saved facts. */
 const REFERENCE_LABEL =
-  'Standing rules / instructions / reference the user attached to this note. Not facts and not searchable: follow ' +
-  'them when answering from, or writing to, this note. Also shown inside `content` as the `> [!reference]` callout.';
+  'Reference text kept with this note but not indexed (never matched by search): e.g. rules, instructions, ' +
+  'background or a template. Context, not saved facts: take it into account, and follow any instructions in it, ' +
+  'when answering from or writing to this note. Also shown inside `content` as the `> [!reference]` callout.';
 
 export const readNoteTool: ToolHandler<typeof ReadNoteSchema.shape> = async ({ path }, { userId }) => {
   const { reference, content } = await (await notesFor(userId)).read(path);
@@ -80,7 +81,7 @@ export const SetReferenceSchema = z.object({
     .max(4000)
     .nullable()
     .describe(
-      'The whole reference block, replacing any existing one. Several lines are fine (Markdown: bullets, short ' +
+      'The whole reference block, replacing any existing one. Several lines are fine (Markdown: bullets, ' +
         'paragraphs, a template). null removes the block.',
     ),
 });

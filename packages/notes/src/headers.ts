@@ -15,7 +15,7 @@ export interface NoteHeader {
   /** Text of the first entry, else the first non-empty body line, else null. */
   firstLine: string | null;
   reviewed: boolean;
-  /** Set only when the note has a reference block (standing rules/instructions): notes_read shows it. */
+  /** Set only when the note has a reference block (unindexed text): notes_read shows it. */
   hasReference?: true;
   /** Set only when the note has a note-level expiry condition. */
   expiresWhen?: string;

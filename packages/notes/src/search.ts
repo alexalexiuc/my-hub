@@ -42,7 +42,7 @@ export interface SearchHit {
   matchedBy: string[];
   /** Best matching entry lines (up to 3). */
   entries: SearchEntry[];
-  /** Set only when the note has a reference block (standing rules/instructions): read it with notes_read. */
+  /** Set only when the note has a reference block (unindexed text): read it with notes_read. */
   hasReference?: true;
 }
 

@@ -270,7 +270,7 @@ describe('notes — remember, search and edit', () => {
     expect(removed.aliases).toEqual([]);
   });
 
-  it('notes_set_reference stores rules that notes_read labels but notes_search never matches', async () => {
+  it('notes_set_reference stores text that notes_read labels but notes_search never matches', async () => {
     const saved = await call<Saved>('notes_remember', {
       subject: `E2e leave zq${runId}`,
       text: `Took 5 days in July zq${runId}`,
@@ -290,7 +290,7 @@ describe('notes — remember, search and edit', () => {
     expect(read.reference.about).toMatch(/not facts/i);
     expect(read.content).toContain(`> [!reference]\n> ${rule}`);
 
-    // The rule's unique word is in no search leg; the entry still is, and its hit flags the rules.
+    // The rule's unique word is in no search leg; the entry still is, and its hit flags the block.
     // (Staging's fake embedder makes the vector legs return neighbours for anything, so only word legs count.)
     const ruleHits = await call<{ hits: Hit[] }>('notes_search', { queries: ['plimsorvate'], category: 'e2e' });
     for (const hit of ruleHits.hits)

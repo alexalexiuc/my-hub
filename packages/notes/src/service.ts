@@ -88,7 +88,7 @@ export interface RememberResult {
   existingCategories?: string[];
   /** Aliases not added because another note already has that name (title or alias). */
   skippedAliases?: { alias: string; ownedBy: string }[];
-  /** Set when the note has a reference block (standing rules): read it with `read` before relying on the note. */
+  /** Set when the note has a reference block (unindexed text): read it with `read` before relying on the note. */
   hasReference?: true;
   timings: { totalMs: number };
 }
@@ -301,7 +301,7 @@ export class NotesService {
     return searchNotes(this.rt.db, this.rt.embedder, this.userId, opts);
   }
 
-  /** The whole file, plus its reference block (standing rules, not facts) pulled out, or null when it has none. */
+  /** The whole file, plus its reference block (unindexed text) pulled out, or null when it has none. */
   async read(path: string): Promise<{ path: string; reference: string | null; content: string }> {
     assertNotePath(path);
     await this.store.init();
@@ -312,7 +312,7 @@ export class NotesService {
   }
 
   /**
-   * Sets, replaces or (null / blank) clears the note's reference block: standing rules or instructions kept in the
+   * Sets, replaces or (null / blank) clears the note's reference block: any text kept in the
    * file, shown by `read`, never embedded or searched. Entries and their ids are untouched.
    */
   async setReference(

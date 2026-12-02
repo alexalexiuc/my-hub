@@ -749,7 +749,7 @@ describe.skipIf(!url)('NotesService (integration, FakeProvider)', () => {
       await svc().expire(r.path, r.entryId, 'year closed');
       expect((await svc().entries(r.path))[0]).toMatchObject({ id: r.entryId, text: 'Took 4 days in July' });
 
-      // The last entry going does not delete a note that still has rules.
+      // The last entry going does not delete a note that still has a reference block.
       expect(await svc().deleteEntry(r.path, r.entryId)).toMatchObject({ noteDeleted: false });
       const kept = await remember('Vacation', 'Took 1 day in August');
 

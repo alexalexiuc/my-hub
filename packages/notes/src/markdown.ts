@@ -308,7 +308,7 @@ function referenceIndexes(note: ParsedNote): Set<number> {
 }
 
 /**
- * The note's reference block: standing rules, instructions or templates that are kept in the file and shown by
+ * The note's reference block: text (rules, instructions, templates, background...) kept in the file and shown by
  * `notes_read` but never indexed. The callout's `> ` prefixes are stripped; a title after the marker becomes the
  * first line; several blocks are joined with a blank line. Null when the note has none (or only empty ones).
  */

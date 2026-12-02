@@ -46,11 +46,12 @@ remember, search, browse, read, edit, merge, move and expire. The Hub has no not
 - **Expiry conditions are free text that Claude judges** ("until Alex buys a mini PC"). The server only finds
   candidates; Claude decides whether a condition is met and asks before expiring. _Rejected:_ a similarity
   threshold, which can't know whether "I picked up a Beelink" means "bought a mini PC".
-- **Notes can carry a reference block that is stored but not searched** (`> [!reference]` callout at the top of
-  the file, set with `notes_set_reference`). Some notes need standing rules or instructions Claude must read when
-  it opens them (how leave pay is calculated, how to log entries); embedded, that text would answer every query
-  about the topic instead of the facts. It is in the file and backups and shown first by `notes_read`, labelled as
-  instructions, and search hits flag the note so Claude reads it. An Obsidian callout keeps it readable and needs
+- **Notes can carry a reference block that is stored but not indexed** (`> [!reference]` callout at the top of
+  the file, set with `notes_set_reference`). Some text belongs with a note and must be seen when it is opened,
+  but would only add noise to search: rules or instructions (how leave pay is calculated, how to log entries),
+  templates, background, pasted reference material. Embedded, it would answer every query about the topic
+  instead of the facts. It is in the file and backups and shown first by `notes_read`, labelled as context rather
+  than saved facts, and search hits flag the note so Claude reads it. An Obsidian callout keeps it readable and needs
   no closing marker. _Rejected:_ a heading section (unclear end), a code fence (renders as code), a frontmatter
   key (multi-line YAML), a sidecar file (two files per note), a `notes_remember` parameter (remember saves one
   fact per call).
@@ -66,7 +67,7 @@ remember, search, browse, read, edit, merge, move and expire. The Hub has no not
 | R-03 | Entry ids are stable (kept through edits, moves and merges where possible).  | Entries cite each other (`basedOn`); a correction finds what depends on it. |
 | R-04 | Expired items stay in the file, hidden from search unless asked.             | History is kept; only current facts get in the way of answers.              |
 | R-05 | Notes are backed up daily to S3; the index is not.                           | The files are the only thing that can't be rebuilt.                         |
-| R-06 | A note's reference block is never indexed (no full-text, trigram or vector). | Rules and instructions would crowd the facts out of search results.         |
+| R-06 | A note's reference block is never indexed (no full-text, trigram or vector). | Text kept out of search on purpose would crowd the facts out of results.    |
 
 ## Open questions
 

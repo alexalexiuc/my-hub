@@ -69,7 +69,7 @@ export class Indexer {
     const category = categoryOf(path);
     const fm = readFrontmatter(note, { title: defaultTitle(path), category });
     const entries = listEntries(note);
-    // The reference block is left out on purpose: rules and instructions would drown the facts in every leg.
+    // The reference block is left out on purpose: it holds text the user chose to keep out of search.
     const body = bodyText(note);
     const hasReference = readReference(note) !== null;
 

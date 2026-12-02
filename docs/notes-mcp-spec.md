@@ -112,7 +112,7 @@ Rules:
 - `type` ∈ `note | idea | fact | verdict | contact | price | how-to` (fixed list for now, see §13; `note` is the default).
 - `^id` = short stable random ID (Obsidian block-ref style), unique within the file, so entries can be edited/deleted precisely.
 - Free-form text between frontmatter and entries (e.g. a short description) is allowed and should be preserved and indexed, but Claude only appends or edits single entry lines. It never rewrites a whole file.
-- Reference block (standing rules, not facts): an Obsidian callout whose first line is `> [!reference]` (optionally
+- Reference block (text kept with the note but not indexed: rules, instructions, templates, background): an Obsidian callout whose first line is `> [!reference]` (optionally
   folded, `[!reference]-`, and titled), running over the following `>` lines. It is kept in the file and returned by
   `notes_read`, but never indexed (see §15, "Reference blocks"). Written above the entries, with a blank line after it:
 
@@ -599,9 +599,10 @@ the user's confirmation. Schema version 6 drops `conditions.due_date`.
 
 ### Reference blocks (2026-12-02)
 
-Groundwork for notes that carry rules as well as facts (Vacation could one day be "rules on top, then lines of taken
-leave"). Rules and instructions are text Claude must see when it opens the note, but embedding them would pollute
-every leg: each query about "leave" or "pay" would hit the rule text instead of the facts.
+A place for any text that belongs with a note and must be seen when it is opened, but should not be indexed: rules or
+instructions, templates, background, pasted reference material. Groundwork for notes that carry rules as well as
+facts (Vacation could one day be "rules on top, then lines of taken leave"); embedding that text would pollute every
+leg: each query about "leave" or "pay" would hit the rule text instead of the facts.
 
 - **Syntax:** an Obsidian callout `> [!reference]`. It renders as a labelled box in Obsidian and as a plain quote
   anywhere else; it ends at the first line that does not start with `>`, so it needs no closing marker; and because
@@ -616,9 +617,9 @@ every leg: each query about "leave" or "pay" would hit the rule text instead of 
 - **Tool:** `notes_set_reference(path, text | null)` replaces the whole block (or removes it). A dedicated tool,
   not a `notes_remember` parameter: remember saves one fact per call, and the rules are written rarely and need
   their own "when / when not" in the description. `notes_read` returns the block first as
-  `reference: { about, text }`, labelled as standing instructions, not facts.
+  `reference: { about, text }`, labelled as context (rules, instructions, background), not saved facts.
 - **Discoverability:** `notes.has_reference` (schema version 7, so the index rebuilds from the files) flags the note in
-  search hits, browse headers and remember results (`hasReference: true`), so Claude reads the rules before
+  search hits, browse headers and remember results (`hasReference: true`), so Claude reads the block before
   answering from or writing to the note even though search never matches them.
 - **Other tools:** move renames the file (block kept); merge joins both blocks into one, `into`'s first; deleting the
   last entry keeps a note that still has a block; expiry and entry ids are unaffected. Backups tar the files, so the
