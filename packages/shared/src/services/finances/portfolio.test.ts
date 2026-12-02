@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPortfolioOverview, buildValueHistory, type SupplyWithLines } from './portfolio';
+import { buildPortfolioOverview, buildPositionPriceSeries, buildValueHistory, type SupplyWithLines } from './portfolio';
 import type { TickerPriceRow } from './tickerPrices';
 import type { FinancePortfolio, FinancePortfolioPosition } from '../../types';
 
@@ -261,5 +261,42 @@ describe('buildValueHistory', () => {
 
   it('returns [] when there are no supplies', () => {
     expect(buildValueHistory([], [positionA], new Map(), new Map(), '2026-01-09')).toEqual([]);
+  });
+});
+
+// ─── buildPositionPriceSeries ─────────────────────────────────────────────────
+
+describe('buildPositionPriceSeries', () => {
+  it('converts closes to the base currency and keeps empty series for unpriced positions', () => {
+    const row = (date: string, close: number, currency: 'EUR' | 'USD'): TickerPriceRow => ({
+      symbol: 'X',
+      date,
+      close,
+      currency,
+      source: 'yahoo',
+    });
+    const series = buildPositionPriceSeries(
+      [
+        { id: 1, yahooSymbol: 'A.DE' },
+        { id: 2, yahooSymbol: 'B' },
+        { id: 3, yahooSymbol: 'C.DE' },
+      ],
+      new Map([
+        ['A.DE', [row('2026-01-02', 10, 'EUR'), row('2026-01-05', 10.5, 'EUR')]],
+        ['B', [row('2026-01-02', 100, 'USD')]],
+      ]),
+      new Map([['USD', 0.9]]),
+    );
+    expect(series).toEqual([
+      {
+        positionId: 1,
+        points: [
+          { date: '2026-01-02', price: 10 },
+          { date: '2026-01-05', price: 10.5 },
+        ],
+      },
+      { positionId: 2, points: [{ date: '2026-01-02', price: 90 }] },
+      { positionId: 3, points: [] },
+    ]);
   });
 });

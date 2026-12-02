@@ -41,6 +41,9 @@ past notes.
   means "consider pulling the next buy forward", −8% is a deep dip.
 - **Prices from Yahoo with a Stooq fallback,** cached per symbol and trading day. Stale prices are marked,
   not hidden.
+- **"Where each buy landed" marks dip buys with a ring, not a fill,** so it reads on any position colour
+  (one is amber). An optional price line traces the daily close behind the buys, downsampled so it reads
+  smooth on a phone while the biggest spikes and drops stay in.
 - **Notes come back with the portfolio** (latest five), so Claude sees past decisions without being asked.
 
 ## Rules

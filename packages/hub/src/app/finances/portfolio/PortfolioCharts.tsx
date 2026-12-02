@@ -1,11 +1,10 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Area,
   AreaChart,
   CartesianGrid,
-  Cell,
   ReferenceDot,
   ReferenceLine,
   ResponsiveContainer,
@@ -16,9 +15,17 @@ import {
   YAxis,
   ZAxis,
 } from 'recharts';
-import { Card, SectionLabel } from '@/components';
-import { drawdownLevel, formatCompact, formatMoney } from '@my-hub/shared/utils';
-import type { PortfolioDrawdown, PortfolioOverview, PositionOverview, SupplyWithLines } from '@my-hub/shared/services';
+import { Card, SectionLabel, Toggle } from '@/components';
+import { apiFetch, readLocalCache, writeLocalCache } from '@/lib/utils';
+import { downsampleLttb, drawdownLevel, formatCompact, formatMoney } from '@my-hub/shared/utils';
+import type {
+  PortfolioDrawdown,
+  PortfolioOverview,
+  PositionOverview,
+  PositionPriceSeries,
+  SupplyWithLines,
+} from '@my-hub/shared/services';
+import type { PositionPriceHistoryResponse } from '@/app/api/finances/portfolio/price-history/route';
 import { tooltipBoxStyle } from '../ui';
 import { drawdownColor, formatDrawdown } from './drawdown.utils';
 import {
@@ -43,6 +50,11 @@ type PortfolioChartsProps = {
 
 const AXIS_TICK = { fill: 'var(--subtle)', fontSize: 9 };
 const DAY_MS = 86_400_000;
+/** Points kept per price line: smooth at panel width, while LTTB still keeps the sharpest spikes and drops. */
+const PRICE_LINE_POINTS = 60;
+const PRICE_LINE_CACHE_KEY = 'finances:portfolio:buy-price-line';
+
+type PricePoint = { t: number; price: number };
 
 /** Stacked cost build-up and per-position buy prices, drawn from the recorded supplies. */
 export function PortfolioCharts({ overview, supplies, drawdown = null }: PortfolioChartsProps) {
@@ -208,9 +220,51 @@ function BuyPricesCard({
   domain,
   ticks,
 }: TimeAxisProps & { overview: PortfolioOverview; supplies: SupplyWithLines[]; drawdown: PortfolioDrawdown | null }) {
+  const [showPrices, setShowPrices] = useState(false);
+  const [series, setSeries] = useState<PositionPriceSeries[] | null>(null);
+  useEffect(() => {
+    setShowPrices(readLocalCache(PRICE_LINE_CACHE_KEY, (v): v is boolean => typeof v === 'boolean') ?? false);
+  }, []);
+  // Fetched on first use only: the line is opt-in and the series is a few hundred points per position.
+  useEffect(() => {
+    if (!showPrices || series) return;
+    apiFetch<PositionPriceHistoryResponse>('/api/finances/portfolio/price-history', { silentToast: true })
+      .then(res => setSeries(res.series))
+      .catch(() => setSeries([]));
+  }, [showPrices, series]);
+  const toggle = (on: boolean) => {
+    setShowPrices(on);
+    writeLocalCache(PRICE_LINE_CACHE_KEY, on);
+  };
+  const linesByPosition = useMemo(
+    () =>
+      new Map(
+        (series ?? []).map(s => [
+          s.positionId,
+          downsampleLttb(
+            s.points.map<PricePoint>(p => ({ t: dateStrToMs(p.date), price: p.price })),
+            PRICE_LINE_POINTS,
+            p => p.t,
+            p => p.price,
+          ),
+        ]),
+      ),
+    [series],
+  );
+  const anyDip =
+    drawdown !== null &&
+    drawdown.buys.some(b => b.dd30 !== null && drawdownLevel(b.dd30, drawdown.thresholds) !== 'neutral');
+  const pct = (fraction: number) => `${Math.round(Math.abs(fraction) * 100)}%`;
+
   return (
     <Card className="p-[14px]">
-      <SectionLabel>Where each buy landed</SectionLabel>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <SectionLabel className="mb-0">Where each buy landed</SectionLabel>
+        <label className="flex items-center gap-2 text-[11px] text-[var(--muted)]">
+          Price line
+          <Toggle checked={showPrices} onChange={toggle} />
+        </label>
+      </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {overview.positions.map((p, i) => (
           <BuyPricePanel
@@ -218,6 +272,7 @@ function BuyPricesCard({
             position={p}
             color={positionColor(i)}
             buys={buyPointsForPosition(supplies, p.positionId)}
+            priceLine={showPrices ? (linesByPosition.get(p.positionId) ?? null) : null}
             drawdown={drawdown}
             currency={overview.portfolio.baseCurrency}
             domain={domain}
@@ -226,8 +281,10 @@ function BuyPricesCard({
         ))}
       </div>
       <p className="mt-2 text-[10px] text-[var(--muted)]">
-        Dot size is the amount of the buy. Dashed line is average cost, solid line is the latest price.
-        {drawdown && ' Amber and red dots were bought during a dip (basket drawdown of 5% or 8%).'}
+        Each dot is a buy, sized by its amount. Dashed line: your average cost. Solid line: today&apos;s price
+        {showPrices && '; the thin line traces the daily closing price'}.
+        {anyDip &&
+          ` Ringed dots were bought in a dip, with the basket ${pct(drawdown.thresholds.amber)}+ (amber) or ${pct(drawdown.thresholds.red)}+ (red) below its 30-day high.`}
       </p>
     </Card>
   );
@@ -237,6 +294,7 @@ function BuyPricePanel({
   position,
   color,
   buys,
+  priceLine,
   drawdown,
   currency,
   domain,
@@ -245,21 +303,23 @@ function BuyPricePanel({
   position: PositionOverview;
   color: string;
   buys: BuyPoint[];
+  /** Daily closes to draw behind the dots; null hides the line. */
+  priceLine: PricePoint[] | null;
   drawdown: PortfolioDrawdown | null;
   currency: string;
 }) {
   const dipOn = (date: string) => drawdown?.buys.find(b => b.date === date)?.dd30 ?? null;
-  const dotColor = (date: string) => {
+  const dipRing = (date: string) => {
     const dd = dipOn(date);
     const level = dd !== null && drawdown ? drawdownLevel(dd, drawdown.thresholds) : 'neutral';
-    return level === 'neutral' ? color : drawdownColor(level);
+    return level === 'neutral' ? null : drawdownColor(level);
   };
   // Latest price in the base currency (the price cache may be in another currency).
   const nowPrice = position.currentValue !== null && position.units > 0 ? position.currentValue / position.units : null;
   const avg = position.avgUnitCost;
   const maxAmount = Math.max(1, ...buys.map(b => b.amount));
   const refs = [avg, nowPrice].filter((v): v is number => v !== null);
-  const prices = [...buys.map(b => b.price), ...refs];
+  const prices = [...buys.map(b => b.price), ...refs, ...(priceLine ?? []).map(p => p.price)];
   const lo = Math.min(...prices);
   const hi = Math.max(...prices);
   const pad = (hi - lo) * 0.15 || hi * 0.05 || 1;
@@ -329,16 +389,48 @@ function BuyPricePanel({
               />
               {avg !== null && <ReferenceLine y={avg} stroke="var(--muted)" strokeDasharray="4 3" />}
               {nowPrice !== null && <ReferenceLine y={nowPrice} stroke={color} strokeWidth={1.5} />}
-              <Scatter data={buys} fill={color} fillOpacity={0.55} stroke={color} isAnimationActive={false}>
-                {buys.map(b => (
-                  <Cell key={`${b.date}-${b.price}`} fill={dotColor(b.date)} stroke={dotColor(b.date)} />
-                ))}
-              </Scatter>
+              {priceLine && priceLine.length > 1 && (
+                <Scatter
+                  data={priceLine}
+                  line={{ stroke: color, strokeWidth: 1.25, strokeOpacity: 0.7, type: 'monotoneX' }}
+                  shape={HiddenPoint}
+                  isAnimationActive={false}
+                />
+              )}
+              <Scatter
+                data={buys}
+                fill={color}
+                fillOpacity={0.55}
+                stroke={color}
+                isAnimationActive={false}
+                shape={(props: BuyDotProps) => (
+                  <BuyDot {...props} ring={props.payload ? dipRing(props.payload.date) : null} />
+                )}
+              />
             </ScatterChart>
           </ResponsiveContainer>
         </div>
       )}
     </div>
+  );
+}
+
+/** Price-line points are drawn only as the connecting line, never as dots (and never trigger the tooltip). */
+function HiddenPoint() {
+  return <g />;
+}
+
+type BuyDotProps = { cx?: number; cy?: number; width?: number; fill?: string; payload?: BuyPoint };
+
+/** A buy dot; dip buys get an outer ring in the dip colour, so it reads on any position colour. */
+function BuyDot({ cx, cy, width = 8, fill, ring }: BuyDotProps & { ring: string | null }) {
+  if (cx === undefined || cy === undefined) return <g />;
+  const r = width / 2;
+  return (
+    <g>
+      <circle cx={cx} cy={cy} r={r} fill={fill} fillOpacity={0.55} stroke={fill} />
+      {ring && <circle cx={cx} cy={cy} r={r + 3} fill="none" stroke={ring} strokeWidth={1.75} />}
+    </g>
   );
 }
 
