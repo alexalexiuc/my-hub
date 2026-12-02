@@ -26,7 +26,7 @@ const KcalSchema = MealKcalSchema.positive();
 const MacroGramsSchema = MealMacroSchema;
 /** Free-text ingredient lines for one dish, e.g. ["200g chicken breast", "1 red pepper"]. */
 const IngredientsSchema = z.array(z.string().trim().min(1).max(CalorieInputLimits.descriptionLength));
-/** A title or note. The services store a blank one as null (FR-28), whichever client sent it. */
+/** A title or note. The services store a blank one as null (R-06), whichever client sent it. */
 const OptionalTextSchema = z.string().max(CalorieInputLimits.notesLength);
 // `z.coerce.date()` (not `z.date()`): response payloads cross the wire as JSON, where Dates
 // serialise to ISO strings — both the server's `route({ response })` validation and apiFetch's
@@ -93,7 +93,7 @@ export const MenuMealResponseSchema = z.object({ meal: MenuMealRecordSchema });
 
 export const CreateMenuSchema = z
   .object({
-    // FR-15: a menu's week starts on a Monday. A Tuesday start used to be stored, and its day
+    // R-01: a menu's week starts on a Monday. A Tuesday start used to be stored, and its day
     // numbers then pointed at the wrong dates.
     weekStart: mondayDateSchema,
     title: OptionalTextSchema.optional(),
@@ -102,7 +102,7 @@ export const CreateMenuSchema = z
     /**
      * The week's shopping list. Carried here so copying a week can bring the list with it —
      * the service already writes it in the same transaction as the meals. This is transport,
-     * not authoring: FR-18 still says the list's *content* is written by the assistant.
+     * not authoring: R-07 still says the list's *content* is written by the assistant.
      */
     shoppingList: z.array(z.string().trim().min(1)).optional(),
   })

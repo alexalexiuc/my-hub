@@ -1,73 +1,53 @@
-# Feature: MCP Server Control
+# MCP Control and connections
 
-| Field    | Value                        |
-| -------- | ---------------------------- |
-| Status   | implemented                  |
-| Priority | medium                       |
-| File     | `hub/feature-mcp-control.md` |
+| Status | implemented                                                                                                       |
+| ------ | ----------------------------------------------------------------------------------------------------------------- |
+| Code   | `packages/hub/src/app/mcp-control`, `packages/mcp-server/src/plugins/oauth-verifier.ts`, `docs/mcp-oauth-flow.md` |
 
----
+## Why
 
-## Summary
+Claude reaches the user's data through long-lived OAuth connections, and each MCP sub-server is a separate
+connector in Claude. The user needs one place to see and control that access: which domains Claude may use,
+which connections exist, and what Claude has been doing with them. Without it, turning off a misbehaving
+connector or revoking a lost device means editing the database.
 
-The MCP Control section of the Hub admin panel (`/mcp-control`) lets the owner enable
-or disable individual MCP sub-servers on a per-user basis, and manage OAuth client
-credentials (Connections). This gives fine-grained control over which AI tools are
-active without requiring a server restart or code change — useful when adding a new MCP
-module that should not yet be exposed, or when disabling a broken sub-server while a fix
-is deployed.
+## What it is
 
-Note: OAuth client management (create / toggle / revoke) is co-located on this page
-rather than on a separate `/oauth-clients` route.
+The `/mcp-control` page:
 
----
+- **Servers:** each sub-server with its connector URL to paste into Claude, and an on/off switch for this
+  user.
+- **Connections:** the OAuth clients (normally Claude registering itself), when each was last used, and
+  enable/disable/revoke.
+- **Audit log:** the request log (see `platform/feature-api-request-logging.md`), filtered by server and date.
 
-## Functional Requirements
+## Goals and non-goals
 
-| ID    | Requirement                                                                                                                                                                   |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| FR-01 | The admin must be able to see a list of all registered MCP sub-servers (e.g. Calories, Travel, Finances, Vacation, Notes, Products) and their current enabled/disabled state. |
-| FR-02 | The admin must be able to toggle a sub-server on or off with a single UI interaction (e.g. a toggle switch).                                                                  |
-| FR-03 | When a sub-server is disabled, requests to its MCP route must return an appropriate error (e.g. HTTP 503 or an MCP-level error) and not execute any tool handlers.            |
-| FR-04 | When a sub-server is re-enabled, it must begin accepting requests immediately without requiring a process restart.                                                            |
-| FR-05 | The enabled/disabled state must persist across server restarts (stored in the database, not in memory).                                                                       |
-| FR-06 | Inactive (not yet implemented) servers must be visually distinguished (reduced opacity, disabled toggle, "Coming soon" label).                                                |
-| FR-07 | Each server card must display its full MCP URL with a copy button for active servers.                                                                                         |
-| FR-08 | An **Audit Log** section must allow users to review API request logs filtered by MCP server, date range, and limit.                                                           |
-| FR-09 | Audit log rows must be expandable to show request/response bodies and error details.                                                                                          |
+- **Goal:** cut Claude's access to one domain, or all of it, in one click and without a deploy.
+- **Goal:** let the user see what Claude actually called.
+- **Non-goal:** per-tool permissions or read-only scopes. A connection either has a sub-server or not: each
+  person connects their own Claude to their own account, so there is no less-trusted client to restrict.
 
----
+## Decisions
 
-## Technical Requirements
+- **Claude registers its own client** (OAuth Dynamic Client Registration), so connecting needs no copied
+  secrets; a client can also be created by hand for other MCP clients. The secret is shown once and stored
+  hashed.
+- **Each client signs its tokens with its own key, looked up on every call.** Deleting the client is the
+  revocation: its tokens stop working at once, with no blocklist to keep.
+- **The on/off switch is per user**, stored in the database, and checked on every MCP request (with a short
+  cache), so it survives restarts and needs no deploy.
+- **A disabled server answers as an invalid token**, not a maintenance message. (why: unknown — is a clearer
+  "disabled in the Hub" message wanted? See open questions.)
 
-| ID    | Requirement                                                                                                                                                              |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| TR-01 | The enabled/disabled state per sub-server (and optionally per user) is stored in the PostgreSQL database via a Drizzle-managed table in `packages/shared/src/db/schema`. |
-| TR-02 | The Fastify MCP app reads the enabled state from the database (or a short-lived cache) on each request to decide whether to route to the sub-server.                     |
-| TR-03 | The admin panel page lives in `packages/hub`; state changes are applied via a Next.js Server Action or API route that writes to the database.                            |
-| TR-04 | Only authenticated admin users can access the MCP Control page.                                                                                                          |
-| TR-05 | Cache invalidation (if any caching is applied to the enabled state) must happen within 5 seconds of a toggle in the admin panel.                                         |
-| TR-06 | Hub MCP control API routes must enforce auth via a shared route-wrapper and may use a short-lived cache for DB user resolution to reduce repeated lookups.               |
+## Rules
 
----
+| ID   | Rule                                                                                    | Why                                                       |
+| ---- | --------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| R-01 | A client secret is never stored or shown again after creation.                          | A database or log leak must not leak working credentials. |
+| R-02 | Disabling a server or revoking a client takes effect within seconds, without a restart. | The point of the switch is stopping access now.           |
+| R-03 | Only the user's own servers, connections and logs are shown.                            | Several invited users share the platform.                 |
 
-## Open Questions
+## Open questions
 
-- [x] ~~Is control per-user or global?~~ Per-user — each user has their own `mcp_servers` rows.
-- [ ] Should there be a "maintenance mode" message shown to AI clients when a sub-server is disabled, rather than a generic error?
-- [x] ~~Should enable/disable actions be logged in an audit trail?~~ Yes — all API requests are logged in `api_request_logs` and viewable via the Audit Log section.
-
----
-
-## Acceptance Criteria
-
-- [x] All registered MCP sub-servers are listed on the control page with their current state.
-- [x] Toggle switch UI allows enabling/disabling each active sub-server; state is persisted to the database via `/api/mcp/servers/:name`.
-- [x] Inactive servers (Products) are shown with reduced opacity, disabled toggles, and "Coming soon" labels.
-- [x] Each server card displays the full MCP URL with a copy button.
-- [ ] Disabling a sub-server causes subsequent MCP tool calls to that sub-server to fail with a clear error within 5 seconds.
-- [ ] Re-enabling a sub-server causes tool calls to succeed again without restarting the Fastify process.
-- [x] The enabled state survives a server restart (stored in `mcp_servers` DB table).
-- [x] Accessing the MCP Control page while unauthenticated redirects to the login page.
-- [x] Audit Log section shows API request logs with server/date/limit filters and expandable detail rows.
-- [x] MCP control API routes (`/api/mcp/servers`, `/api/mcp/servers/:name`, `/api/mcp/clients`, `/api/mcp/clients/:id`, `/api/mcp/logs`) share a centralized auth wrapper instead of duplicating per-handler auth checks.
+- [ ] Should Claude get a clear "this server is disabled in the Hub" error instead of an auth failure?

@@ -36,7 +36,7 @@ async function saveWithBlankKcal() {
 describe('MealModal editing calories', () => {
   beforeEach(() => vi.mocked(apiFetch).mockClear());
 
-  // FR-33: refilling a cleared field from the macros made a meal's calories impossible to remove.
+  // R-05: refilling a cleared field from the macros made a meal's calories impossible to remove.
   it('clears the calories of a meal that had them', async () => {
     renderModal(MEAL);
     expect((await saveWithBlankKcal()).body.kcal).toBeNull();

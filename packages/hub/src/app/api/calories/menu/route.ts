@@ -20,7 +20,7 @@ export const GET = route({ response: GetMenusResponseSchema })(async ({ user }) 
     // menu judges a day against the number every other screen shows for it.
     dayTargets: DaysOfWeekValues.map(d => weekdayCalorieTargets(profile, weightKg, d)),
     gymTime: profile?.gymTime ?? null,
-    // The user's own today, which the menu writes are judged by (FR-24) — not the browser's, which
+    // The user's own today, which the menu writes are judged by (R-02) — not the browser's, which
     // disagrees around midnight whenever the device and the profile are in different timezones.
     today: currentDateString(user.timezone),
   };

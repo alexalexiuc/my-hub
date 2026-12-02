@@ -137,7 +137,7 @@ async function menuWeekAndOwnerTimezone(
 }
 
 /**
- * FR-24: a day that has passed is read-only as a plan, so adherence can't be scored against a
+ * R-02: a day that has passed is read-only as a plan, so adherence can't be scored against a
  * plan rewritten to match. The Hub disables the controls; this is the same rule for the API,
  * judged by the menu owner's own today, as the Hub and the MCP tools judge it (without a timezone,
  * a day is over only once it is over everywhere).
@@ -202,7 +202,7 @@ export async function hasAccessToMenu(userId: string, menuId: string): Promise<b
  * title, notes and shopping list are replaced, and so are the meals from today onwards — except a
  * slot already ticked as eaten, which keeps its meal and tick: dropping the tick orphaned the
  * journal entry it wrote, and ticking the slot again counted the meal twice.
- * FR-24: days that have passed (by the user's own today) are left as they are — the input's meals
+ * R-02: days that have passed (by the user's own today) are left as they are — the input's meals
  * for them are ignored — so adherence is still scored against the plan the user actually had. A
  * week that has passed entirely is refused rather than saved with none of its meals.
  * Duplicate (dayOfWeek, mealType) slots in the input collapse to the first occurrence
@@ -214,7 +214,7 @@ export async function hasAccessToMenu(userId: string, menuId: string): Promise<b
 export async function createWeeklyMenu(
   input: CreateWeeklyMenuInput,
 ): Promise<WeeklyMenu & { shoppingList: ShoppingListItem[] }> {
-  // FR-15: day numbers count from the week's Monday, so any other start maps every meal to the wrong date.
+  // R-01: day numbers count from the week's Monday, so any other start maps every meal to the wrong date.
   if (weekStartStr(input.weekStart) !== input.weekStart) {
     throw new MenuInputError(`${input.weekStart} is not a Monday; a menu's week starts on its Monday`);
   }
@@ -245,7 +245,7 @@ export async function createWeeklyMenu(
     const openFrom = firstOpen as DayOfWeek;
     const existingId = existing?.menuId ?? null;
     const menuId = existingId ?? crypto.randomUUID();
-    // FR-28: a blank title or note is stored as null, whichever client sent it.
+    // R-06: a blank title or note is stored as null, whichever client sent it.
     const details = { title: trimOrNull(input.title) ?? null, notes: trimOrNull(input.notes) ?? null };
 
     const [menu] = existingId

@@ -41,8 +41,8 @@ a violation only when the diff introduces it.
 
 - Behaviour change without a unit test; a Hub E2E spec asserting against the sandbox seed; MCP tool tests placed
   in `packages/e2e`.
-- Feature behaviour changed without updating `docs/requirements/…/feature-<name>.md` (status, FR rows,
-  acceptance criteria).
+- A decision made or reversed, or a spec rule broken, without updating `docs/requirements/…/feature-<name>.md`
+  (Decisions / Rules, with the reason). Do not ask for spec rows that only restate new tools, routes or fields.
 
 ## Known false positives — do not flag
 

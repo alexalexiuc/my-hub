@@ -197,7 +197,7 @@ export function hasDuplicateMealSlot(meals: { dayOfWeek: number; mealType: strin
 }
 
 /**
- * FR-24's cutoff: the first day of `weekStart`'s week that is not before `today`, the user's own
+ * R-02's cutoff: the first day of `weekStart`'s week that is not before `today`, the user's own
  * today (0 = Monday … 7 = the whole week has passed). Every day before it is read-only as a plan.
  * One rule for the menu service and the MCP plan-the-week tool, so they agree on which days get written.
  */

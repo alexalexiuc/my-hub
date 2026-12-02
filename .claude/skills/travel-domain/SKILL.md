@@ -12,8 +12,8 @@ metadata:
 
 # Travel domain
 
-Exports: `pnpm inventory packages/shared/src/services/travel --docs`. Specs:
-`docs/requirements/hub/feature-my-travels.md`, `docs/requirements/mcps/feature-travel-management.md`.
+Exports: `pnpm inventory packages/shared/src/services/travel --docs`. Spec:
+`docs/requirements/mcps/feature-travel-management.md`.
 
 ## Bookings
 
