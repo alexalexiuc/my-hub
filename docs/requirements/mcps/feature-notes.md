@@ -61,5 +61,9 @@ remember, search, browse, read, edit, merge, move and expire. The Hub has no not
 
 ## Open questions
 
+- [ ] Could Notes replace the simpler domains? Several features exist only because there was no notebook.
+      Calories and Finances stay (complex data and maths). Travel could become notes; Vacation maybe, as a
+      note whose rules are not embedded plus lines of taken leave. That needs a note type with parts excluded
+      from embedding. Not planned; recorded 2026-12-02.
 - [ ] HNSW index once there are ~20k entries? The vector leg is a sequential scan today.
 - [ ] RRF `k`, per-leg weights and a minimum-similarity cut-off, once real score distributions are known.

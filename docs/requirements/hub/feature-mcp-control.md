@@ -25,8 +25,8 @@ The `/mcp-control` page:
 
 - **Goal:** cut Claude's access to one domain, or all of it, in one click and without a deploy.
 - **Goal:** let the user see what Claude actually called.
-- **Non-goal:** per-tool permissions or read-only scopes. A connection either has a sub-server or not.
-  (why: unknown — never needed, or deferred?)
+- **Non-goal:** per-tool permissions or read-only scopes. A connection either has a sub-server or not: each
+  person connects their own Claude to their own account, so there is no less-trusted client to restrict.
 
 ## Decisions
 
