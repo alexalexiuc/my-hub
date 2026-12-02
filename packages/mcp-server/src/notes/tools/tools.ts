@@ -35,6 +35,8 @@ import {
   reviewDuplicatesTool,
   SearchNotesSchema,
   searchNotesTool,
+  SetReferenceSchema,
+  setReferenceTool,
 } from './notes';
 
 const SCOPE =
@@ -75,7 +77,8 @@ const notesTools = [
       'convincing was found instead of guessing. `timings` is server-side latency. For one specific fact only; for ' +
       '"what is on my list / what do I have about X" use notes_browse, then notes_read. Expired (archived) notes ' +
       'and entries are hidden unless `includeExpired`; entries show their `expiresWhen` condition and `basedOn` ' +
-      'ids when set.',
+      'ids when set. A hit with `hasReference: true` belongs to a note with standing rules that search never sees: ' +
+      'notes_read it before answering from it or writing to it.',
     inputSchema: SearchNotesSchema.shape,
     annotations: { readOnlyHint: true },
     callback: searchNotesTool,
@@ -84,7 +87,10 @@ const notesTools = [
     name: 'notes_read',
     description:
       'Read one whole note (Markdown with frontmatter and every dated entry line). Use after notes_search when ' +
-      'the snippets are not enough, e.g. to compare all verdicts for a subject.',
+      'the snippets are not enough, e.g. to compare all verdicts for a subject, and always before working with a ' +
+      'note that has `hasReference: true`. When the note has a reference block it is returned first as ' +
+      '`reference` ({about, text}): standing rules or instructions the user attached to the note, not facts. ' +
+      'Follow them when answering from or writing to the note (see notes_set_reference).',
     inputSchema: ReadNoteSchema.shape,
     annotations: { readOnlyHint: true },
     callback: readNoteTool,
@@ -105,7 +111,8 @@ const notesTools = [
       '`path` = write to exactly this note. After a call with created: true, tell the user the new note title. ' +
       'A result with newCategory: true created a new category folder and lists the `existingCategories`: tell the ' +
       'user the new category was created (and name it); notes_move can refile a note. Pass `basedOn` with the ids ' +
-      `of the entries a derived fact came from. ${EXPIRY} ${CORRECTIONS}`,
+      'of the entries a derived fact came from. A result with hasReference: true means the note has standing ' +
+      `rules: notes_read it if you have not yet, and check the entry follows them. ${EXPIRY} ${CORRECTIONS}`,
     inputSchema: RememberSchema.shape,
     annotations: { idempotentHint: false, destructiveHint: false },
     callback: rememberTool,
@@ -132,6 +139,28 @@ const notesTools = [
     inputSchema: DeleteEntrySchema.shape,
     annotations: { idempotentHint: false, destructiveHint: true },
     callback: deleteEntryTool,
+  }),
+  defineTool({
+    name: 'notes_set_reference',
+    description:
+      "Set, replace or clear (null) a note's REFERENCE block: standing rules, instructions or a template attached " +
+      'to the note that you must read when you open it, but that is not a fact to find. ' +
+      'WHAT: one Markdown callout (`> [!reference]`) at the top of the note file, above the entries. It is kept in ' +
+      'the file and the backups and returned first by notes_read as `reference`, but it is never embedded or ' +
+      'searched (no full-text, trigram or vector leg), so it cannot crowd out the facts in notes_search. Search ' +
+      'hits, notes_browse headers and notes_remember results flag such a note with hasReference: true. ' +
+      'WHEN: the user gives lasting rules for a note ("for my leave note: pay is the 6-month average; always ' +
+      'list the dates first"), how to log or format its entries, how to calculate something from them, or a ' +
+      'checklist/template to reuse. Then log the facts themselves as entries with notes_remember. ' +
+      'NOT FOR: facts, prices, contacts or anything the user will ask about later (those are entries, or they ' +
+      'would never be found); temporary info; general instructions about how Claude should behave (built-in ' +
+      'memory); passwords, card numbers or other secrets, ever. ' +
+      'HOW: the note must exist (create it with notes_remember first). `text` replaces the whole block, so to ' +
+      'change one rule notes_read it, edit the text and pass all of it back; null removes it. Entries, ids, ' +
+      'expiry, merge and move are unaffected. Confirm the wording with the user before replacing existing rules.',
+    inputSchema: SetReferenceSchema.shape,
+    annotations: { idempotentHint: true, destructiveHint: true },
+    callback: setReferenceTool,
   }),
   defineTool({
     name: 'notes_add_alias',
@@ -237,8 +266,8 @@ const notesTools = [
   defineTool({
     name: 'notes_merge',
     description:
-      'Fold a duplicate note into another: its entries (with dates, types, ids and expiry), name and aliases, tags ' +
-      'and free text move to `into`, and `from` is deleted. Entry ids are kept (only an id `into` already uses is ' +
+      'Fold a duplicate note into another: its entries (with dates, types, ids and expiry), name and aliases, tags, ' +
+      "free text and reference block (appended after `into`'s own) move to `into`, and `from` is deleted. Entry ids are kept (only an id `into` already uses is " +
       'renamed, listed in `renamedIds`); entries whose text `into` already has are skipped (`skippedDuplicates`). ' +
       'For true duplicates of the same subject only — not related or overlapping notes.',
     inputSchema: MergeNotesSchema.shape,

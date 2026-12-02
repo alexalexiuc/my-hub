@@ -112,6 +112,24 @@ Rules:
 - `type` ∈ `note | idea | fact | verdict | contact | price | how-to` (fixed list for now, see §13; `note` is the default).
 - `^id` = short stable random ID (Obsidian block-ref style), unique within the file, so entries can be edited/deleted precisely.
 - Free-form text between frontmatter and entries (e.g. a short description) is allowed and should be preserved and indexed, but Claude only appends or edits single entry lines. It never rewrites a whole file.
+- Reference block (standing rules, not facts): an Obsidian callout whose first line is `> [!reference]` (optionally
+  folded, `[!reference]-`, and titled), running over the following `>` lines. It is kept in the file and returned by
+  `notes_read`, but never indexed (see §15, "Reference blocks"). Written above the entries, with a blank line after it:
+
+  ```markdown
+  ---
+  title: Vacation
+  category: work
+  ---
+
+  > [!reference] Leave rules
+  > Leave pay = average daily pay of the last 6 months.
+  >
+  > - Ask before booking a day next to a public holiday.
+
+  - 2026-07-01 [fact] Took 5 days (Jul 1-5) ^ab12
+  ```
+
 - Slugs: lowercase, ASCII, hyphenated (transliterate RO/RU titles for the filename; keep the original in `title`/`aliases`).
 - Parser must round-trip: parse → serialize must not change a file it didn't edit (whitespace, unknown frontmatter keys, comments).
 
@@ -578,3 +596,30 @@ threshold, no `matchedBy`, no due date, default 5), and Claude judges them again
 search hits and browse headers carry `expiresWhen` so Claude judges a condition whenever it sees one; `notes_browse`
 `staleOnly` (passed dates, 90-day prices) is replaced by `expiringOnly` (any active condition). Expiring still needs
 the user's confirmation. Schema version 6 drops `conditions.due_date`.
+
+### Reference blocks (2026-12-02)
+
+Groundwork for notes that carry rules as well as facts (Vacation could one day be "rules on top, then lines of taken
+leave"). Rules and instructions are text Claude must see when it opens the note, but embedding them would pollute
+every leg: each query about "leave" or "pay" would hit the rule text instead of the facts.
+
+- **Syntax:** an Obsidian callout `> [!reference]`. It renders as a labelled box in Obsidian and as a plain quote
+  anywhere else; it ends at the first line that does not start with `>`, so it needs no closing marker; and because
+  every line starts with `>`, nothing inside can parse as an entry line. Other blockquotes and callouts stay ordinary,
+  indexed free text. _Rejected:_ a `## Reference` heading section (where it ends is ambiguous, and a hand-written
+  heading would silently stop being searchable), a fenced code block (renders as code in Obsidian, and a ` ``` `
+  inside the rules breaks it), a frontmatter key (multi-line YAML in a file we edit line by line), a separate
+  sidecar file (two files per note to back up, move and merge).
+- **Parsing:** lines stay `TextLine`s, so the byte-exact round trip is unchanged. `bodyText` (the `_body` pseudo-entry)
+  skips the block, so no entry row, tsvector, trigram or embedding ever holds its text. Several blocks are read
+  joined; writing collapses them into one at the first one's place. Editing changes only the block's lines.
+- **Tool:** `notes_set_reference(path, text | null)` replaces the whole block (or removes it). A dedicated tool,
+  not a `notes_remember` parameter: remember saves one fact per call, and the rules are written rarely and need
+  their own "when / when not" in the description. `notes_read` returns the block first as
+  `reference: { about, text }`, labelled as standing instructions, not facts.
+- **Discoverability:** `notes.has_reference` (schema version 7, so the index rebuilds from the files) flags the note in
+  search hits, browse headers and remember results (`hasReference: true`), so Claude reads the rules before
+  answering from or writing to the note even though search never matches them.
+- **Other tools:** move renames the file (block kept); merge joins both blocks into one, `into`'s first; deleting the
+  last entry keeps a note that still has a block; expiry and entry ids are unaffected. Backups tar the files, so the
+  block is in them.

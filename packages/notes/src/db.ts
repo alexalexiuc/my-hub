@@ -4,7 +4,7 @@ import { logger } from '@my-hub/shared/utils';
 export type Db = pg.Pool;
 
 /** Bumped when the table layout changes. The index is disposable, so a mismatch rebuilds it from the files. */
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 
 export interface DbOptions {
   connectionString: string;
@@ -94,6 +94,8 @@ export async function ensureSchema(db: Db, embedding: { model: string; dimension
         expires_when   text,
         expired_on     date,
         expired_reason text,
+        -- The file has a \`> [!reference]\` block (kept out of every search leg; read with notes_read).
+        has_reference  boolean NOT NULL DEFAULT false,
         content_hash   text NOT NULL,
         updated_at     timestamptz NOT NULL,
         UNIQUE (user_id, path)

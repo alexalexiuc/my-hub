@@ -42,6 +42,8 @@ export interface SearchHit {
   matchedBy: string[];
   /** Best matching entry lines (up to 3). */
   entries: SearchEntry[];
+  /** Set only when the note has a reference block (standing rules/instructions): read it with notes_read. */
+  hasReference?: true;
 }
 
 export interface SearchResult {
@@ -272,6 +274,17 @@ export async function searchNotes(
     }
   }
 
+  // Reference blocks are never searched, but a hit says the note has one so Claude reads it before acting.
+  const withReference = new Set(
+    top.length
+      ? (
+          await db.query<{ id: string }>('SELECT id::text FROM notes WHERE id = ANY($1::bigint[]) AND has_reference', [
+            top.map(([id]) => id),
+          ])
+        ).rows.map(r => r.id)
+      : [],
+  );
+
   const hits: SearchHit[] = top.map(([id, a]) => {
     const m = meta(id);
     const entries = a.entryIds.length
@@ -287,6 +300,7 @@ export async function searchNotes(
       score: Math.round(a.score * 10000) / 10000,
       matchedBy: [...a.legs],
       entries,
+      ...omitUndefined({ hasReference: withReference.has(id) ? (true as const) : undefined }),
     };
   });
 
