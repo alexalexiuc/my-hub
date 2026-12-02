@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import { isIsoDateStr, logger } from '@my-hub/shared/utils';
-import { bodyText, listEntries, parseNote, readFrontmatter, type Frontmatter } from './markdown';
+import { bodyText, listEntries, parseNote, readFrontmatter, readReference, type Frontmatter } from './markdown';
 import { toVectorLiteral, type Db } from './db';
 import type { EmbeddingProvider } from './embeddings';
 import { normalizeForMatch } from './slug';
@@ -69,7 +69,9 @@ export class Indexer {
     const category = categoryOf(path);
     const fm = readFrontmatter(note, { title: defaultTitle(path), category });
     const entries = listEntries(note);
+    // The reference block is left out on purpose: rules and instructions would drown the facts in every leg.
     const body = bodyText(note);
+    const hasReference = readReference(note) !== null;
 
     // Rows to index: every entry line plus the free-text body as a pseudo-entry.
     const rows = entries.map(e => ({
@@ -147,7 +149,7 @@ export class Indexer {
     const client = await this.db.connect();
     try {
       await client.query('BEGIN');
-      const id = await this.upsertNote(client, path, fm, hash, nameVector!);
+      const id = await this.upsertNote(client, path, fm, hash, nameVector!, hasReference);
       if (gone.length) await client.query('DELETE FROM entries WHERE note_id = $1 AND entry_key = ANY($2)', [id, gone]);
       for (let i = 0; i < changed.length; i++) {
         const r = changed[i]!;
@@ -204,16 +206,17 @@ export class Indexer {
     fm: Frontmatter,
     hash: string,
     nameVector: number[],
+    hasReference: boolean,
   ): Promise<string> {
     const res = await client.query<{ id: string }>(
       `INSERT INTO notes (user_id, path, title, category, tags, aliases, names, name_embedding, reviewed, fm_updated,
-                          expires_when, expired_on, expired_reason, content_hash, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::vector, $9, $10, $12, $13, $14, $11, now())
+                          expires_when, expired_on, expired_reason, has_reference, content_hash, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::vector, $9, $10, $12, $13, $14, $15, $11, now())
        ON CONFLICT (user_id, path) DO UPDATE
          SET title = EXCLUDED.title, category = EXCLUDED.category, tags = EXCLUDED.tags,
              aliases = EXCLUDED.aliases, names = EXCLUDED.names, name_embedding = EXCLUDED.name_embedding, reviewed = EXCLUDED.reviewed, fm_updated = EXCLUDED.fm_updated,
              expires_when = EXCLUDED.expires_when, expired_on = EXCLUDED.expired_on,
-             expired_reason = EXCLUDED.expired_reason, content_hash = EXCLUDED.content_hash, updated_at = now()
+             expired_reason = EXCLUDED.expired_reason, has_reference = EXCLUDED.has_reference, content_hash = EXCLUDED.content_hash, updated_at = now()
        RETURNING id`,
       [
         this.userId,
@@ -230,6 +233,7 @@ export class Indexer {
         fm.expiresWhen,
         fm.expired?.date ?? null,
         fm.expired?.reason ?? null,
+        hasReference,
       ],
     );
     return res.rows[0]!.id;

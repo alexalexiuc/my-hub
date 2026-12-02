@@ -52,7 +52,9 @@ describe('notes — remember, search and edit', () => {
   async function purgeNote(path: string): Promise<void> {
     const read = await client.callTool({ name: 'notes_read', arguments: { path } });
     if (read.isError) return;
-    const { content } = parseToolResult<{ content: string }>(read);
+    const { content, reference } = parseToolResult<{ content: string; reference?: unknown }>(read);
+    // A note with a reference block survives losing its last entry, so drop the block first.
+    if (reference) await client.callTool({ name: 'notes_set_reference', arguments: { path, text: null } });
     for (const [, entryId] of content.matchAll(/ \^([a-z0-9]{2,16})\s*$/gm)) {
       await client.callTool({ name: 'notes_delete_entry', arguments: { path, entryId } });
     }
@@ -92,6 +94,7 @@ describe('notes — remember, search and edit', () => {
         'notes_remove_alias',
         'notes_remove_tag',
         'notes_set_expiry',
+        'notes_set_reference',
         'notes_edit_entry',
         'notes_browse',
         'notes_mark_reviewed',
@@ -265,6 +268,48 @@ describe('notes — remember, search and edit', () => {
       alias: `e2e nuc zq${runId}`,
     });
     expect(removed.aliases).toEqual([]);
+  });
+
+  it('notes_set_reference stores rules that notes_read labels but notes_search never matches', async () => {
+    const saved = await call<Saved>('notes_remember', {
+      subject: `E2e leave zq${runId}`,
+      text: `Took 5 days in July zq${runId}`,
+      category: 'e2e',
+    });
+    created.push({ path: saved.path, entryId: saved.entryId });
+    const rule = 'Leave pay uses the plimsorvate six month average';
+
+    expect(await call('notes_set_reference', { path: saved.path, text: rule })).toEqual({
+      path: saved.path,
+      reference: rule,
+    });
+    const read = await call<{ reference: { about: string; text: string }; content: string }>('notes_read', {
+      path: saved.path,
+    });
+    expect(read.reference.text).toBe(rule);
+    expect(read.reference.about).toMatch(/not facts/i);
+    expect(read.content).toContain(`> [!reference]\n> ${rule}`);
+
+    // The rule's unique word is in no search leg; the entry still is, and its hit flags the rules.
+    // (Staging's fake embedder makes the vector legs return neighbours for anything, so only word legs count.)
+    const ruleHits = await call<{ hits: Hit[] }>('notes_search', { queries: ['plimsorvate'], category: 'e2e' });
+    for (const hit of ruleHits.hits)
+      expect(hit.matchedBy.filter(leg => leg !== 'vec' && leg !== 'namesVec')).toEqual([]);
+    const { hits } = await call<{ hits: (Hit & { hasReference?: boolean })[] }>('notes_search', {
+      queries: [`zq${runId} July`],
+      category: 'e2e',
+    });
+    expect(hits.find(h => h.path === saved.path)?.hasReference).toBe(true);
+    const again = await call<Saved & { hasReference?: boolean }>('notes_remember', {
+      subject: `E2e leave zq${runId}`,
+      text: 'Took 1 day in August',
+    });
+    expect(again.hasReference).toBe(true);
+
+    await call('notes_set_reference', { path: saved.path, text: null });
+    const cleared = await call<{ reference?: unknown; content: string }>('notes_read', { path: saved.path });
+    expect(cleared.reference).toBeUndefined();
+    expect(cleared.content).not.toContain('[!reference]');
   });
 
   it('rejects an unknown note path with a tool error', async () => {

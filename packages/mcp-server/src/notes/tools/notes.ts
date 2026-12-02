@@ -55,8 +55,40 @@ export const searchNotesTool: ToolHandler<typeof SearchNotesSchema.shape> = asyn
 
 export const ReadNoteSchema = z.object({ path: pathSchema });
 
-export const readNoteTool: ToolHandler<typeof ReadNoteSchema.shape> = async ({ path }, { userId }) =>
-  toolResponse(await (await notesFor(userId)).read(path));
+/** Label sent with a reference block, so Claude treats it as instructions for the note rather than as facts. */
+const REFERENCE_LABEL =
+  'Standing rules / instructions / reference the user attached to this note. Not facts and not searchable: follow ' +
+  'them when answering from, or writing to, this note. Also shown inside `content` as the `> [!reference]` callout.';
+
+export const readNoteTool: ToolHandler<typeof ReadNoteSchema.shape> = async ({ path }, { userId }) => {
+  const { reference, content } = await (await notesFor(userId)).read(path);
+  return toolResponse({
+    path,
+    ...omitUndefined({ reference: reference === null ? undefined : { about: REFERENCE_LABEL, text: reference } }),
+    content,
+  });
+};
+
+// ---- notes_set_reference ------------------------------------------------------
+
+export const SetReferenceSchema = z.object({
+  path: pathSchema,
+  text: z
+    .string()
+    .trim()
+    .min(1)
+    .max(4000)
+    .nullable()
+    .describe(
+      'The whole reference block, replacing any existing one. Several lines are fine (Markdown: bullets, short ' +
+        'paragraphs, a template). null removes the block.',
+    ),
+});
+
+export const setReferenceTool: ToolHandler<typeof SetReferenceSchema.shape> = async (
+  { path, text },
+  { userId, timezone },
+) => toolResponse(await (await notesFor(userId)).setReference(path, text, { today: currentDateString(timezone) }));
 
 // ---- notes_remember -----------------------------------------------------------
 

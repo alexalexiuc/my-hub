@@ -7,12 +7,15 @@ import {
   newEntryId,
   oneLine,
   parseNote,
+  isEmptyNote,
   readFrontmatter,
+  readReference,
   removeEntry,
   replaceEntry,
   serializeNote,
   setFrontmatterKey,
   setFrontmatterList,
+  setReference,
 } from './markdown';
 
 const SAMPLE = `---
@@ -266,5 +269,77 @@ describe('markdown parser', () => {
     const renamed = appendEntry(note, { date: '2026-01-03', type: 'fact', text: 'c', id: 'ab12' }, ['zz99']);
     expect(renamed).not.toBe('ab12');
     expect(listEntries(note).map(e => e.id)).toEqual(['ab12', 'cd34', renamed]);
+  });
+});
+
+const WITH_REFERENCE = `---
+title: Vacation
+category: work
+---
+
+> [!reference] Leave rules
+> Leave pay = average daily pay of the last 6 months.
+>
+> - Ask before booking over a public holiday.
+
+- 2026-07-01 [fact] Took 5 days (Jul 1-5) ^ab12
+`;
+
+describe('reference block', () => {
+  it('round-trips a note that has one, byte for byte', () => {
+    expect(serializeNote(parseNote(WITH_REFERENCE))).toBe(WITH_REFERENCE);
+    expect(serializeNote(parseNote(WITH_REFERENCE.replace(/\n/g, '\r\n')))).toBe(WITH_REFERENCE.replace(/\n/g, '\r\n'));
+  });
+
+  it('reads the callout text, keeps it out of bodyText and never treats its lines as entries', () => {
+    const note = parseNote(WITH_REFERENCE + '> [!reference]\n> - 2026-01-01 [fact] not an entry ^zz99\n');
+    expect(readReference(note)).toBe(
+      'Leave rules\nLeave pay = average daily pay of the last 6 months.\n\n- Ask before booking over a public holiday.' +
+        '\n\n- 2026-01-01 [fact] not an entry ^zz99',
+    );
+    expect(bodyText(note)).toBe('');
+    expect(listEntries(note).map(e => e.id)).toEqual(['ab12']);
+    expect(readReference(parseNote(SAMPLE))).toBeNull();
+    // Other blockquotes and callouts stay ordinary, indexed free text.
+    expect(bodyText(parseNote('> [!note] plain quote\n> more\n'))).toBe('> [!note] plain quote\n> more');
+  });
+
+  it('adds a block above the body, replaces it in place and clears it without leaving a gap', () => {
+    const note = parseNote(SAMPLE);
+    setReference(note, '\nRule one\n\nRule two  \n');
+    const added = serializeNote(note);
+    expect(added).toContain('custom_key: keep me\n---\n> [!reference]\n> Rule one\n>\n> Rule two\n\nShort description');
+    expect(readReference(note)).toBe('Rule one\n\nRule two');
+    expect(listEntries(note).map(e => e.id)).toEqual(['k3f9', 'p2a1', 'v8c4']);
+
+    setReference(note, 'Only rule');
+    expect(serializeNote(note)).toContain('---\n> [!reference]\n> Only rule\n\nShort description');
+    setReference(note, null);
+    expect(serializeNote(note)).toBe(SAMPLE);
+  });
+
+  it('collapses several blocks into one and treats blank text as clearing', () => {
+    const note = parseNote(WITH_REFERENCE + '\n> [!reference]\n> second\n');
+    setReference(note, 'merged');
+    expect(serializeNote(note).match(/\[!reference\]/g)).toHaveLength(1);
+    setReference(note, '  \n ');
+    expect(readReference(note)).toBeNull();
+  });
+
+  it('writes a blank line between the block and the first entry of a new note', () => {
+    const note = parseNote(
+      createNoteText({ title: 'V', category: 'work', tags: [], aliases: [], updated: '2026-12-01' }),
+    );
+    setReference(note, 'Rules');
+    appendEntry(note, { date: '2026-12-01', type: 'fact', text: 'First', id: 'ab12' });
+    expect(serializeNote(note)).toMatch(/---\n> \[!reference\]\n> Rules\n\n- 2026-12-01 \[fact\] First \^ab12\n$/);
+  });
+
+  it('counts a note with only a reference block as not empty', () => {
+    const note = parseNote(WITH_REFERENCE);
+    removeEntry(note, 'ab12');
+    expect(isEmptyNote(note)).toBe(false);
+    setReference(note, null);
+    expect(isEmptyNote(note)).toBe(true);
   });
 });

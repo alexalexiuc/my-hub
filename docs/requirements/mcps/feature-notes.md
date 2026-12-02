@@ -46,24 +46,34 @@ remember, search, browse, read, edit, merge, move and expire. The Hub has no not
 - **Expiry conditions are free text that Claude judges** ("until Alex buys a mini PC"). The server only finds
   candidates; Claude decides whether a condition is met and asks before expiring. _Rejected:_ a similarity
   threshold, which can't know whether "I picked up a Beelink" means "bought a mini PC".
+- **Notes can carry a reference block that is stored but not searched** (`> [!reference]` callout at the top of
+  the file, set with `notes_set_reference`). Some notes need standing rules or instructions Claude must read when
+  it opens them (how leave pay is calculated, how to log entries); embedded, that text would answer every query
+  about the topic instead of the facts. It is in the file and backups and shown first by `notes_read`, labelled as
+  instructions, and search hits flag the note so Claude reads it. An Obsidian callout keeps it readable and needs
+  no closing marker. _Rejected:_ a heading section (unclear end), a code fence (renders as code), a frontmatter
+  key (multi-line YAML), a sidecar file (two files per note), a `notes_remember` parameter (remember saves one
+  fact per call).
 - **The server sends instructions on connect** (Notes vs built-in memory, search before answering, no
   secrets), so the behaviour holds before any tool is loaded.
 
 ## Rules
 
-| ID   | Rule                                                                        | Why                                                                         |
-| ---- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| R-01 | Edits change single lines; an untouched file round-trips byte for byte.     | Hand edits and git diffs of the files must stay clean.                      |
-| R-02 | Two notes never share a title or alias.                                     | Exact-match remember would write to the wrong note.                         |
-| R-03 | Entry ids are stable (kept through edits, moves and merges where possible). | Entries cite each other (`basedOn`); a correction finds what depends on it. |
-| R-04 | Expired items stay in the file, hidden from search unless asked.            | History is kept; only current facts get in the way of answers.              |
-| R-05 | Notes are backed up daily to S3; the index is not.                          | The files are the only thing that can't be rebuilt.                         |
+| ID   | Rule                                                                         | Why                                                                         |
+| ---- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| R-01 | Edits change single lines; an untouched file round-trips byte for byte.      | Hand edits and git diffs of the files must stay clean.                      |
+| R-02 | Two notes never share a title or alias.                                      | Exact-match remember would write to the wrong note.                         |
+| R-03 | Entry ids are stable (kept through edits, moves and merges where possible).  | Entries cite each other (`basedOn`); a correction finds what depends on it. |
+| R-04 | Expired items stay in the file, hidden from search unless asked.             | History is kept; only current facts get in the way of answers.              |
+| R-05 | Notes are backed up daily to S3; the index is not.                           | The files are the only thing that can't be rebuilt.                         |
+| R-06 | A note's reference block is never indexed (no full-text, trigram or vector). | Rules and instructions would crowd the facts out of search results.         |
 
 ## Open questions
 
 - [ ] Could Notes replace the simpler domains? Several features exist only because there was no notebook.
       Calories and Finances stay (complex data and maths). Travel could become notes; Vacation maybe, as a
-      note whose rules are not embedded plus lines of taken leave. That needs a note type with parts excluded
-      from embedding. Not planned; recorded 2026-12-02.
+      note whose rules are not embedded plus lines of taken leave. The part excluded from embedding now exists
+      (reference blocks); what is still missing is everything else a domain gives (calculations, a Hub view).
+      Not planned; recorded 2026-12-02.
 - [ ] HNSW index once there are ~20k entries? The vector leg is a sequential scan today.
 - [ ] RRF `k`, per-leg weights and a minimum-similarity cut-off, once real score distributions are known.
