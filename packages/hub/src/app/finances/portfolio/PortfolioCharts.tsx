@@ -17,7 +17,7 @@ import {
 } from 'recharts';
 import { Card, SectionLabel, Toggle } from '@/components';
 import { apiFetch, readLocalCache, writeLocalCache } from '@/lib/utils';
-import { drawdownLevel, formatCompact, formatMoney } from '@my-hub/shared/utils';
+import { downsampleLttb, drawdownLevel, formatCompact, formatMoney } from '@my-hub/shared/utils';
 import type {
   PortfolioDrawdown,
   PortfolioOverview,
@@ -50,6 +50,8 @@ type PortfolioChartsProps = {
 
 const AXIS_TICK = { fill: 'var(--subtle)', fontSize: 9 };
 const DAY_MS = 86_400_000;
+/** Points kept per price line: smooth at panel width, while LTTB still keeps the sharpest spikes and drops. */
+const PRICE_LINE_POINTS = 60;
 const PRICE_LINE_CACHE_KEY = 'finances:portfolio:buy-price-line';
 
 type PricePoint = { t: number; price: number };
@@ -239,7 +241,12 @@ function BuyPricesCard({
       new Map(
         (series ?? []).map(s => [
           s.positionId,
-          s.points.map<PricePoint>(p => ({ t: dateStrToMs(p.date), price: p.price })),
+          downsampleLttb(
+            s.points.map<PricePoint>(p => ({ t: dateStrToMs(p.date), price: p.price })),
+            PRICE_LINE_POINTS,
+            p => p.t,
+            p => p.price,
+          ),
         ]),
       ),
     [series],
@@ -385,7 +392,7 @@ function BuyPricePanel({
               {priceLine && priceLine.length > 1 && (
                 <Scatter
                   data={priceLine}
-                  line={{ stroke: color, strokeWidth: 1, strokeOpacity: 0.7 }}
+                  line={{ stroke: color, strokeWidth: 1.25, strokeOpacity: 0.7, type: 'monotoneX' }}
                   shape={HiddenPoint}
                   isAnimationActive={false}
                 />
