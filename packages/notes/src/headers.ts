@@ -15,6 +15,8 @@ export interface NoteHeader {
   /** Text of the first entry, else the first non-empty body line, else null. */
   firstLine: string | null;
   reviewed: boolean;
+  /** Set only when the note has a reference block (unindexed text): notes_read shows it. */
+  hasReference?: true;
   /** Set only when the note has a note-level expiry condition. */
   expiresWhen?: string;
   /** Set only on expired notes (with `includeExpired`): `YYYY-MM-DD reason`. */
@@ -53,6 +55,7 @@ interface Row {
   updated: string | null;
   first_line: string | null;
   reviewed: boolean;
+  has_reference: boolean;
   expires_when: string | null;
   expired: string | null;
 }
@@ -87,7 +90,7 @@ export async function fetchHeaders(
 ): Promise<NoteHeader[]> {
   const res = await db.query<Row>(
     `SELECT n.path, n.title, n.category, n.aliases, n.tags, n.reviewed, n.fm_updated::text AS updated,
-            n.expires_when,
+            n.has_reference, n.expires_when,
             CASE WHEN n.expired_on IS NULL THEN NULL
                  ELSE concat_ws(' ', n.expired_on::text, NULLIF(n.expired_reason, '')) END AS expired,
             (SELECT count(*) FROM entries e WHERE ${LIVE_ENTRY_SQL})::text AS n,
@@ -128,6 +131,10 @@ export async function fetchHeaders(
     updated: r.updated,
     firstLine: r.first_line,
     reviewed: r.reviewed,
-    ...omitUndefined({ expiresWhen: r.expires_when ?? undefined, expired: r.expired ?? undefined }),
+    ...omitUndefined({
+      hasReference: r.has_reference ? (true as const) : undefined,
+      expiresWhen: r.expires_when ?? undefined,
+      expired: r.expired ?? undefined,
+    }),
   }));
 }

@@ -9,20 +9,22 @@ import {
   DEFAULT_ENTRY_TYPE,
   ENTRY_TYPES,
   appendEntry,
-  bodyText,
   createNoteText,
   fieldValue,
   formatExpired,
+  isEmptyNote,
   listEntries,
   oneLine,
   parseNote,
   readFrontmatter,
+  readReference,
   removeEntry,
   replaceEntry,
   serializeNote,
   setFrontmatterKey,
   setFrontmatterList,
   setFrontmatterScalar,
+  setReference,
 } from './markdown';
 import { findExpiryCandidates, type ExpiryCandidate } from './expiry';
 import { findExactNote, findNameOwners } from './resolve';
@@ -86,6 +88,8 @@ export interface RememberResult {
   existingCategories?: string[];
   /** Aliases not added because another note already has that name (title or alias). */
   skippedAliases?: { alias: string; ownedBy: string }[];
+  /** Set when the note has a reference block (unindexed text): read it with `read` before relying on the note. */
+  hasReference?: true;
   timings: { totalMs: number };
 }
 
@@ -297,13 +301,31 @@ export class NotesService {
     return searchNotes(this.rt.db, this.rt.embedder, this.userId, opts);
   }
 
-  async read(path: string): Promise<{ path: string; content: string }> {
+  /** The whole file, plus its reference block (unindexed text) pulled out, or null when it has none. */
+  async read(path: string): Promise<{ path: string; reference: string | null; content: string }> {
     assertNotePath(path);
     await this.store.init();
     const content = await this.store.read(path);
     if (content === null)
       throw new UserInputError(`No note at "${path}". Use notes_search or notes_browse to find the path.`);
-    return { path, content };
+    return { path, reference: readReference(parseNote(content)), content };
+  }
+
+  /**
+   * Sets, replaces or (null / blank) clears the note's reference block: any text kept in the
+   * file, shown by `read`, never embedded or searched. Entries and their ids are untouched.
+   */
+  async setReference(
+    path: string,
+    text: string | null,
+    opts: WriteOptions = {},
+  ): Promise<{ path: string; reference: string | null }> {
+    let reference: string | null = null;
+    await this.mutate(path, 'reference', opts, note => {
+      setReference(note, text);
+      reference = readReference(note);
+    });
+    return { path, reference };
   }
 
   /**
@@ -401,6 +423,7 @@ export class NotesService {
           newCategory: opensCategory ? (true as const) : undefined,
           existingCategories: opensCategory ? existing : undefined,
           skippedAliases: owners.size ? [...owners].map(([alias, ownedBy]) => ({ alias, ownedBy })) : undefined,
+          hasReference: readReference(note) !== null ? (true as const) : undefined,
         }),
       );
     });
@@ -438,7 +461,7 @@ export class NotesService {
     let noteDeleted = false;
     await this.mutate(path, `-entry ^${entryId}`, opts, note => {
       if (!removeEntry(note, entryId)) throw new UserInputError(`No entry ^${entryId} in ${path}.`);
-      noteDeleted = listEntries(note).length === 0 && bodyText(note) === '';
+      noteDeleted = isEmptyNote(note);
       return noteDeleted ? 'remove' : 'write';
     });
     return { ...(await this.withDependents(path, [entryId])), noteDeleted };
@@ -760,6 +783,10 @@ export class NotesService {
       const tags = mergeUnique(dstFm.tags, srcFm.tags);
       if (tags.length !== dstFm.tags.length) setFrontmatterList(dst, 'tags', tags);
 
+      // Reference blocks merge into one (into's first, then from's); the rest of from's free text is appended.
+      const srcReference = readReference(src);
+      if (srcReference) setReference(dst, [readReference(dst), srcReference].filter(Boolean).join('\n\n'));
+      setReference(src, null);
       const freeText = src.body.filter(l => l.kind === 'text').map(l => l.raw);
       while (freeText.length && freeText[0]!.trim() === '') freeText.shift();
       while (freeText.length && freeText.at(-1)!.trim() === '') freeText.pop();

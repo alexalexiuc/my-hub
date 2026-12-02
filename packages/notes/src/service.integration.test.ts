@@ -697,6 +697,76 @@ describe.skipIf(!url)('NotesService (integration, FakeProvider)', () => {
     });
   });
 
+  describe('reference block', () => {
+    const RULE = 'Leave pay is the zanzibarian average of the last six months';
+    const rows = (path: string) =>
+      rt.db.query<{ entry_key: string; text: string }>(
+        'SELECT e.entry_key, e.text FROM entries e JOIN notes n ON n.id = e.note_id WHERE n.user_id = $1 AND n.path = $2',
+        [user, path],
+      );
+
+    it('is stored and read but never indexed or searched', async () => {
+      const r = await remember('Vacation', 'Took 5 days in July', { category: 'work' });
+      expect(await svc().setReference(r.path, `${RULE}.\nAsk before booking.`, { today: '2026-12-01' })).toEqual({
+        path: r.path,
+        reference: `${RULE}.\nAsk before booking.`,
+      });
+
+      const read = await svc().read(r.path);
+      expect(read.reference).toBe(`${RULE}.\nAsk before booking.`);
+      expect(read.content).toContain(`> [!reference]\n> ${RULE}.\n> Ask before booking.\n\n- 2026-11-21 [fact]`);
+      // No row carries the rule text, so no leg (full text, trigram, vector) can match it.
+      expect((await rows(r.path)).rows.map(x => x.entry_key)).toEqual([r.entryId]);
+      expect(
+        (await svc().search({ queries: ['zanzibarian average'], legs: { vec: false, namesVec: false } })).hits,
+      ).toHaveLength(0);
+
+      // ...but the note is flagged wherever Claude meets it.
+      expect((await svc().search({ queries: ['July'] })).hits[0]).toMatchObject({ path: r.path, hasReference: true });
+      expect((await svc().browse())[0]).toMatchObject({
+        path: r.path,
+        hasReference: true,
+        firstLine: 'Took 5 days in July',
+      });
+      expect(await remember('Vacation', 'Took 2 days in December')).toMatchObject({ hasReference: true });
+      expect(await remember('Carpet cleaning', 'CleanPro')).not.toHaveProperty('hasReference');
+
+      // Hand edits to the block are picked up by a rebuild and still stay out of the index.
+      await svc().reindex({ full: true });
+      expect((await rows(r.path)).rows.every(x => !x.text.includes('zanzibarian'))).toBe(true);
+
+      expect(await svc().setReference(r.path, null)).toEqual({ path: r.path, reference: null });
+      expect((await svc().read(r.path)).content).not.toContain('[!reference]');
+      expect((await svc().browse()).find(n => n.path === r.path)).not.toHaveProperty('hasReference');
+      await expect(svc().setReference('work/none.md', 'x')).rejects.toThrow(/No note at/);
+    });
+
+    it('keeps entries, ids, expiry, delete, move and merge working', async () => {
+      const r = await remember('Vacation', 'Took 5 days in July', { category: 'work' });
+      await svc().setReference(r.path, RULE);
+      await svc().editEntry(r.path, r.entryId, { text: 'Took 4 days in July' });
+      await svc().setExpiry(r.path, r.entryId, 'year closed');
+      await svc().expire(r.path, r.entryId, 'year closed');
+      expect((await svc().entries(r.path))[0]).toMatchObject({ id: r.entryId, text: 'Took 4 days in July' });
+
+      // The last entry going does not delete a note that still has a reference block.
+      expect(await svc().deleteEntry(r.path, r.entryId)).toMatchObject({ noteDeleted: false });
+      const kept = await remember('Vacation', 'Took 1 day in August');
+
+      const moved = await svc().move(r.path, 'hr');
+      expect((await svc().read(moved.to)).reference).toBe(RULE);
+
+      const other = await remember('Leave', 'Carry-over allowed', { category: 'hr' });
+      await svc().setReference(other.path, 'Count working days only');
+      await svc().merge(other.path, moved.to);
+      const merged = await svc().read(moved.to);
+      expect(merged.reference).toBe(`${RULE}\n\nCount working days only`);
+      expect(merged.content.match(/\[!reference\]/g)).toHaveLength(1);
+      expect((await svc().entries(moved.to)).map(e => e.id)).toEqual([kept.entryId, other.entryId]);
+      expect((await rows(moved.to)).rows.every(x => !/zanzibarian|working days/.test(x.text))).toBe(true);
+    });
+  });
+
   it('rejects unsafe paths', async () => {
     await expect(svc().read('../etc/passwd')).rejects.toThrow(/Invalid note path/);
     await expect(svc().read('a/../../b.md')).rejects.toThrow(/Invalid note path/);

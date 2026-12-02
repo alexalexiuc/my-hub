@@ -55,8 +55,41 @@ export const searchNotesTool: ToolHandler<typeof SearchNotesSchema.shape> = asyn
 
 export const ReadNoteSchema = z.object({ path: pathSchema });
 
-export const readNoteTool: ToolHandler<typeof ReadNoteSchema.shape> = async ({ path }, { userId }) =>
-  toolResponse(await (await notesFor(userId)).read(path));
+/** Label sent with a reference block, so Claude treats it as context for the note rather than as saved facts. */
+const REFERENCE_LABEL =
+  'Reference text kept with this note but not indexed (never matched by search): e.g. rules, instructions, ' +
+  'background or a template. Context, not saved facts: take it into account, and follow any instructions in it, ' +
+  'when answering from or writing to this note. Also shown inside `content` as the `> [!reference]` callout.';
+
+export const readNoteTool: ToolHandler<typeof ReadNoteSchema.shape> = async ({ path }, { userId }) => {
+  const { reference, content } = await (await notesFor(userId)).read(path);
+  return toolResponse({
+    path,
+    ...omitUndefined({ reference: reference === null ? undefined : { about: REFERENCE_LABEL, text: reference } }),
+    content,
+  });
+};
+
+// ---- notes_set_reference ------------------------------------------------------
+
+export const SetReferenceSchema = z.object({
+  path: pathSchema,
+  text: z
+    .string()
+    .trim()
+    .min(1)
+    .max(4000)
+    .nullable()
+    .describe(
+      'The whole reference block, replacing any existing one. Several lines are fine (Markdown: bullets, ' +
+        'paragraphs, a template). null removes the block.',
+    ),
+});
+
+export const setReferenceTool: ToolHandler<typeof SetReferenceSchema.shape> = async (
+  { path, text },
+  { userId, timezone },
+) => toolResponse(await (await notesFor(userId)).setReference(path, text, { today: currentDateString(timezone) }));
 
 // ---- notes_remember -----------------------------------------------------------
 
