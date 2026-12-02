@@ -42,8 +42,8 @@ survives "Delete all my data". Copy the vacation server (`git log --oneline -- p
 ## docs
 
 9. `PLATFORM_REQUIREMENTS.md` — sub-server list, key-tables table, endpoint examples.
-10. `docs/requirements/hub/feature-mcp-control.md` (server examples) + new `docs/requirements/mcps/feature-<domain>.md`
-    (from `docs/requirements/_template.md`).
+10. New `docs/requirements/mcps/feature-<domain>.md` from `docs/requirements/_template.md` (ask the user for its
+    Why and non-goals).
 
 ## Verify
 

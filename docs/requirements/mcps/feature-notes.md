@@ -1,71 +1,63 @@
-# Feature: Notes
+# Notes
 
-| Field    | Value                   |
-| -------- | ----------------------- |
-| Status   | in-progress             |
-| Priority | medium                  |
-| File     | `mcps/feature-notes.md` |
+| Status | in-progress                                                                                         |
+| ------ | --------------------------------------------------------------------------------------------------- |
+| Code   | `packages/notes`, `packages/mcp-server/src/notes`, `packages/notes-bench`, `docs/notes-mcp-spec.md` |
 
----
+Full design, benchmarks and rejected alternatives: [`docs/notes-mcp-spec.md`](../../notes-mcp-spec.md).
 
-## Summary
+## Why
 
-The user's personal notebook: anything worth writing down and finding again later (practical facts, vendors and how
-they went, prices, how-tos, part sizes, ideas and short notes on any topic), written and searched by Claude from
-claude.ai on the phone. Plain
-Markdown files (one directory per user) are the source of truth; a disposable Postgres index (pgvector + pg_trgm + unaccent) makes
-vague, misspelled and cross-language (RO / RU / EN) queries find the right note. The full design, decisions and
-spike plan live in [`docs/notes-mcp-spec.md`](../../notes-mcp-spec.md).
+Small practical facts get lost: which plumber was good, what a part's size was, what a product cost and
+whether it was worth it, an idea from last week. Claude's built-in memory is about the user and how Claude
+should behave, not a searchable notebook, and it doesn't find "that dryer voucher" from a vague, misspelled
+question. Notes is a notebook Claude writes and searches from claude.ai on the phone, kept in plain files the
+user owns.
 
----
+## What it is
 
-## Functional Requirements
+Markdown notes (one per subject, dated entries) per user, a rebuildable search index, and MCP tools to
+remember, search, browse, read, edit, merge, move and expire. The Hub has no notes UI.
 
-| ID    | Requirement                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| FR-01 | `notes_search` takes 1-5 query phrasings and returns the best notes with their best matching entry lines and server timings.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| FR-02 | `notes_remember` appends one dated entry to the note whose title or an alias equals `subject` exactly (case and accents ignored), else creates a note marked `reviewed: false`. No fuzzy matching; `path` writes to exactly that note. A create in a category with no notes returns `newCategory: true` and `existingCategories`, so Claude reuses existing folders instead of inventing them.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| FR-03 | `notes_edit_entry` / `notes_delete_entry` change exactly one entry line by its `^id`; `notes_add_alias` / `notes_remove_alias` / `notes_remove_tag` edit a note's names and tags. Deleting the last entry of a note with no other text deletes the note. Two notes never share a name: `notes_add_alias` rejects a title/alias of another note, `notes_remember` skips it (`skippedAliases`).                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| FR-04 | `notes_read`, `notes_browse` (headers filtered by category / tag / date / unreviewed, optionally ranked, up to 200, plus `categories` with note counts, unfiltered) and `notes_recent` browse notes. All tools are per user: one user never sees another's notes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| FR-05 | Files edited by hand are picked up at startup or by `reindex`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| FR-06 | The server never saves silently: tool descriptions tell Claude to offer in one line unless the user asked to save.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| FR-07 | Duplicates are cleaned up only when the user asks: `notes_review_duplicates` lists unreviewed notes with similar notes, `notes_merge` folds one note into another (entries keep their `^id`s unless the target already uses one, `renamedIds`; entries whose text the target already has are skipped, `skippedDuplicates`; aliases, tags), for true duplicates of the same subject only, `notes_mark_reviewed` clears them.                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| FR-08 | Hub "Delete all my data" deletes the user's notes directory (files) and index rows through the mcp-server's internal `POST /api/notes/delete-all` (JWT signed with `NEXTAUTH_SECRET`); it fails if the mcp-server cannot be reached.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| FR-09 | The worker's daily `notes-backup` job (02:00 UTC) uploads a tar.gz of all notes to `S3_NOTES_BUCKET` (falls back to `S3_BACKUP_BUCKET`) under `notes/`. Restore: untar into the notes volume, then `notes-cli reindex <userId>`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| FR-11 | Expiry: an optional `expiresWhen` condition (free text) on an entry (`[expires:: …]` on the line; `notes_remember` / `notes_edit_entry` / `notes_set_expiry`) or a note (`expires:` frontmatter; `noteExpiresWhen` / `notes_set_expiry`). `notes_check_expiry(event)` returns the active conditions closest to an event as candidates (full text first, then vector; no threshold) and changes nothing; Claude, not the server, judges whether a condition is met, and asks before expiring. `notes_expire(path, entryId?, reason)` archives an entry (`[expired:: date reason]`) or note (`expired: date reason`); expired items stay in the files and are hidden from `notes_search` / `notes_browse` / `notes_recent` unless `includeExpired`. `notes_browse` `expiringOnly`: notes with any active condition, for a clean-up Claude judges. |
-| FR-12 | `notes_move(path, newCategory)` refiles a note; the file keeps entries, ids, aliases, tags and expiry (only `category:` changes), the index row is renamed in place (no re-embedding) and an emptied category folder is removed (`removedCategory`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| FR-13 | Corrections: server instructions and the remember/edit/delete descriptions tell Claude to search for and fix (edit, not append) or remove entries that state or were built on a corrected fact, in the same turn. Provenance: `notes_remember` `basedOn` (entry ids, stored as `[basedOn:: …]`); edit, delete and expire return `affectedEntries` (entries based on the changed one) and a `warning`, without blocking. New entry ids are unique across the user's notes.                                                                                                                                                                                                                                                                                                                                                                       |
-| FR-10 | The server returns `instructions` in the MCP `initialize` result (shown to Claude in every session, even before the tools load): Notes vs Claude's built-in memory, search Notes before answering recall questions, never save secrets. Entry types: `note` (default) \| `idea` \| `fact` \| `verdict` \| `contact` \| `price` \| `how-to`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+## Goals and non-goals
 
----
+- **Goal:** vague, misspelled or differently worded questions find the right note.
+- **Goal:** the files are the truth. They stay readable and editable in any editor (Obsidian), and the index
+  can always be rebuilt from them.
+- **Goal:** notes stay correct. A correction replaces the wrong entry; it is not added next to it.
+- **Non-goal:** saving silently. Claude offers to save unless asked.
+- **Non-goal:** secrets (passwords, card numbers).
 
-## Technical Requirements
+## Decisions
 
-| ID    | Requirement                                                                                                                                                                                                                                                                                              |
-| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| TR-01 | Code lives in `packages/notes` (core) and `packages/mcp-server/src/notes` (tools). The index is its own `notes` database (role `notes`) in the main Postgres instance (`db`, `infra/postgres`: `postgres:18-alpine` + pgvector, bootstrapped by `db-init`), not the Drizzle schema.                      |
-| TR-02 | Files: `<NOTES_ROOT>/<userId>/<category>/<slug>.md`. The parser round-trips untouched files byte for byte; edits change single lines only.                                                                                                                                                               |
-| TR-03 | Search = FTS (`english` config: stemming and stopwords, plus unaccent) + trigram on entries and on note names + vector on entries and on note names, fused with Reciprocal Rank Fusion (k = 60).                                                                                                         |
-| TR-04 | Embeddings: `multilingual-e5-small` int8 via Transformers.js in-process (`EMBEDDINGS_PROVIDER=e5`) or a fake provider for tests; selected by env, dimension recorded in the DB.                                                                                                                          |
-| TR-05 | A changed embedding model / dimension / schema version drops and rebuilds the index from the files automatically.                                                                                                                                                                                        |
-| TR-06 | Writes are serialised per user (file and index update happen in one queue). Each note is indexed in one transaction; an index failure after the write is logged, not returned as an error, and the next call re-syncs from the files.                                                                    |
-| TR-07 | The mcp image is Debian-based (glibc) because onnxruntime-node ships glibc-only binaries.                                                                                                                                                                                                                |
-| TR-08 | Benchmarks (`packages/notes-bench`) run in an isolated schema and temp directory, or read-only through the MCP endpoint. The one exception is `seed --target ... --yes`, which writes ~230 entries (more on every re-run) into the token account's notes: run it only against a dedicated bench account. |
+- **Files plus a disposable Postgres index** (full text, trigram, vectors fused with RRF). One database gives
+  hybrid ranking in one place; a schema or model change just rebuilds the index.
+- **Embeddings run in-process** (multilingual-e5-small): free, private, no extra container. _Rejected:_
+  OpenAI embeddings (notes leave the server), Qdrant (a second database for no gain at this size), an
+  off-the-shelf memory MCP (no auth, or generic engines).
+- **Claude expands the query,** passing up to five phrasings; it is better at that than anything the server
+  could do.
+- **Notes are written in English,** with proper names kept, so full-text search can stem and drop stopwords.
+  _Replaced:_ RO/RU/EN aliases and translated queries. (why the switch beyond stemming: unknown — confirm)
+- **Exact subject match only when remembering.** A note is reused only when its title or an alias equals the
+  subject; otherwise a new, unreviewed note is made. Duplicates are merged only when the user asks.
+- **Expiry conditions are free text that Claude judges** ("until Alex buys a mini PC"). The server only finds
+  candidates; Claude decides whether a condition is met and asks before expiring. _Rejected:_ a similarity
+  threshold, which can't know whether "I picked up a Beelink" means "bought a mini PC".
+- **The server sends instructions on connect** (Notes vs built-in memory, search before answering, no
+  secrets), so the behaviour holds before any tool is loaded.
 
----
+## Rules
 
-## Open Questions
+| ID   | Rule                                                                        | Why                                                                         |
+| ---- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| R-01 | Edits change single lines; an untouched file round-trips byte for byte.     | Hand edits and git diffs of the files must stay clean.                      |
+| R-02 | Two notes never share a title or alias.                                     | Exact-match remember would write to the wrong note.                         |
+| R-03 | Entry ids are stable (kept through edits, moves and merges where possible). | Entries cite each other (`basedOn`); a correction finds what depends on it. |
+| R-04 | Expired items stay in the file, hidden from search unless asked.            | History is kept; only current facts get in the way of answers.              |
+| R-05 | Notes are backed up daily to S3; the index is not.                          | The files are the only thing that can't be rebuilt.                         |
 
-- [x] Real e5 relevance and latency numbers (dev box and VPS, spec section 15).
-- [ ] HNSW index: needed above ~20k entries? (vector leg is a sequential scan today.)
-- [ ] RRF `k` and per-leg weights.
-- [ ] Vector legs always return nearest neighbours: add a minimum-similarity cut-off once real score distributions are known.
+## Open questions
 
----
-
-## Acceptance Criteria
-
-- `pnpm --filter @my-hub/mcp-server list-tools notes` lists 17 tools.
-- `packages/notes` unit + integration tests pass (integration needs `NOTES_TEST_DATABASE_URL`).
-- `packages/mcp-server/e2e/notes.e2e.ts` passes against a server with a notes backend.
-- `pnpm --filter @my-hub/notes-bench bench:relevance` prints recall@1 / recall@5 / MRR for fts, trigram, vector, hybrid and hybrid-multi.
+- [ ] HNSW index once there are ~20k entries? The vector leg is a sequential scan today.
+- [ ] RRF `k`, per-leg weights and a minimum-similarity cut-off, once real score distributions are known.

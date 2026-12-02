@@ -10,13 +10,13 @@ import {
 const meals = [{ dayOfWeek: 0, mealType: 'lunch', description: 'Soup' }];
 
 describe('CreateMenuSchema', () => {
-  // FR-15: a Tuesday start used to be stored, and every day number then pointed at the wrong date.
+  // R-01: a Tuesday start used to be stored, and every day number then pointed at the wrong date.
   it('needs the week to start on a Monday', () => {
     expect(CreateMenuSchema.safeParse({ weekStart: '2026-11-23', meals }).success).toBe(true);
     expect(CreateMenuSchema.safeParse({ weekStart: '2026-11-24', meals }).success).toBe(false);
   });
 
-  // Blank is accepted here and stored as null by the service (FR-28) — tested there.
+  // Blank is accepted here and stored as null by the service (R-06) — tested there.
   it('caps the title and notes', () => {
     expect(CreateMenuSchema.safeParse({ weekStart: '2026-11-23', meals, title: '   ', notes: '' }).success).toBe(true);
     expect(CreateMenuSchema.safeParse({ weekStart: '2026-11-23', meals, notes: 'x'.repeat(2001) }).success).toBe(false);

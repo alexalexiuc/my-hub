@@ -1,78 +1,64 @@
-# Feature: Travel Management
+# Travel
 
-| Field    | Value                               |
-| -------- | ----------------------------------- |
-| Status   | in-progress                         |
-| Priority | high                                |
-| File     | `mcps/feature-travel-management.md` |
+| Status | in-progress                                                                                                                   |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| Code   | `packages/shared/src/services/travel`, `packages/hub/src/app/travel`, `packages/mcp-server/src/travel`, `travel-domain` skill |
 
----
+## Why
 
-## Summary
+A trip's details arrive scattered: flight and hotel confirmations in email, a car rental in another app,
+places to see in a chat, documents as PDFs. On the road the question is always "what's next, when, and how do
+I get there?", and answering it means digging through all of that. Google Trips used to gather reservations
+into one itinerary; this is its replacement, with Claude doing the gathering: paste or forward a confirmation
+and it becomes a booking. (why: partly inferred from "Google Trips-inspired" — confirm)
 
-Travel Management adds a Google Trips-inspired domain where users can organize trips, reservations, companions, checklist items, places, and documents. The MCP layer is intentionally task-oriented for AI workflows, while detailed CRUD is primarily handled in Hub UI and internal APIs.
+## What it is
 
----
+Trips with bookings (flights, stays, transport, …), places, day notes, a checklist, companions and documents.
+The Hub shows an itinerary centred on **Coming Next** (what happens now and next, with navigate and open-link
+actions), a calendar, a map and day-by-day notes. Claude plans trips, turns confirmation text into bookings,
+prepares checklists and gives a trip brief. Flights get live status, gate and terminal.
 
-## Functional Requirements
+## Goals and non-goals
 
-| ID    | Requirement                                                                                                                                                                                                                                                                                              |
-| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| FR-01 | Users can create and manage trips containing reservations, places, checklist items, companions, and documents.                                                                                                                                                                                           |
-| FR-02 | Reservations support multiple booking categories in one merged model (`trip_bookings`) using `bookingType` plus `details` JSONB.                                                                                                                                                                         |
-| FR-03 | MCP exposes task-oriented travel tools (planning, importing reservations from text, preparing checklist, managing travel companions, generating trip brief, attaching document links).                                                                                                                   |
-| FR-04 | MCP exposes read-only resources for quick travel context snapshots.                                                                                                                                                                                                                                      |
-| FR-05 | All travel data is scoped to the authenticated user.                                                                                                                                                                                                                                                     |
-| FR-06 | Hub provides the primary full CRUD experience for detailed travel editing.                                                                                                                                                                                                                               |
-| FR-07 | MCP travel booking tools should capture and persist a direct reservation reference link when one is available in user-provided context.                                                                                                                                                                  |
-| FR-08 | Day notes support linked places (placeIds array). `travel_upsert_day_note` accepts `placeIds` and guides AI to provide precise location data. `travel_get_day_notes` returns days enriched with full place details.                                                                                      |
-| FR-09 | A trip without its own start/end date inherits them from its bookings (earliest booking start, latest booking end), as the Hub shows it. The "next trip" lookup (`travel_get_trip_brief` without `tripId`, the `upcoming` resource) uses these dates, and the brief marks them with `datesFromBookings`. |
-| FR-10 | `travel_list_trips` lists owned and shared trips (id, name, destination, dates — inherited from bookings when missing — status, booking count, access role) with `status` and `from`/`to` overlap filters.                                                                                               |
-| FR-11 | `travel_update_trip` changes an existing trip's name, destination, dates, notes or colour and cancels/reinstates it (`cancelled` sets/clears `cancelledAt`); an end before the start is rejected. `travel_delete_trip` permanently deletes a trip with all its data.                                     |
-| FR-12 | `travel_edit_booking` also updates `costAmount`/`costCurrency`, deep-merges a partial `details` patch (null removes a key, the stored `kind` is kept) and moves a booking to another owned trip via `tripId`.                                                                                            |
-| FR-13 | `travel_manage_checklist` adds, renames, checks off/un-checks and removes checklist items in one call.                                                                                                                                                                                                   |
+- **Goal:** on the day, the next step and how to reach it is one glance or one tap away.
+- **Goal:** adding a booking takes a pasted confirmation, not a form.
+- **Goal:** companions see the trip.
+- **Non-goal:** booking or price search. Booking.com and similar connectors do that; this holds what is
+  already booked.
+- **Non-goal:** detailed editing through Claude. Claude's tools are task-shaped (plan, import, brief); fine
+  edits happen in the Hub.
 
----
+## Decisions
 
-## Technical Requirements
+- **One bookings table with a type and a typed `details` object,** not a table per booking type. Types differ
+  in a few fields, and the itinerary treats all of them as timed segments with a start and end.
+- **Trip dates are inherited from bookings when not set,** so a trip made by importing a flight is dated
+  without extra input, and "next trip" works on it.
+- **Sharing is view-only,** suggested from companion emails that match Hub users. Companions need to see the
+  plan, not change it.
+- **Live flight data from AeroDataBox,** polled by the worker more often as departure nears (15 min within
+  3 h, up to weekly beyond 30 days) and never after landing. The plan has 600 requests a month, so every
+  fetch goes through the scheduler. Each flight can be paused. Bookings on the same physical flight share one
+  record.
+- **User and Claude values stay as fallbacks** next to fetched flight data (seat, gate, terminal), so a manual
+  value survives when the API has none.
+- **Documents live on server storage** with metadata in the database, and can be attached to a booking.
+- **Navigate prefers exact coordinates,** then map links, plus codes and `geo:` URIs, then the address
+  text. Each end of a segment navigates to its own place (departure airport vs arrival airport).
+- **Times show their own timezone,** because a trip crosses zones and "08:30" must mean local time there.
 
-| ID    | Requirement                                                                                                                                                                                                                                                                                     |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| TR-01 | Schema: travel tables are defined in `packages/shared/src/db/schema/travel.ts` with FK user scoping and indexes.                                                                                                                                                                                |
-| TR-02 | Services: travel domain services exist in `packages/shared/src/services/travel/` and are exported from shared service index.                                                                                                                                                                    |
-| TR-03 | MCP server: travel sub-server is registered in `packages/mcp-server/src/server.ts` at `/api/travel/mcp` using `McpServerName.Travel`.                                                                                                                                                           |
-| TR-04 | MCP design follows task-oriented semantics per `.claude/skills/mcp-tool/SKILL.md`.                                                                                                                                                                                                              |
-| TR-05 | `McpServerName` enum and DB enum include `travel`.                                                                                                                                                                                                                                              |
-| TR-06 | Hub travel page and APIs provide clear visual UX and complete CRUD controls for reservations/checklist/companions/documents.                                                                                                                                                                    |
-| TR-07 | Document upload/linking uses server-backed storage volume with DB metadata in V1.                                                                                                                                                                                                               |
-| TR-08 | Travel file constraints (`TRAVEL_FILES_MAX_MB`, `TRAVEL_FILES_ALLOWED_MIME`) are parsed centrally in app config and exposed via MCP resource.                                                                                                                                                   |
-| TR-09 | Travel booking MCP tools (`travel_add_reservation_from_text`, `travel_add_flight`, `travel_add_transport`, and edit tools) accept `reference_link` URL inputs and pass them to shared booking services.                                                                                         |
-| TR-10 | `trip_days.place_ids integer[]` column stores place associations. Migration generated from Drizzle schema; COALESCE in conflict update preserves associations when Hub UI saves without placeIds.                                                                                               |
-| TR-11 | Shared services: `listTripSummaries` and `updateTripDetails` (`trips.ts`, `TripInputError`), booking-range queries return `Date`s plus `bookingCount`, `updateTripBooking` accepts `tripId` (ownership checked); utils `deepMergePatch` (`objects.ts`) and `mergeBookingDetails` (`travel.ts`). |
+## Rules
 
----
+| ID   | Rule                                                              | Why                                                                        |
+| ---- | ----------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| R-01 | Only the owner changes a trip; shared users read it.              | Sharing is for seeing the plan, not co-editing it.                         |
+| R-02 | Flight data is fetched only through the poll scheduler.           | The API quota is small; an unscheduled caller can exhaust it for everyone. |
+| R-03 | Saving a day from the Hub without places keeps its linked places. | The Hub form doesn't edit places; it must not erase what Claude linked.    |
+| R-04 | Coordinates are both-or-neither and in range.                     | A half or swapped coordinate sends navigation to the wrong place.          |
 
-## Open Questions
+## Open questions
 
-- [ ] Should place entries remain strictly trip-scoped in V1, or support reusable global saved places in V2?
-- [ ] Should companion entries support optional linkage to registered Hub accounts in V2?
-- [ ] Which MIME types and max file size should be enabled in production for document uploads?
-
----
-
-## Acceptance Criteria
-
-- [x] Travel schema added and exported in shared package.
-- [x] Shared travel services added and exported.
-- [x] Travel server name added to MCP server enum.
-- [x] Migration generated for travel tables.
-- [x] MCP travel sub-server registered at `/api/travel/mcp`.
-- [x] MCP travel task-oriented tools implemented.
-- [x] MCP travel resources implemented.
-- [x] MCP exposes travel upload policy resource derived from centralized file config.
-- [x] MCP travel booking tools capture optional reservation reference links when available.
-- [x] Hub `/travel` polished UI implemented.
-- [x] Server file upload API + storage volume wiring implemented.
-- [x] Day notes linked to places via placeIds; MCP guides AI to use precise locations; Hub renders place chips with map links.
-- [ ] E2E coverage for travel flows implemented.
-- [x] MCP can list trips with filters, update/cancel/delete a trip, edit booking cost/details or move a booking, and manage checklist items (`packages/mcp-server/e2e/travel.e2e.ts` "trip management").
+- [ ] Should the user be able to override fetched flight details (TODO.md)?
+- [ ] Bookings have no check-in/check-out time yet, so a morning flight can appear before the hotel
+      check-out (TODO.md).

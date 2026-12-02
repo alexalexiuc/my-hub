@@ -66,7 +66,7 @@ export function MealModal({ date, meal, gymTime, onClose, onSaved }: MealModalPr
   }
 
   async function handleSubmit(formValues: MealFormValues) {
-    // FR-33: filling a cleared field back in from the macros made a meal's calories impossible to remove.
+    // R-05: filling a cleared field back in from the macros made a meal's calories impossible to remove.
     const values = keepsBlankKcal ? formValues : withMacroKcal(formValues);
     if (isEdit) {
       await apiFetch(`/api/calories/meals/${meal.mealId}`, {

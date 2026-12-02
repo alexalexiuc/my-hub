@@ -1,74 +1,56 @@
-# Feature: <Name>
+# <Feature name>
 
-<!-- Replace <Name> with the human-readable feature title. -->
-
-| Field    | Value                        |
-| -------- | ---------------------------- |
-| Status   | draft                        |
-| Priority | medium                       |
-| File     | `<folder>/feature-<name>.md` |
-
-<!-- Status: draft | in-progress | implemented -->
-<!-- Priority: high | medium | low -->
-
----
-
-## Summary
+| Status | draft · in-progress · implemented                                   |
+| ------ | ------------------------------------------------------------------- |
+| Code   | `packages/shared/src/services/<domain>`, `packages/hub/src/app/<…>` |
 
 <!--
-1–3 sentences describing what this feature is and why it exists.
-Write from the perspective of the end user or AI client that will use it.
+This spec records what the code cannot: why the feature exists, what it is deliberately not, and why it
+works the way it does. Do not list tools, routes, components, columns or files. `list-tools`, `pnpm inventory`
+and the code answer that, and a copy goes stale. Keep the whole file under ~150 lines.
 -->
 
----
+## Why
 
-## Functional Requirements
+<!-- The problem, from the user's side: what was being done before, what was annoying or impossible, what
+using this should feel like. 2–5 sentences. -->
 
-<!--
-Each requirement gets a unique, stable ID in the form FR-01, FR-02, etc.
-IDs are never reused or renumbered — even when requirements are removed.
-Describe observable behaviour: what the system must accept, return, or enforce.
--->
+## What it is
 
-| ID    | Requirement                                        |
-| ----- | -------------------------------------------------- |
-| FR-01 | _Describe the first functional requirement here._  |
-| FR-02 | _Describe the second functional requirement here._ |
+<!-- What the user does with it, in 2–5 sentences or bullets. Name the surfaces (Hub page, MCP, email),
+not their parts. -->
 
----
+## Goals and non-goals
 
-## Technical Requirements
+<!-- Goals: what it must be good at. Non-goals: what it deliberately does not do, and why. Non-goals stop a
+future change from "completing" the feature in a direction that was rejected. -->
 
-<!--
-TR-xx covers implementation-level constraints: performance targets, security rules,
-technology choices, data-model invariants, API contracts, etc.
--->
+- **Goal:** …
+- **Non-goal:** … (because …)
 
-| ID    | Requirement                                       |
-| ----- | ------------------------------------------------- |
-| TR-01 | _Describe the first technical requirement here._  |
-| TR-02 | _Describe the second technical requirement here._ |
+## Decisions
 
----
+<!-- Choices someone could reasonably make differently. One bullet each: the choice, why, and what was
+rejected. Add one when a change makes or reverses a decision. Not for choices the repo-wide rules in
+CLAUDE.md already make. -->
 
-## Open Questions
+- **<Choice>.** Why. _Rejected:_ <alternative>, because …
 
-<!--
-Unresolved design questions that must be answered before or during implementation.
-Use checkboxes so progress is visible at a glance.
--->
+## Rules
 
-- [ ] _Open question 1 — what decision needs to be made?_
-- [ ] _Open question 2 — what is still unclear?_
+<!-- Behaviour a change must not break, each with its reason. Stable IDs (R-01, R-02, …), never reused or
+renumbered; code and tests may cite them. A rule without a reason is a sign the reason is not known yet: ask,
+or mark it "(why: unknown)". -->
 
----
+| ID   | Rule | Why |
+| ---- | ---- | --- |
+| R-01 | …    | …   |
 
-## Acceptance Criteria
+## Scenarios
 
-<!--
-Concrete, testable conditions that must all be true for the feature to be considered done.
-Phrase each criterion as a statement that can be verified by a human or an automated test.
--->
+<!-- Optional. Worked examples with real numbers for behaviour that is easy to get subtly wrong. Not a
+test checklist: tests hold those. -->
 
-- [ ] _Criterion 1: given X, when Y, then Z._
-- [ ] _Criterion 2: given X, when Y, then Z._
+## Open questions
+
+- [ ] …

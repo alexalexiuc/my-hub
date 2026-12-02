@@ -207,7 +207,7 @@ describe('createWeeklyMenu', () => {
     expect(result.shoppingList).toEqual([{ id: 1, text: '1kg chicken breast' }]);
   });
 
-  // FR-15 for every caller, the MCP plan-the-week tool included: a Tuesday start shifts every day.
+  // R-01 for every caller, the MCP plan-the-week tool included: a Tuesday start shifts every day.
   it('refuses a week that does not start on a Monday, before writing anything', async () => {
     await expect(createWeeklyMenu({ userId: 'u1', weekStart: '2026-07-14', meals: [] })).rejects.toBeInstanceOf(
       MenuInputError,
@@ -215,7 +215,7 @@ describe('createWeeklyMenu', () => {
     expect(vi.mocked(db).transaction).not.toHaveBeenCalled();
   });
 
-  // FR-24: a re-plan on Wednesday must not erase Monday's and Tuesday's meals and ticks — judged by
+  // R-02: a re-plan on Wednesday must not erase Monday's and Tuesday's meals and ticks — judged by
   // the user's own today. At 10:00 on Wednesday in Bucharest it is still Tuesday at UTC−12, and a
   // bound that lenient deleted Tuesday's plan, which no client re-sends.
   it('re-plans an existing menu in place from the user’s own today, leaving the past days alone', async () => {
@@ -340,7 +340,7 @@ describe('createWeeklyMenu', () => {
     ]);
   });
 
-  // FR-28 for every caller: the MCP tools send the model's text as it is.
+  // R-06 for every caller: the MCP tools send the model's text as it is.
   it('stores a blank title or note as null', async () => {
     const tx = makeCreateTx();
     vi.mocked(db).transaction.mockImplementationOnce(async (fn: any) => fn(tx));
@@ -1066,7 +1066,7 @@ describe('menu write guards', () => {
   beforeEach(() => vi.clearAllMocks());
   afterEach(() => vi.mocked(db).select.mockReset());
 
-  // FR-24 at the API: the Hub disables these controls, but the endpoints used to accept them.
+  // R-02 at the API: the Hub disables these controls, but the endpoints used to accept them.
   it.each([
     ['add', () => addMealToMenu('user-guard-1', 'menu-abc', { dayOfWeek: 0, mealType: 'lunch', description: 'Soup' })],
     ['change', () => updateWeeklyMenuMeal('user-guard-2', 'menu-abc', 0, 'lunch', { description: 'Soup' })],

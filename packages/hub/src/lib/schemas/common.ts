@@ -17,7 +17,7 @@ export const isoDateSchema = z.string().refine(isIsoDateStr, 'must be a real dat
  */
 export const pastOrTodayDateSchema = isoDateSchema.refine(d => d <= latestPossibleTodayStr(), "can't be in the future");
 
-/** A real date that is a Monday — a week's start (FR-15). Any other day used to be accepted. */
+/** A real date that is a Monday — a week's start (R-01). Any other day used to be accepted. */
 export const mondayDateSchema = isoDateSchema.refine(d => dayOfWeekMon0(d) === 0, 'must be a Monday');
 
 /** A calendar month as YYYY-MM (month 01–12) — the query shape for month views. */

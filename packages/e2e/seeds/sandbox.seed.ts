@@ -267,7 +267,7 @@ async function seedCaloriesFixtures(userId: string): Promise<void> {
   };
 
   // This week has a weekly menu of the same four dishes, so the next-meal card and the day's planned
-  // meals have something to show. Like any menu made mid-week, it only plans today onwards (FR-24:
+  // meals have something to show. Like any menu made mid-week, it only plans today onwards (R-02:
   // a past day's plan is read-only), so the days before are plain journal entries. Today's meals so
   // far are logged through the menu, which also marks each slot as eaten.
   const weekStart = dateToString(startOfWeekMonday(new Date()));
