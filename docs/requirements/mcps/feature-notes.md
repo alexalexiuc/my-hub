@@ -38,7 +38,9 @@ remember, search, browse, read, edit, merge, move and expire. The Hub has no not
 - **Claude expands the query,** passing up to five phrasings; it is better at that than anything the server
   could do.
 - **Notes are written in English,** with proper names kept, so full-text search can stem and drop stopwords.
-  _Replaced:_ RO/RU/EN aliases and translated queries. (why the switch beyond stemming: unknown — confirm)
+  The user talks to Claude in English most of the time; asking for RO/RU aliases and translated queries on
+  every note forced two extra languages into each save and felt like overhead. _Revisit_ if search misses
+  Romanian or Russian questions in practice (the vector leg is multilingual, full text is not).
 - **Exact subject match only when remembering.** A note is reused only when its title or an alias equals the
   subject; otherwise a new, unreviewed note is made. Duplicates are merged only when the user asks.
 - **Expiry conditions are free text that Claude judges** ("until Alex buys a mini PC"). The server only finds

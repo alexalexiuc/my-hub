@@ -8,12 +8,11 @@ Related: `feature-finance-reports.md`, `feature-finances-deposit.md`, `feature-f
 
 ## Why
 
-The household's money is spread over several banks, cash, cards, a loan, deposits and accounts in more than
-one currency (MDL, EUR, RON). Budgeting apps either don't support Moldovan banks or don't handle money held in
-several currencies honestly, and typing every purchase into a form is the habit that always breaks. Here,
-spending is logged by telling Claude (or sending a receipt photo), and the Hub shows where the month stands,
-where the money went and what the household is worth. (why: partly inferred — confirm what was used before
-and what failed)
+Money is spread over several banks, cash, cards, a loan, deposits and accounts in more than one currency (MDL,
+EUR, RON). Several budgeting apps were tried (mobile and online); none let an AI do the work. The main reason
+for this one is the MCP integration: Claude logs spending from a sentence or a receipt photo, and answers
+questions about it ("how much did we spend on food this quarter?", "can we afford X this month?"). The Hub
+is for looking, correcting and planning.
 
 ## What it is
 
@@ -29,7 +28,7 @@ mostly through the Finances MCP; the Hub is for looking, correcting and planning
   is this calculated?").
 - **Goal:** multi-currency without lies. Each account lives in its own currency; MDL is only the reporting
   view.
-- **Non-goal:** bank sync or statement import. (why: unknown — no API from local banks, or not wanted?)
+- **Non-goal:** bank sync or statement import. Claude is the input.
 - **Non-goal:** investment tracking inside net worth; the ETF portfolio is standalone (see its spec).
 
 ## Decisions

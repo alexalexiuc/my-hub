@@ -6,8 +6,8 @@
 
 ## Why
 
-The platform is personal, but a few people close to the owner use it too (shared trips, their own calories
-and finances). They need their own accounts and data, without the platform turning into a public sign-up
+The platform is personal, but family and friends use it too (shared trips, their own calories and
+finances). They need their own accounts and data, without the platform turning into a public sign-up
 service. Because it holds health and money data, each user must also be able to take their data out of it
 completely.
 
@@ -24,7 +24,8 @@ completely.
 - **Goal:** the owner decides who gets in.
 - **Goal:** a user can delete everything the platform holds about them.
 - **Non-goal:** open self-registration, roles or an admin console. Every user sees only their own data; the
-  owner has no extra powers in the UI. (why: unknown — confirm)
+  owner has no extra powers in the UI. The group is small, and the database is there when something needs
+  checking.
 
 ## Decisions
 

@@ -39,7 +39,9 @@ data.
   matter for that kind (e.g. a treatment's duration, which makes "active treatments" computable).
 - **A task belongs to a hive, a yard or nothing, never two.**
 
-## Open questions
+## Why it was removed
 
-- [ ] Why was the proof of concept removed: not used, wrong shape, or just parked?
-- [ ] Is a rewrite still wanted?
+It was built for the owner's father, a beekeeper. Using it needs an AI client that can connect to MCP
+servers, which today means a paid Claude subscription, too much for one user at this stage. Speaking
+Romanian to Claude also didn't work well, and typing in the field is too slow, which defeats the point of a
+chat-first tool. It may come back if voice in Romanian improves or MCP becomes available on a free tier.

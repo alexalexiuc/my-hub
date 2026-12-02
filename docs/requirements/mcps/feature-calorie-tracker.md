@@ -9,10 +9,10 @@ Weekly and monthly report emails: `hub/feature-email-notifications.md`.
 ## Why
 
 Losing (or gaining) weight at a chosen rate needs a daily calorie range and honest feedback on whether the
-plan is working. Calorie apps make logging a chore: search a database, pick a portion, repeat for every meal.
-Telling Claude "chicken salad and a coffee for lunch" or sending a photo is a sentence, and Claude can also
-plan the week's meals, prep notes and shopping list around training days. The Hub answers "how much is left
-today?" and "is it working?". (why: partly inferred — confirm the original motivation)
+plan is working. Calorie apps were tried, but they make logging a chore: search a database, pick a portion,
+repeat for every meal. The main reason for this one is to take a picture of the food and have Claude write
+the result into the app, or log it from one sentence. Claude also plans the week's meals, prep notes and
+shopping list around training days. The Hub answers "how much is left today?" and "is it working?".
 
 ## What it is
 

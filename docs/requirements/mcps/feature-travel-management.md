@@ -7,10 +7,9 @@
 ## Why
 
 A trip's details arrive scattered: flight and hotel confirmations in email, a car rental in another app,
-places to see in a chat, documents as PDFs. On the road the question is always "what's next, when, and how do
-I get there?", and answering it means digging through all of that. Google Trips used to gather reservations
-into one itinerary; this is its replacement, with Claude doing the gathering: paste or forward a confirmation
-and it becomes a booking. (why: partly inferred from "Google Trips-inspired" — confirm)
+places to see in a chat, documents as PDFs. This is one place that holds all of it, so that Claude can read
+the whole trip and answer "what's next, when, and how do I get there?", and so a confirmation pasted into
+chat becomes a booking. The Hub shows the same trip as an itinerary.
 
 ## What it is
 

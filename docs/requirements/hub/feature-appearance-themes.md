@@ -6,10 +6,11 @@
 
 ## Why
 
-Each feature started with its own hand-made palette, and they did not age equally: Calories looked muddy and
-the shell was plain zinc. The Hub is used daily on the phone, so it should look like something the user
-chose. Hand-tuning every new palette does not scale and drifts on contrast, so palettes are generated from a
-few parameters with legibility checked by machine. (why: partly inferred — confirm the motivation)
+The Hub is built by two people, and colours turned out to be a matter of opinion. Rather than settle on one
+palette, each user picks their own, for the whole app and per feature. Hand-tuning every palette doesn't
+scale and drifts on contrast, so palettes are generated from a few parameters with legibility checked by
+machine. While doing that, the original Calories palette turned out to be muddy by construction (see
+Decisions).
 
 ## What it is
 

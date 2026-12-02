@@ -1,5 +1,13 @@
 # Platform Requirements — Self-Hosted Personal MCP Platform
 
+## Why
+
+A personal hub where Claude does the routine work: logging meals from a photo, spending from a receipt,
+trips from a confirmation, and answering questions over all of it. Off-the-shelf apps were tried for each
+area; none let an AI read and write the data. Building it means each feature works the way it is needed,
+and it is cheap to run (one Hetzner server today; the plan is to host it from a local machine later). It is
+used by family and friends, and built by the owner and a friend.
+
 ## Context
 
 The platform is a self-hosted personal MCP hub running on a Hetzner VPS with Docker Compose.
