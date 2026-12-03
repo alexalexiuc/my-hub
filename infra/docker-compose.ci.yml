@@ -1,0 +1,22 @@
+# CI overlay for docker-compose.staging.yml: runs the per-PR E2E stack inside the GitHub Actions
+# runner instead of on a server. No Traefik and no TLS: hub and MCP are published on localhost only,
+# and the E2E suites talk to http://localhost:3000 / http://localhost:3001.
+# Usage (e2e.yml): docker compose -p my-hub-e2e --env-file .env.ci \
+#   -f infra/docker-compose.staging.yml -f infra/docker-compose.ci.yml up -d --wait
+# The staging file still declares the external `proxy` network, so the workflow creates an empty one.
+
+services:
+  mcp:
+    ports: ['127.0.0.1:3001:3001']
+    environment:
+      MCP_ALLOWED_HOSTS: localhost,127.0.0.1
+    networks: !override
+      internal-staging:
+        aliases: [mcp-internal]
+    labels: !reset []
+
+  hub:
+    ports: ['127.0.0.1:3000:3000']
+    networks: !override
+      - internal-staging
+    labels: !reset []
