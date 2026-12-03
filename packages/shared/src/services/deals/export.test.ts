@@ -95,6 +95,23 @@ describe('getDealsOffers', () => {
     expect(r.warnings).toEqual(['Local has no current offers in meat-fish.']);
   });
 
+  it('refuses index entries that point outside the export folder', async () => {
+    const evil = mkdtempSync(join(tmpdir(), 'deals-evil-'));
+    writeFileSync(
+      join(evil, 'index.json'),
+      JSON.stringify({
+        version: 1,
+        generatedOn: '2026-12-03',
+        generatedAt: '',
+        groups: [],
+        catalogues: [],
+        shops: [{ id: 'x', name: 'X', groups: [{ group: 'alcohol', items: 1, file: '../../etc/passwd' }] }],
+      }),
+    );
+    await expect(getDealsOffers(evil, { groups: ['alcohol'] }, '2026-12-03')).rejects.toThrow(/invalid file path/);
+    rmSync(evil, { recursive: true, force: true });
+  });
+
   it('rejects unknown shops with the known list', async () => {
     await expect(getDealsOffers(dir, { groups: ['alcohol'], shops: ['Fourchette'] }, '2026-12-05')).rejects.toThrow(
       /Unknown shop: Fourchette\. Known shops: Local \(local-discounter\), Metro \(metro\)/,

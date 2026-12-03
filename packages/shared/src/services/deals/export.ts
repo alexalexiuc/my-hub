@@ -8,7 +8,7 @@
  * Only files listed in `index.json` are ever read, so callers can't reach other paths.
  */
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { DEALS_INDEX_VERSION, DEALS_STALE_AFTER_DAYS, type DealGroup } from '../../constants/deals';
 import { UserInputError } from '../../utils/errors';
 
@@ -57,6 +57,16 @@ async function readIndex(dir: string): Promise<IndexFile> {
     );
   }
   return index;
+}
+
+/** Resolves an index entry inside `dir`; an absolute path or one climbing out of it is refused. */
+function insideDir(dir: string, file: string): string {
+  const full = resolve(dir, file);
+  const rel = relative(resolve(dir), full);
+  if (!rel || rel.startsWith('..') || resolve(rel) === rel) {
+    throw new UserInputError(`Deals export lists an invalid file path: ${file}`);
+  }
+  return full;
 }
 
 /** Whole days from `from` to `to` (both YYYY-MM-DD). */
@@ -130,7 +140,7 @@ export async function getDealsOffers(
         shop: shop.name,
         group,
         items: entry.items,
-        markdown: await readFile(join(dir, entry.file), 'utf8'),
+        markdown: await readFile(insideDir(dir, entry.file), 'utf8'),
       });
     }
   }
