@@ -36,9 +36,9 @@ export const SERVER_META: Record<McpServerName, { label: string; path: string; d
       active: true,
     },
     deals: {
-      label: 'Deals',
+      label: 'Grocery Deals MD',
       path: '/api/deals/mcp',
-      description: 'Supermarket discount offers in Moldova by shop and product group',
+      description: 'Supermarket grocery deals in Moldova by shop and product group',
       active: true,
     },
     vacation: {

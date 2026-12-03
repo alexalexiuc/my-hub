@@ -1,4 +1,4 @@
-# Supermarket deals
+# Grocery Deals MD (supermarket deals)
 
 | Status | implemented                                                                              |
 | ------ | ---------------------------------------------------------------------------------------- |
@@ -39,16 +39,32 @@ offers with prices, price per unit and a link to the catalogue page, from the ph
   keeps no copy, so a new group or shop needs no my-hub change. Claude learns the ids from the overview, and an
   unknown id is answered with the current list. _Rejected:_ a fixed group enum in the tool schema, because it silently
   rejected anything the gatherer added later.
+- **Server instructions and keyword-first names.** claude.ai defers tools, so Claude first sees only tool names and
+  the server's `instructions`; with names like `deals_get_offers` and no instructions it never checked deals for "a
+  shopping list for Metro". The server now sends instructions saying when to use it (grocery shopping, shopping /
+  menu / party lists, a named shop, food or drink prices), is titled "Grocery Deals MD", and the tools are
+  `grocery_deals_*` with descriptions that open with supermarket, grocery, shopping list, Moldova and the shop names.
+  _Rejected:_ only renaming the tools, because keyword search still needs the user to mention deals; and keeping
+  the old `deals_*` names as aliases, because they were live for hours only and would double the tool list and keep
+  the unhelpful names in keyword search.
+- **`neededBy` filters by catalogue section dates.** The gatherer lists each section's validity in `index.json`; with
+  `neededBy` the reader drops sections not valid that day and warns per shop, naming the expected next catalogue.
+  Older exports without section dates are returned unfiltered with a warning. _Rejected:_ only flagging, because the
+  ended offers would still cost tokens and invite wrong advice.
+- **The next-catalogue date is the gatherer's estimate.** It knows the history (Kaufland weeks start on Thursday;
+  others: median gap between past regular catalogues, else the day after the current one ends); my-hub only relays it,
+  labelled as an estimate.
 - **Markdown returned as text blocks.** Offer tables go back as plain text content, not JSON-wrapped, to save
   tokens.
 
 ## Rules
 
-| ID   | Rule                                                                     | Why                                                                     |
-| ---- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
-| R-01 | Only files listed in `index.json` are read.                              | Tool input must never become a file path into the container.            |
-| R-02 | No export, a wrong format version or stale data is reported, not hidden. | The user may otherwise shop with offers that ended.                     |
-| R-03 | The export folder is updated in place, never replaced.                   | A replaced bind-mounted folder leaves the container on the deleted one. |
+| ID   | Rule                                                                                                                 | Why                                                                     |
+| ---- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| R-01 | Only files listed in `index.json` are read.                                                                          | Tool input must never become a file path into the container.            |
+| R-02 | No export, a wrong format version or stale data is reported, not hidden.                                             | The user may otherwise shop with offers that ended.                     |
+| R-03 | The export folder is updated in place, never replaced.                                                               | A replaced bind-mounted folder leaves the container on the deleted one. |
+| R-04 | Server instructions and tool descriptions name the shops and the words supermarket, grocery, shopping list, Moldova. | Deferred-tool clients only find the server through them.                |
 
 ## Open questions
 
