@@ -51,9 +51,10 @@ offers with prices, price per unit and a link to the catalogue page, from the ph
   `neededBy` the reader drops sections not valid that day and warns per shop, naming the expected next catalogue.
   Older exports without section dates are returned unfiltered with a warning. _Rejected:_ only flagging, because the
   ended offers would still cost tokens and invite wrong advice.
-- **The next-catalogue date is the gatherer's estimate.** It knows the history (Kaufland weeks start on Thursday;
-  others: median gap between past regular catalogues, else the day after the current one ends); my-hub only relays it,
-  labelled as an estimate.
+- **The next-catalogue date comes from the gatherer.** The real start date when the next catalogue is already
+  published; otherwise an estimate (Kaufland: next Thursday; others: the day after the current one ends). my-hub only
+  relays it. _Rejected:_ guessing from the gaps between past catalogues, because there was no history to show any
+  shop leaves gaps.
 - **Markdown returned as text blocks.** Offer tables go back as plain text content, not JSON-wrapped, to save
   tokens.
 
