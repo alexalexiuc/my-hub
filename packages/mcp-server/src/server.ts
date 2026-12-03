@@ -17,6 +17,7 @@ import { createTravelServer } from './travel/server.js';
 import { createFinancesServer } from './finances/server.js';
 import { createVacationServer } from './vacation/server.js';
 import { createNotesServer } from './notes/server.js';
+import { createDealsServer } from './deals/server.js';
 import { warmNotesRuntime } from './notes/runtime.js';
 import { notesInternalRoutes } from './notes/routes.js';
 import { envConfig } from './config/env.js';
@@ -77,7 +78,7 @@ export async function buildServer() {
   // Health check: /api/health
   await app.register(healthRoutes, { prefix: '/api' });
 
-  // MCP sub-servers: /api/calories/mcp  /api/travel/mcp  /api/finances/mcp  /api/vacation/mcp  /api/notes/mcp
+  // MCP sub-servers: /api/calories/mcp  /api/travel/mcp  /api/finances/mcp  /api/vacation/mcp  /api/notes/mcp  /api/deals/mcp
   // Registered directly on app (not via prefix plugin) because FastifyMcpServer
   // manages its own child scopes and fp()-based plugins bypass prefix inheritance.
   registerMcpSubServer(app, '/api/calories/mcp', McpServerNames.Calories, createCaloriesServer);
@@ -85,6 +86,7 @@ export async function buildServer() {
   registerMcpSubServer(app, '/api/finances/mcp', McpServerNames.Finances, createFinancesServer);
   registerMcpSubServer(app, '/api/vacation/mcp', McpServerNames.Vacation, createVacationServer);
   registerMcpSubServer(app, '/api/notes/mcp', McpServerNames.Notes, createNotesServer);
+  registerMcpSubServer(app, '/api/deals/mcp', McpServerNames.Deals, createDealsServer);
 
   // Internal, Hub-only: POST /api/notes/delete-all ("Delete all my data").
   await app.register(notesInternalRoutes);

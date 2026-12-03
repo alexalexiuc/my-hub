@@ -78,6 +78,7 @@ A single Linux VPS (Ubuntu 24.04 LTS) managing all services via Docker Compose.
 | `body_measurements`       | Time-series body measurements (weight, height, waist, etc.) per user; metadata comes from shared constants                                                                              |
 | `trips` + `trip_*`        | Travel domain tables for reservations, places, checklist, companions, and documents                                                                                                     |
 | `vacation_*`              | Vacation planner: profile, leave-law rule sets, tax regimes, monthly salaries, holidays, leave periods                                                                                  |
+| _(deals: not in this DB)_ | Supermarket deals are read-only Markdown + `index.json` from a folder mounted into the mcp-server (`DEALS_DIR`), written by a gatherer outside this repo                                |
 | _(notes: not in this DB)_ | The notes server keeps Markdown files on a volume and a disposable search index in its own `notes` database in the main (pgvector-enabled) Postgres instance, not in the Drizzle schema |
 | `api_request_logs`        | HTTP request/response audit log (`service`=app, `server`=MCP sub-server) with trigram-indexed error field                                                                               |
 
@@ -88,9 +89,9 @@ A single Linux VPS (Ubuntu 24.04 LTS) managing all services via Docker Compose.
 - Replace Cloudflare Worker HTTP layer with a Fastify app
 - Expose MCP over stateless Streamable HTTP, protocol `2026-07-28` as the main protocol (`fastify-mcp-server` 1.x on MCP TypeScript SDK v2, `@modelcontextprotocol/server`). No sessions: the SDK builds a fresh `McpServer` per HTTP request, so tool definitions and their JSON Schemas are prebuilt once at module load (`defineTool`). 2025-era clients (claude.ai artifact pages) are served statelessly through the SDK `legacy: 'stateless'` fallback, since the plugin always rejects them.
 - MCP endpoints validate the `Host` header against `MCP_ALLOWED_HOSTS` (and browser `Origin` against `MCP_ALLOWED_ORIGINS`)
-- Endpoint pattern: `/api/<domain>/mcp` (for example: `/api/calories/mcp`, `/api/travel/mcp`, `/api/finances/mcp`, `/api/vacation/mcp`, `/api/notes/mcp`)
+- Endpoint pattern: `/api/<domain>/mcp` (for example: `/api/calories/mcp`, `/api/travel/mcp`, `/api/finances/mcp`, `/api/vacation/mcp`, `/api/notes/mcp`, `/api/deals/mcp`)
 - OAuth 2.0 stays — adapt existing implementation from `src/http/`
-- Each MCP sub-server remains its own module (calories, travel, finances, vacation, notes, ...)
+- Each MCP sub-server remains its own module (calories, travel, finances, vacation, notes, deals, ...)
 - Future MCPs are added as new modules without touching infrastructure
 
 ---
