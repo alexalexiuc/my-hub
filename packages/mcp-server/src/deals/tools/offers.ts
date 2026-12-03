@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { DealGroupValues } from '@my-hub/shared/constants';
 import { getDealsOffers, getDealsOverview } from '@my-hub/shared/services';
 import { currentDateString } from '@my-hub/shared/utils';
 import { envConfig } from '../../config/env';
@@ -17,14 +16,16 @@ export const getOverviewTool: ToolHandler<typeof GetOverviewSchema.shape> = asyn
 
 export const GetOffersSchema = z.object({
   groups: z
-    .array(z.enum(DealGroupValues))
+    .array(z.string().trim().min(1).max(64))
     .min(1)
+    .max(30)
     .describe(
-      'Product groups to load, e.g. beer + sausage → ["alcohol", "meat-fish"]; laundry gel → ["household"]. ' +
-        'Load every group the shopping list touches in one call.',
+      'Product group ids from deals_get_overview, e.g. beer + sausage → ["alcohol", "meat-fish"]; laundry gel → ' +
+        '["household"]. Load every group the shopping list touches in one call. An unknown id returns the current list.',
     ),
   shops: z
-    .array(z.string().trim().min(1))
+    .array(z.string().trim().min(1).max(64))
+    .max(20)
     .optional()
     .describe('Shop names or ids to limit to, e.g. ["Metro"] when the user is in that shop. Omit for all shops.'),
 });

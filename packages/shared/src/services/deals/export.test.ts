@@ -95,6 +95,12 @@ describe('getDealsOffers', () => {
     expect(r.warnings).toEqual(['Local has no current offers in meat-fish.']);
   });
 
+  it('takes groups from the export and lists them when one is unknown', async () => {
+    await expect(getDealsOffers(dir, { groups: ['Alcohol', 'cars'] }, '2026-12-05')).rejects.toThrow(
+      /Unknown product group: cars\. Groups: alcohol \(Beer, wine, spirits\), meat-fish \(Meat\)/,
+    );
+  });
+
   it('refuses index entries that point outside the export folder', async () => {
     const evil = mkdtempSync(join(tmpdir(), 'deals-evil-'));
     writeFileSync(
@@ -103,7 +109,7 @@ describe('getDealsOffers', () => {
         version: 1,
         generatedOn: '2026-12-03',
         generatedAt: '',
-        groups: [],
+        groups: [{ id: 'alcohol', label: 'Alcohol' }],
         catalogues: [],
         shops: [{ id: 'x', name: 'X', groups: [{ group: 'alcohol', items: 1, file: '../../etc/passwd' }] }],
       }),

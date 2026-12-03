@@ -35,6 +35,10 @@ offers with prices, price per unit and a link to the catalogue page, from the ph
 - **Split by shop and product group.** Matches the two ways the data is asked for: "in shop X" and "item Y anywhere".
   _Rejected:_ one file per catalogue (loads unrelated groups) and one file per group across shops (loads unrelated
   shops).
+- **Shops and product groups come from the export.** The gatherer defines them and `index.json` lists them; my-hub
+  keeps no copy, so a new group or shop needs no my-hub change. Claude learns the ids from the overview, and an
+  unknown id is answered with the current list. _Rejected:_ a fixed group enum in the tool schema, because it silently
+  rejected anything the gatherer added later.
 - **Markdown returned as text blocks.** Offer tables go back as plain text content, not JSON-wrapped, to save
   tokens.
 

@@ -9,15 +9,15 @@
  */
 import { readFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
-import { DEALS_INDEX_VERSION, DEALS_STALE_AFTER_DAYS, type DealGroup } from '../../constants/deals';
+import { DEALS_INDEX_VERSION, DEALS_STALE_AFTER_DAYS } from '../../constants/deals';
 import { UserInputError } from '../../utils/errors';
 
 type IndexFile = {
   version: number;
   generatedOn: string;
   generatedAt: string;
-  groups: { id: DealGroup; label: string }[];
-  shops: { id: string; name: string; groups: { group: DealGroup; items: number; file: string }[] }[];
+  groups: { id: string; label: string }[];
+  shops: { id: string; name: string; groups: { group: string; items: number; file: string }[] }[];
   catalogues: {
     shop: string;
     shopName: string;
@@ -31,15 +31,15 @@ type IndexFile = {
 
 export type DealsOverview = {
   generatedOn: string;
-  groups: { id: DealGroup; label: string }[];
-  shops: { id: string; name: string; groups: { group: DealGroup; items: number }[] }[];
+  groups: { id: string; label: string }[];
+  shops: { id: string; name: string; groups: { group: string; items: number }[] }[];
   catalogues: IndexFile['catalogues'];
   warnings: string[];
 };
 
 export type DealsOffers = {
   generatedOn: string;
-  files: { shop: string; group: DealGroup; items: number; markdown: string }[];
+  files: { shop: string; group: string; items: number; markdown: string }[];
   warnings: string[];
 };
 
@@ -108,15 +108,24 @@ export async function getDealsOverview(dir: string, today: string): Promise<Deal
 
 /**
  * Markdown offer tables for the given product groups, one per shop that has offers in that group. `shops` (ids or
- * names) limits the result; unknown shop names are a user error, groups a shop has no offers in become warnings.
+ * names) limits the result. Groups and shops come from the export's index.json; unknown ones are a user error listing
+ * the known ones, and groups a chosen shop has no offers in become warnings.
  */
 export async function getDealsOffers(
   dir: string,
-  query: { groups: DealGroup[]; shops?: string[] },
+  query: { groups: string[]; shops?: string[] },
   today: string,
 ): Promise<DealsOffers> {
   const index = await readIndex(dir);
   const warnings = freshnessWarnings(index, today);
+  // Groups are whatever the gatherer exports; an unknown one is answered with the current list.
+  const groups = query.groups.map(g => g.trim().toLowerCase());
+  const unknownGroups = groups.filter(g => !index.groups.some(x => x.id === g));
+  if (unknownGroups.length) {
+    throw new UserInputError(
+      `Unknown product group: ${unknownGroups.join(', ')}. Groups: ${index.groups.map(g => `${g.id} (${g.label})`).join(', ')}.`,
+    );
+  }
   let { shops } = index;
   if (query.shops?.length) {
     const unknown = query.shops.filter(s => !findShop(index, s));
@@ -130,7 +139,7 @@ export async function getDealsOffers(
 
   const files: DealsOffers['files'] = [];
   for (const shop of shops) {
-    for (const group of query.groups) {
+    for (const group of groups) {
       const entry = shop.groups.find(g => g.group === group);
       if (!entry) {
         if (query.shops?.length) warnings.push(`${shop.name} has no current offers in ${group}.`);
