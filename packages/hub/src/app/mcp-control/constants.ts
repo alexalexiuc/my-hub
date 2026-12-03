@@ -35,6 +35,12 @@ export const SERVER_META: Record<McpServerName, { label: string; path: string; d
       description: 'Practical facts to remember: vendors, products, prices, verdicts',
       active: true,
     },
+    deals: {
+      label: 'Deals',
+      path: '/api/deals/mcp',
+      description: 'Supermarket discount offers in Moldova by shop and product group',
+      active: true,
+    },
     vacation: {
       label: 'Vacation',
       path: '/api/vacation/mcp',
@@ -50,5 +56,6 @@ export const SERVER_OPTIONS: { value: McpServerName | ''; label: string }[] = [
   { value: 'finances', label: 'Finances' },
   { value: 'vacation', label: 'Vacation' },
   { value: 'notes', label: 'Notes' },
+  { value: 'deals', label: 'Deals' },
   { value: 'products', label: 'Products' },
 ];

@@ -1,4 +1,5 @@
 import {
+  DEALS_DIR_DEFAULT,
   TRAVEL_FILES_ALLOWED_MIME_DEFAULT,
   TRAVEL_FILES_MAX_MB_DEFAULT,
   TRAVEL_FILES_ROOT_DEFAULT,
@@ -77,6 +78,10 @@ export const envConfig = {
   },
   get TRAVEL_FILES_ALLOWED_MIME() {
     return parseCsv(getEnvVar('TRAVEL_FILES_ALLOWED_MIME', ''), [...TRAVEL_FILES_ALLOWED_MIME_DEFAULT]);
+  },
+  /** Read-only folder with the supermarket deals export (index.json + <shop>/<group>.md), mounted into the container. */
+  get DEALS_DIR() {
+    return getEnvVar('DEALS_DIR', DEALS_DIR_DEFAULT);
   },
   get NEXTAUTH_SECRET() {
     return getEnvVar('NEXTAUTH_SECRET');
