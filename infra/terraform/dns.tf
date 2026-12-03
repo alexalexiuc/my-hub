@@ -10,48 +10,28 @@ locals {
   server_ipv6 = hcloud_server.main.ipv6_address
 }
 
-# ── hub.alexiuc.dev ──────────────────────────────────────────────────────────
+# ── hub.alexiuc.dev / mcp.alexiuc.dev ────────────────────────────────────────
+# Served from the home server through Cloudflare Tunnel "nuc8": proxied CNAMEs to the tunnel,
+# TLS terminates at Cloudflare. The tunnel itself is managed with cloudflared on the server.
 
-resource "cloudflare_record" "hub_a" {
+resource "cloudflare_record" "hub" {
   zone_id = var.cloudflare_zone_id
   name    = "hub"
-  type    = "A"
-  content = local.server_ipv4
-  ttl     = 300
-  proxied = false
-  comment = "my-hub Next.js admin panel (IPv4)"
+  type    = "CNAME"
+  content = "${var.tunnel_id}.cfargotunnel.com"
+  proxied = true
+  ttl     = 1
+  comment = "my-hub Next.js admin panel (Cloudflare Tunnel)"
 }
 
-resource "cloudflare_record" "hub_aaaa" {
-  zone_id = var.cloudflare_zone_id
-  name    = "hub"
-  type    = "AAAA"
-  content = local.server_ipv6
-  ttl     = 300
-  proxied = false
-  comment = "my-hub Next.js admin panel (IPv6)"
-}
-
-# ── mcp.alexiuc.dev ──────────────────────────────────────────────────────────
-
-resource "cloudflare_record" "mcp_a" {
+resource "cloudflare_record" "mcp" {
   zone_id = var.cloudflare_zone_id
   name    = "mcp"
-  type    = "A"
-  content = local.server_ipv4
-  ttl     = 300
-  proxied = false
-  comment = "my-hub Fastify MCP server (IPv4)"
-}
-
-resource "cloudflare_record" "mcp_aaaa" {
-  zone_id = var.cloudflare_zone_id
-  name    = "mcp"
-  type    = "AAAA"
-  content = local.server_ipv6
-  ttl     = 300
-  proxied = false
-  comment = "my-hub Fastify MCP server (IPv6)"
+  type    = "CNAME"
+  content = "${var.tunnel_id}.cfargotunnel.com"
+  proxied = true
+  ttl     = 1
+  comment = "my-hub Fastify MCP server (Cloudflare Tunnel)"
 }
 
 # ── staging.hub.alexiuc.dev ───────────────────────────────────────────────────
