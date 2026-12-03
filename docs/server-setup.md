@@ -325,8 +325,19 @@ docker compose --project-name my-hub-staging --env-file .env.staging -f infra/do
 
 ## 13. Configure GitHub Actions secrets
 
-Open **Settings → Secrets and variables → Actions** in the
-`alexalexiuc/my-hub` repository and add the following **repository secrets**:
+Production deploys no longer use SSH. The production server is reached through a
+Cloudflare Tunnel, and the `deploy` job in `.github/workflows/deploy.yml` sends a
+signed request to `https://deploy.alexiuc.dev/hook`, then streams the server's
+deploy log from `/status/<sha>`. The server deploys only commits on `origin/main`.
+It needs one secret in the **`production` environment**
+(**Settings → Environments → production**):
+
+| Secret name          | Value                                                                                   |
+| -------------------- | --------------------------------------------------------------------------------------- |
+| `DEPLOY_HOOK_SECRET` | The HMAC secret the server's deploy hook checks (generated on the server, 64 hex chars) |
+
+The E2E workflow still deploys its per-PR stack over SSH and uses these
+**repository secrets**:
 
 | Secret name   | Value                                                                                                                                                               |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
