@@ -75,9 +75,11 @@ export function CreateMenuModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
-  const [copied, setCopied] = useState<{ title: string | null; notes: string | null; shoppingList: string[] } | null>(
-    null,
-  );
+  const [copied, setCopied] = useState<{
+    title: string | null;
+    notes: string | null;
+    shoppingList: { text: string; quantity: string | null; productGroup: string | null }[];
+  } | null>(null);
 
   /**
    * Fill the form from an existing week. Days already past are skipped: their tabs are disabled,
@@ -86,7 +88,8 @@ export function CreateMenuModal({
    *
    * The title, prep notes and shopping list come along too: all three describe the meals being
    * copied, so carrying the meals alone would leave the user regenerating things whose content
-   * is already correct. The shopping list lives in its own table, hence the extra fetch.
+   * is already correct. The groceries live on the shopping list, hence the extra fetch; all of them
+   * come along, bought ones included, since the new week needs them again.
    */
   async function copyMealsFrom(source: WeeklyMenu) {
     const filled = initialDayMeals();
@@ -108,12 +111,12 @@ export function CreateMenuModal({
 
     // A failed list fetch must not lose the meals that already landed — the copy is still useful
     // without it, so this degrades rather than throws.
-    let shoppingList: string[] = [];
+    let shoppingList: NonNullable<typeof copied>['shoppingList'] = [];
     try {
       const data = await apiFetch(`/api/calories/menu/${source.menuId}/shopping-list`, {
         responseSchema: GetShoppingListResponseSchema,
       });
-      shoppingList = data.items.map(i => i.text);
+      shoppingList = data.items.map(({ text, quantity, productGroup }) => ({ text, quantity, productGroup }));
     } catch {
       // Losing the list must not lose the meals that already landed.
     }
@@ -128,7 +131,7 @@ export function CreateMenuModal({
     const parts = [
       copied.title ? 'the title' : null,
       copied.notes ? 'prep notes' : null,
-      listCount > 0 ? `${listCount} shopping list item${listCount === 1 ? '' : 's'}` : null,
+      listCount > 0 ? `${listCount} grocery item${listCount === 1 ? '' : 's'}` : null,
     ].filter(Boolean);
     return parts.length > 0 ? `Also copied: ${parts.join(', ')}.` : null;
   })();
@@ -278,7 +281,7 @@ export function CreateMenuModal({
   const totalMeals = DaysOfWeekValues.reduce<number>((sum, d) => sum + mealCountPerDay[d], 0);
   const canSubmit = totalMeals > 0 && duplicateSlotDays.length === 0 && rowErrors.length === 0;
   // The API re-plans rather than merges: from today on, the week's meals and logged-meal markers
-  // are replaced, and so is its shopping list. Say so before, not after.
+  // are replaced. Say so before, not after.
   const replacesExisting = existingWeekStarts.includes(weekStart);
 
   // A week of typed meals is too much to lose to a stray backdrop click, Escape or Back: ask first.
@@ -343,8 +346,8 @@ export function CreateMenuModal({
         {replacesExisting && (
           <div className="rounded-lg border border-[var(--amber)] bg-[var(--amber-d)] px-3 py-2 text-xs text-[var(--amber)]">
             {formatWeekRangeStr(weekStart)} already has a menu. Creating one here <strong>replaces</strong> it from
-            today on — its shopping list and the meals logged from today are removed too; days that have passed keep
-            their plan. To change a single meal, close this and use the pencil on that meal instead.
+            today on — the meals logged from today are removed too; days that have passed keep their plan. To change a
+            single meal, close this and use the pencil on that meal instead.
           </div>
         )}
 

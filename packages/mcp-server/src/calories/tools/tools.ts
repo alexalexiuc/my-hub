@@ -188,7 +188,8 @@ const caloriesTools = [
       'If gymDays are set but gymTime is null, ask the user when they train rather than guessing. ' +
       'In the SAME call, also provide prepNotes (batch-cooking / "cook once, eat twice" guidance) and a shoppingList ' +
       "(the same ingredients aggregated across the week with quantities — per-meal amounts stay on each meal's " +
-      'ingredients field) so the whole week is planned in one go. ' +
+      "ingredients field) so the whole week is planned in one go. The groceries go on the user's shopping list " +
+      '(shared with family when that list is shared); tell the user which list the response names. ' +
       'The menu is saved to the hub and the user can view it under Calories → Weekly Menu. ' +
       'If a menu already exists for that week it is re-planned in place: days that have already passed keep their ' +
       'meals and logged ticks, and everything from today on is replaced. ' +
@@ -221,7 +222,7 @@ const caloriesTools = [
       '3. Call this tool with the meal details. ' +
       'Only the specified slot is affected — all other days and meals remain untouched. ' +
       'The whole slot is overwritten, so re-send ingredients and macros with every call — anything omitted is cleared. ' +
-      "Swapping a dish does not update the week's shopping list; if the new ingredients change what the user needs " +
+      "Swapping a dish does not update the week's groceries; if the new ingredients change what the user needs " +
       'to buy, follow up with calories_set_shopping_list.',
     inputSchema: SetMenuMealSchema.shape,
     annotations: { idempotentHint: true, destructiveHint: false },
@@ -265,10 +266,11 @@ const caloriesTools = [
   defineTool({
     name: 'calories_set_shopping_list',
     description:
-      "Replace the week's shopping list on an existing menu with an AI-generated list — ingredients aggregated " +
-      'across all planned meals, one entry per line with quantities where useful (e.g. "1kg chicken breast"). ' +
-      'Use this when the user asks for a shopping list, or after editing the menu. Before calling, get the menuId ' +
-      'from calories_get_weekly_menu. This overwrites the existing list; pass an empty array to clear it.',
+      "Replace a menu's groceries on the user's shopping list — ingredients aggregated across all planned meals, " +
+      'one entry per product with a quantity (e.g. {"text": "chicken breast", "quantity": "1 kg"}). ' +
+      'Use this when the user asks for the shopping list of a menu, or after editing the menu. Before calling, get ' +
+      "the menuId from calories_get_weekly_menu. The menu's groceries not bought yet are replaced; bought ones and " +
+      'things added by hand stay. Pass an empty array to remove the unbought ones. Tell the user which list.',
     inputSchema: SetShoppingListSchema.shape,
     annotations: { idempotentHint: true, destructiveHint: false },
     callback: setShoppingListTool,

@@ -6,7 +6,7 @@ import {
   deleteWeeklyMenu,
   createWeeklyMenu,
   updateWeeklyMenu,
-  replaceShoppingListItems,
+  replaceMenuShoppingItems,
   getCalorieProfile,
   getLatestMeasurementsPerType,
 } from '@my-hub/shared/services';
@@ -33,7 +33,7 @@ vi.mock('@my-hub/shared/services', () => ({
   deleteWeeklyMenu: vi.fn(),
   createWeeklyMenu: vi.fn(),
   updateWeeklyMenu: vi.fn(),
-  replaceShoppingListItems: vi.fn(),
+  replaceMenuShoppingItems: vi.fn(),
   getCalorieProfile: vi.fn(),
   getLatestMeasurementsPerType: vi.fn(),
   getWeeklyMenuByWeek: vi.fn(),
@@ -439,7 +439,7 @@ describe('planWeekTool', () => {
       title: null,
       notes: null,
       meals: [],
-      shoppingList: [],
+      shoppingList: null,
     } as never);
     const lunch = { mealType: 'lunch', kcal: 5000, protein: undefined, carbs: undefined, fat: undefined } as const;
 
@@ -473,7 +473,7 @@ describe('planWeekTool', () => {
       title: null,
       notes: null,
       meals: [],
-      shoppingList: [],
+      shoppingList: null,
     } as never);
 
     const result = await planWeekTool({ weekStart: '2026-07-13', ...NO_EXTRAS, meals: [] }, { ...ctx, timezone: '+0' });
@@ -510,7 +510,7 @@ describe('planWeekTool', () => {
       title: null,
       notes: 'Roast 1kg chicken Sunday',
       meals: [{ mealType: 'lunch' }],
-      shoppingList: [{ id: 1 }, { id: 2 }],
+      shoppingList: { list: 'Family groceries', added: 1, removed: 0, alreadyOnList: ['oats'], alreadyBought: [] },
     } as never);
 
     const result = await planWeekTool(
@@ -518,7 +518,7 @@ describe('planWeekTool', () => {
         weekStart: '2026-07-13',
         title: undefined,
         prepNotes: 'Roast 1kg chicken Sunday',
-        shoppingList: ['1kg chicken breast', '500g oats'],
+        shoppingList: [{ text: 'chicken breast', quantity: '1 kg' }, { text: 'oats' }],
         meals: [
           {
             dayOfWeek: 0,
@@ -539,14 +539,21 @@ describe('planWeekTool', () => {
     expect(createWeeklyMenu).toHaveBeenCalledWith(
       expect.objectContaining({
         notes: 'Roast 1kg chicken Sunday',
-        shoppingList: ['1kg chicken breast', '500g oats'],
+        shoppingList: [{ text: 'chicken breast', quantity: '1 kg' }, { text: 'oats' }],
       }),
     );
-    expect(replaceShoppingListItems).not.toHaveBeenCalled();
+    expect(replaceMenuShoppingItems).not.toHaveBeenCalled();
 
-    const payload = parsePayload(result) as { prepNotes: string; shoppingListItems: number };
+    const payload = parsePayload(result) as {
+      prepNotes: string;
+      shoppingList: { list: string; added: number };
+      message: string;
+    };
     expect(payload.prepNotes).toBe('Roast 1kg chicken Sunday');
-    expect(payload.shoppingListItems).toBe(2);
+    expect(payload.shoppingList).toMatchObject({ list: 'Family groceries', added: 1 });
+    // The list is named, so Claude can tell the user where the groceries went
+    expect(payload.message).toContain('"Family groceries"');
+    expect(payload.message).toContain('Already on it, updated: oats.');
   });
 });
 
@@ -590,28 +597,45 @@ describe('setShoppingListTool', () => {
     vi.clearAllMocks();
   });
 
-  it('replaces the list and reports the item count', async () => {
-    vi.mocked(replaceShoppingListItems).mockResolvedValue([{ id: 1 }, { id: 2 }, { id: 3 }] as never);
+  it("replaces the menu's groceries and names the list and what was skipped", async () => {
+    vi.mocked(replaceMenuShoppingItems).mockResolvedValue({
+      list: 'Groceries',
+      added: 2,
+      removed: 3,
+      alreadyOnList: [],
+      alreadyBought: ['eggs'],
+    });
+    const items = [{ text: 'chicken breast', quantity: '1 kg' }, { text: 'eggs', quantity: '6' }, { text: 'oats' }];
 
-    const result = await setShoppingListTool(
-      { menuId: 'menu-1', items: ['1kg chicken breast', '6 eggs', '500g oats'] },
-      ctx,
-    );
+    const result = await setShoppingListTool({ menuId: 'menu-1', items }, ctx);
 
-    expect(replaceShoppingListItems).toHaveBeenCalledWith('user-1', 'menu-1', [
-      '1kg chicken breast',
-      '6 eggs',
-      '500g oats',
-    ]);
-    const payload = parsePayload(result) as { success: boolean; itemCount: number };
+    expect(replaceMenuShoppingItems).toHaveBeenCalledWith('user-1', 'menu-1', items);
+    const payload = parsePayload(result) as { success: boolean; added: number; message: string };
     expect(payload.success).toBe(true);
-    expect(payload.itemCount).toBe(3);
+    expect(payload.added).toBe(2);
+    expect(payload.message).toContain('"Groceries"');
+    expect(payload.message).toContain('Already bought for this menu, not added again: eggs.');
+  });
+
+  it('removes the unbought groceries when given an empty array', async () => {
+    vi.mocked(replaceMenuShoppingItems).mockResolvedValue({
+      list: null,
+      added: 0,
+      removed: 4,
+      alreadyOnList: [],
+      alreadyBought: [],
+    });
+
+    const result = await setShoppingListTool({ menuId: 'menu-1', items: [] }, ctx);
+
+    const payload = parsePayload(result) as { message: string };
+    expect(payload.message).toContain("Removed this menu's 4 unbought item(s)");
   });
 
   it('returns success=false when the menu is not found', async () => {
-    vi.mocked(replaceShoppingListItems).mockResolvedValue(null);
+    vi.mocked(replaceMenuShoppingItems).mockResolvedValue(null);
 
-    const result = await setShoppingListTool({ menuId: 'missing', items: ['x'] }, ctx);
+    const result = await setShoppingListTool({ menuId: 'missing', items: [{ text: 'x' }] }, ctx);
 
     const payload = parsePayload(result) as { success: boolean; message: string };
     expect(payload.success).toBe(false);

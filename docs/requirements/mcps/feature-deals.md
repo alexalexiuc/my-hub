@@ -77,8 +77,9 @@ is the gatherer, and its notification is the deal watching still to come.
 - **Items carry a deals product group** on shopping lists, so the checklist follows the shop layout and a later deal
   watch can look in the right group. Task lists keep no group.
 - **Same open text updates, not duplicates.** Adding "milk" when "Milk" is still open updates its quantity / note.
-- **The Calories weekly-menu shopping list moves onto these lists** (planned): one list model and one set of tool
-  names. Items keep a `source` (for example the menu they came from).
+- **The Calories weekly-menu groceries live on these lists:** one list model for the week's shop. They go to the
+  user's default shopping list and carry `source` = `weekly-menu:<menuId>`, so re-planning replaces only that
+  menu's unbought items and deleting the menu removes them. Bought items stay until checked items are cleared.
 - **Markdown returned as text blocks.** Offer tables go back as plain text content, not JSON-wrapped, to save
   tokens.
 

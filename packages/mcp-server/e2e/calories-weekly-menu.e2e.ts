@@ -22,10 +22,26 @@ interface PlanWeekResult {
   title: string | null;
   totalMeals: number;
   prepNotes: string | null;
-  shoppingListItems: number;
+  shoppingList: GroceriesResult | null;
   planFromDayOfWeek: number;
   success?: false;
   message: string;
+}
+
+interface GroceriesResult {
+  list: string | null;
+  added: number;
+  removed: number;
+  alreadyOnList: string[];
+  alreadyBought: string[];
+}
+
+interface ListItem {
+  id: number;
+  text: string;
+  quantity: string | null;
+  source: string | null;
+  checked: boolean;
 }
 
 interface GetMenuResult {
@@ -43,20 +59,22 @@ interface MutationResult {
   message: string;
   meal?: MenuMeal;
   prepNotes?: string | null;
-  itemCount?: number;
 }
 
 /**
  * E2e tests for the weekly-menu MCP tools, over the MCP protocol.
  *
  * Covers the whole surface a model touches when it plans a week: plan_week →
- * get_weekly_menu → set/remove a slot → prep notes → shopping list → delete.
+ * get_weekly_menu → set/remove a slot → prep notes → groceries → delete. The groceries land on the
+ * user's shopping list, which is read and ticked through the Shopping & Deals server.
  *
  * Uses a far-future week (2099-01-05, a Monday) so nothing collides with real menus, and
  * deletes the menu afterwards even if an assertion fails part-way through.
  */
 describe('calories — weekly menu lifecycle', () => {
   let client: McpClient;
+  /** The Shopping & Deals server, where the menu's groceries end up. */
+  let deals: McpClient;
   /** The week's menu. A second plan_week re-plans it in place, so the id stays the same. */
   let menuId = '';
 
@@ -85,7 +103,16 @@ describe('calories — weekly menu lifecycle', () => {
     const { baseUrl } = getE2eEnv();
     const token = await generateToken();
     client = await createMcpClient(baseUrl, '/calories/mcp', token);
+    deals = await createMcpClient(baseUrl, '/deals/mcp', token);
   });
+
+  /** This run's items on the user's shopping lists, checked ones included. */
+  async function groceries(): Promise<ListItem[]> {
+    const got = parseToolResult<{ items: { items: ListItem[] }[] }>(
+      await deals.callTool({ name: 'shopping_list_get', arguments: { includeChecked: true } }),
+    );
+    return got.items.flatMap(l => l.items).filter(i => i.text.startsWith(tag));
+  }
 
   afterAll(async () => {
     // Both weeks, not just the one this run tracked. If the duplicate-slot guard ever regresses,
@@ -103,6 +130,16 @@ describe('calories — weekly menu lifecycle', () => {
         // best-effort cleanup — never fail the run on it
       }
     }
+    // Bought groceries outlive their menu, as they should; this run's are removed by hand.
+    try {
+      const ids = (await groceries()).map(i => i.id);
+      if (ids.length) {
+        await deals.callTool({ name: 'shopping_list_update_items', arguments: { itemIds: ids, action: 'remove' } });
+      }
+      await deals.close();
+    } catch {
+      // best-effort cleanup
+    }
     await client.close();
   });
 
@@ -117,7 +154,11 @@ describe('calories — weekly menu lifecycle', () => {
         weekStart,
         title: `${tag} High protein week`,
         prepNotes: 'Sunday: boil 1kg chicken. Cook 500g rice.',
-        shoppingList: ['1kg chicken breast', '500g rice', '6 eggs'],
+        shoppingList: [
+          { text: `${tag} chicken breast`, quantity: '1 kg' },
+          { text: `${tag} rice`, quantity: '500 g' },
+          { text: `${tag} eggs`, quantity: '6' },
+        ],
         meals: planMeals,
       },
     });
@@ -127,7 +168,9 @@ describe('calories — weekly menu lifecycle', () => {
     expect(data.menuId).toBeTruthy();
     expect(data.weekStart).toBe(weekStart);
     expect(data.totalMeals).toBe(3);
-    expect(data.shoppingListItems).toBe(3);
+    expect(data.shoppingList).toMatchObject({ added: 3, alreadyOnList: [], alreadyBought: [] });
+    // The tool names the list, so Claude can tell the user where the groceries went
+    expect(data.message).toContain(`"${data.shoppingList!.list}"`);
     expect(data.prepNotes).toBe('Sunday: boil 1kg chicken. Cook 500g rice.');
     // A future week is planned in full — the "skip past days" rule is for the current week only.
     expect(data.planFromDayOfWeek).toBe(0);
@@ -314,23 +357,50 @@ describe('calories — weekly menu lifecycle', () => {
     expect(menu.menu!.meals).toHaveLength(3);
   });
 
-  it('replaces the shopping list and dedupes case-insensitively', async () => {
-    const result = await client.callTool({
-      name: 'calories_set_shopping_list',
-      arguments: { menuId, items: ['  Eggs  ', 'eggs', '2kg potatoes', ''] },
-    });
-
-    const data = parseToolResult<MutationResult>(result);
-    expect(data.success).toBe(true);
-    expect(data.itemCount).toBe(2); // "Eggs" + "2kg potatoes"
+  it("puts the groceries on the user's shopping list, tagged with the menu", async () => {
+    const items = await groceries();
+    expect(items.map(i => i.text).sort()).toEqual([`${tag} chicken breast`, `${tag} eggs`, `${tag} rice`]);
+    expect(items.every(i => i.source === `weekly-menu:${menuId}` && !i.checked)).toBe(true);
+    expect(items.find(i => i.text.endsWith('chicken breast'))?.quantity).toBe('1 kg');
   });
 
-  it('clears the shopping list when given an empty array', async () => {
+  it('replaces only the unbought groceries, and does not add a bought one again', async () => {
+    const chicken = (await groceries()).find(i => i.text.endsWith('chicken breast'))!;
+    await deals.callTool({ name: 'shopping_list_update_items', arguments: { itemIds: [chicken.id], action: 'check' } });
+
+    const result = await client.callTool({
+      name: 'calories_set_shopping_list',
+      arguments: {
+        menuId,
+        items: [
+          { text: `  ${tag} Eggs  `, quantity: '10' },
+          { text: `${tag} eggs` },
+          { text: `${tag} potatoes`, quantity: '2 kg' },
+          { text: `${tag} chicken breast`, quantity: '1 kg' },
+        ],
+      },
+    });
+    const data = parseToolResult<GroceriesResult & { success: boolean }>(result);
+    expect(data.success).toBe(true);
+    expect(data.removed).toBe(2); // rice and eggs, still open
+    expect(data.added).toBe(2); // "Eggs" (deduped case-insensitively) and potatoes
+    expect(data.alreadyBought).toEqual([`${tag} chicken breast`]);
+
+    const items = await groceries();
+    expect(items.map(i => `${i.text}|${i.checked}`).sort()).toEqual([
+      `${tag} Eggs|false`,
+      `${tag} chicken breast|true`,
+      `${tag} potatoes|false`,
+    ]);
+  });
+
+  it('removes the unbought groceries when given an empty array, keeping the bought one', async () => {
     const result = await client.callTool({ name: 'calories_set_shopping_list', arguments: { menuId, items: [] } });
-    const data = parseToolResult<MutationResult>(result);
+    const data = parseToolResult<GroceriesResult & { success: boolean }>(result);
 
     expect(data.success).toBe(true);
-    expect(data.itemCount).toBe(0);
+    expect(data.removed).toBe(2);
+    expect((await groceries()).map(i => i.text)).toEqual([`${tag} chicken breast`]);
   });
 
   // -------------------------------------------------------------------------
@@ -345,6 +415,7 @@ describe('calories — weekly menu lifecycle', () => {
       arguments: {
         weekStart,
         title: `${tag} Replacement week`,
+        shoppingList: [{ text: `${tag} lentils`, quantity: '500 g' }],
         meals: [{ dayOfWeek: 3, mealType: 'dinner', description: `${tag} Only meal`, kcal: 600 }],
       },
     });
@@ -377,6 +448,8 @@ describe('calories — weekly menu lifecycle', () => {
       await client.callTool({ name: 'calories_get_weekly_menu', arguments: { weekStart } }),
     );
     expect(menu.menu).toBeNull();
+    // The menu's unbought groceries leave the shopping list with it; the bought one stays until cleared
+    expect((await groceries()).map(i => i.text)).toEqual([`${tag} chicken breast`]);
 
     menuId = '';
   });
