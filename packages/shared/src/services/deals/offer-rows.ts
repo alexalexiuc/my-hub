@@ -23,6 +23,8 @@ export type DealOffer = {
   catalogue: string;
   validFrom: string | null;
   validTo: string | null;
+  /** The shop's type column: a specific type ("Bere", "crenvurști") or, for some shops, a broad category ("Pește"). */
+  type: string;
   product: string;
   url: string | null;
   price: number | null;
@@ -66,7 +68,7 @@ export function parseOfferTables(markdown: string): ParsedRow[] {
       .slice(1, -1)
       .map(c => c.trim());
     if (cells.length < 7 || cells[0] === 'Type') continue;
-    const [, productCell, price, , pct, perUnit, card] = cells as [
+    const [type, productCell, price, , pct, perUnit, card] = cells as [
       string,
       string,
       string,
@@ -80,6 +82,7 @@ export function parseOfferTables(markdown: string): ParsedRow[] {
     if (!product) continue;
     rows.push({
       heading,
+      type,
       product,
       url: link?.[2]?.trim() || null,
       price: num(price),

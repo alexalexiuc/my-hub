@@ -35,6 +35,7 @@ describe('parseOfferTables', () => {
     ]);
     expect(rows[0]).toMatchObject({
       heading: 'Catalog METRO (Nr. 24) · 26.11–09.12',
+      type: 'Brânză',
       url: 'https://example.test/p?page=3',
       price: 39.9,
       discountPct: 20,

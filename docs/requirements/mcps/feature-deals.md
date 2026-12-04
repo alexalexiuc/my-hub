@@ -93,7 +93,9 @@ is the gatherer, and its notification is the deal alerts.
   named always has somewhere to go.
 - **Deal alerts match words, not embeddings.** An item carries 1–6 catalogue words in Romanian, chosen by Claude
   when it adds the item (editable on the Lists page); an offer matches when a word starts a word of its product name
-  (diacritics ignored, long words stemmed), within the item's product group. _Rejected:_ embeddings with the local
+  (diacritics ignored, long words stemmed), within the item's product group. The shop's type column counts only when
+  it is the whole phrase (type "Bere" for "Corona Extra 0.33l"), because some shops print broad categories there
+  ("Lactate, ouă") that would otherwise match every row. _Rejected:_ embeddings with the local
   multilingual model: tried on the real export, English and Russian item names found the wrong offers ("sausage" →
   couscous and dog treats), and even with Romanian words the scores of wrong offers (kefir for cheddar, olives for
   olive oil) sat between the right ones, so no threshold separated them; words found every right offer. Also
@@ -103,7 +105,8 @@ is the gatherer, and its notification is the deal alerts.
 - **One alert per item and catalogue; again only when cheaper.** Sent alerts are stored per item and catalogue
   section; a later catalogue alerts only when its best match beats the best price already sent (per kg / l when
   known, else per pack). The history goes with the item, so an item bought and added again starts afresh.
-  Upcoming catalogues count ("from 11.12"), keyed the same before and after they start.
+  Upcoming catalogues count ("from 11.12"); a section is keyed by its catalogue title and dates from `index.json`,
+  so it keeps one key before and after it starts.
 - **Sent after each gatherer run.** The worker polls the export's `index.json` and works only when it changed; one
   digest per user listing each item's three cheapest new offers and a count of the rest. Opt-out like every email.
 - **Live review stays with Claude.** "Check my list against the deals" uses `shopping_list_get` and

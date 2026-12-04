@@ -11,7 +11,7 @@
  * Exports:
  *   isDealWatched        — whether an item is watched: open, on a shopping list, with words, switched on (pure)
  *   dealWords            — text as lower-case words without diacritics, the form matching works on (pure)
- *   dealTermsMatcher     — an item's words prepared once, as a test on an offer's product words (pure)
+ *   dealTermsMatcher     — an item's words prepared once, as a test on an offer's name and type words (pure)
  *   pickDealAlerts       — the offers to alert for one item, given its history (pure)
  *   findDealAlerts       — every watched item's new offers, with the members of its list
  *   recordDealAlerts     — remember what was sent, so it is not sent again
@@ -45,21 +45,30 @@ export const dealWords = (text: string) =>
 /** A word's stem: long words lose their last two letters, so "cârnați" also finds "cârnăciori" and plurals match. */
 const stem = (w: string) => (w.length > 5 ? w.slice(0, -2) : w);
 
+/** An offer's name and type column as `dealWords`, split once per offer. */
+export type OfferWords = { product: readonly string[]; type: readonly string[] };
+
 /**
- * Prepares an item's words once; the returned test tells whether an offer's product name (as `dealWords`) matches.
- * A word or phrase matches when each of its words (ignoring ones shorter than 3 letters, like "de") starts a word of
- * the name, after its stem. Only the name is searched: the shop's type column is often a broad category ("Pește",
- * "Lactate, ouă") that would match every row, and the item's product group already narrows the offers.
+ * Prepares an item's words once; the returned test tells whether an offer matches. A word or phrase matches when
+ * each of its words (ignoring ones shorter than 3 letters, like "de") starts a word of the product name, after its
+ * stem ("cârnați" finds "Carnaciori"). The shop's type column counts only when it is that phrase as a whole: type
+ * "Bere" matches "bere" for a name like "Corona Extra 0.33l", while a broad category ("Lactate, ouă") never equals
+ * "ouă".
  */
-export function dealTermsMatcher(terms: readonly string[]): (productWords: readonly string[]) => boolean {
+export function dealTermsMatcher(terms: readonly string[]): (offer: OfferWords) => boolean {
   const phrases = terms
     .map(term => {
       const all = dealWords(term);
       const significant = all.filter(w => w.length >= 3 || /\d/.test(w));
-      return (significant.length ? significant : all).map(stem);
+      return { all: all.map(stem), need: (significant.length ? significant : all).map(stem) };
     })
-    .filter(need => need.length > 0);
-  return productWords => phrases.some(need => need.every(w => productWords.some(t => t.startsWith(w))));
+    .filter(p => p.need.length > 0);
+  return offer =>
+    phrases.some(
+      ({ all, need }) =>
+        need.every(w => offer.product.some(t => t.startsWith(w))) ||
+        (all.length === offer.type.length && all.every((w, i) => offer.type[i]!.startsWith(w))),
+    );
 }
 
 export type DealAlertHistory = {
@@ -141,8 +150,11 @@ export async function findDealAlerts(dealsDir: string, today: string): Promise<D
   if (!watched.length) return [];
 
   const groups = watched.every(r => r.item.productGroup) ? new Set(watched.map(r => r.item.productGroup!)) : undefined;
-  // Each offer's name is split into words once; items with a group only look at that group's offers.
-  const offers = (await getCurrentOffers(dealsDir, today, groups)).map(o => ({ o, words: dealWords(o.product) }));
+  // Each offer's name and type are split into words once; items with a group only look at that group's offers.
+  const offers = (await getCurrentOffers(dealsDir, today, groups)).map(o => ({
+    o,
+    words: { product: dealWords(o.product), type: dealWords(o.type) },
+  }));
   const offersByGroup = Map.groupBy(offers, x => x.o.group);
 
   const itemIds = watched.map(r => r.item.id);

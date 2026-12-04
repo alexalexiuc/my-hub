@@ -9,6 +9,7 @@ const offer = (over: Partial<DealOffer>): DealOffer => ({
   catalogue: 'Catalog A · 01.12–14.12',
   validFrom: '2026-12-01',
   validTo: '2026-12-14',
+  type: 'Cârnați',
   product: 'Carmez Cârnăciori de găină Kg',
   url: 'https://example.test/a',
   price: 100,
@@ -34,7 +35,8 @@ describe('isDealWatched', () => {
 });
 
 describe('dealTermsMatcher', () => {
-  const m = (terms: string[], product: string) => dealTermsMatcher(terms)(dealWords(product));
+  const m = (terms: string[], product: string, type = '') =>
+    dealTermsMatcher(terms)({ product: dealWords(product), type: dealWords(type) });
 
   it('ignores diacritics and case, and stems long words (cârnați finds Carnaciori)', () => {
     expect(m(['cârnați'], 'Rogob Carnaciori de gaina 1kg')).toBe(true);
@@ -47,9 +49,11 @@ describe('dealTermsMatcher', () => {
     expect(m(['piept de pui'], 'LIAX Carne tocată din piept de pui 700g')).toBe(true);
   });
 
-  it('searches the product name only, never the shop type column', () => {
-    expect(m(['ouă'], 'Latti Cașcaval Golandschii kg')).toBe(false);
-    expect(m(['ouă'], 'Axedum Ouă de Găină 20buc')).toBe(true);
+  it('counts the type column only when it is the whole phrase, so broad categories never match', () => {
+    expect(m(['bere'], 'Corona Extra 0.33l', 'Bere')).toBe(true);
+    expect(m(['ouă'], 'Latti Cașcaval Golandschii kg', 'Lactate, ouă')).toBe(false);
+    expect(m(['crenvurști'], 'Nivalli Parizer Lacta 1kg', 'crenvurști')).toBe(true);
+    expect(m(['ouă'], 'Axedum Ouă de Găină 20buc', 'Ouă de găină')).toBe(true);
   });
 
   it('matches words at their start only', () => {
