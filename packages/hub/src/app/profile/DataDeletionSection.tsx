@@ -5,7 +5,8 @@ import { SectionCard } from '@/components/SectionCard';
 import { Button, Card, Checkbox } from '@/components';
 import { apiFetch, cn } from '@/lib/utils';
 
-type Feature = 'meals' | 'measurements' | 'calories_profile' | 'my_travels' | 'finances' | 'vacation';
+type Feature =
+  'meals' | 'measurements' | 'calories_profile' | 'my_travels' | 'finances' | 'vacation' | 'shopping_lists';
 
 const DATA_FEATURES: { key: Feature; label: string; description: string }[] = [
   { key: 'finances', label: 'Finances', description: 'All budgets, accounts, categories, and transactions' },
@@ -29,6 +30,11 @@ const DATA_FEATURES: { key: Feature; label: string; description: string }[] = [
     key: 'vacation',
     label: 'Vacation planner',
     description: 'Vacation profile, salaries, holidays, rule sets, tax regimes and leave periods',
+  },
+  {
+    key: 'shopping_lists',
+    label: 'Shopping lists',
+    description: 'Lists you own with their items, and your membership of lists shared with you',
   },
 ];
 

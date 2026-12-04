@@ -24,6 +24,7 @@ import {
   deleteAllUserShoppingListItems,
   deleteAllUserThemePreferences,
   deleteAllUserVacationData,
+  deleteAllUserShopListData,
 } from '@my-hub/shared/services';
 import { deleteAllUserNotes } from '@/lib/notes';
 
@@ -64,6 +65,7 @@ export const POST = route(async ({ user }) => {
     weeklyMenus,
     themePreferences,
     vacation,
+    shopLists,
   ] = await Promise.all([
     deleteAllUserMeals(user.id),
     deleteAllUserFavouriteMeals(user.id),
@@ -88,6 +90,7 @@ export const POST = route(async ({ user }) => {
     deleteAllUserWeeklyMenus(user.id),
     deleteAllUserThemePreferences(user.id),
     deleteAllUserVacationData(user.id),
+    deleteAllUserShopListData(user.id),
   ]);
 
   return {
@@ -116,6 +119,7 @@ export const POST = route(async ({ user }) => {
       shoppingListItems,
       themePreferences,
       vacation,
+      shopLists,
       notes,
     },
   };

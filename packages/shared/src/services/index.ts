@@ -16,3 +16,4 @@ export * from './password-reset';
 export * from './user-theme-preferences';
 export * from './vacation';
 export * from './deals';
+export * from './shopping-lists';

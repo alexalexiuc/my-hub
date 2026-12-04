@@ -9,7 +9,7 @@ A self-hosted personal MCP (Model Context Protocol) hub that gives Claude AI age
 - **Calories** — log meals, track macros, set weight goals, record body measurements, and get AI-driven progress analysis over rolling 7 or 30-day windows
 - **Travel** — plan trips, bookings, places, checklists and companions
 - **Finances** — accounts, transactions, budgets, net worth and portfolios
-- **Grocery Deals MD** — current supermarket catalogue promotions in Moldova (Kaufland, Linella, Local, Metro, Nr1) for shopping lists, read-only
+- **Shopping & Deals MD** — shopping and chores lists (personal or shared with family) plus current supermarket catalogue promotions in Moldova (Kaufland, Linella, Local, Metro, Nr1, Bonus, Alcomarket, Zolușca, Casa Curată)
 
 Claude (or any MCP-compatible client) connects to the hub, authenticates via OAuth 2.1 + PKCE, and can then call tools and read resources to answer questions like _"how are my calories this week?"_ or _"add milk to my shopping list"_.
 
@@ -112,16 +112,21 @@ This starts both the MCP server (`:3001`) and the hub dashboard (`:3000`) in wat
 | `calories_get_measurement_types` | List available measurement types with units                     |
 | `calories_delete_measurement`    | Delete a measurement entry by ID                                |
 
-### Grocery Deals MD (`/api/deals/mcp`)
+### Shopping & Deals MD (`/api/deals/mcp`)
 
-Read-only supermarket catalogue promotions in Moldova, gathered outside this repo and mounted into the mcp container
-(`DEALS_DIR`). The server sends MCP `instructions`, so Claude checks deals whenever the user plans grocery shopping or
-makes a shopping, menu or party list, even when the client defers the tools.
+Shopping and chores lists, plus read-only supermarket catalogue promotions in Moldova, gathered outside this repo and
+mounted into the mcp container (`DEALS_DIR`). The server sends MCP `instructions`, so Claude adds to the lists and
+checks deals whenever the user plans grocery shopping or makes a shopping, menu or party list, even when the client
+defers the tools.
 
 | Tool                         | Description                                                                                                                                                      |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `grocery_deals_get_overview` | Data freshness, product group ids, which shops have offers in which group, catalogues valid today with links, and each shop's expected next catalogue (estimate) |
 | `grocery_deals_get_offers`   | Markdown offer tables for chosen product groups, optionally limited to shops; `neededBy` (YYYY-MM-DD) leaves out offers not valid on the shopping day            |
+| `shopping_list_get`          | The user's lists (description, default, members) and open items in shop-aisle order                                                                              |
+| `shopping_list_add`          | Add items to a named list or the default list; the same open item is updated, not duplicated                                                                     |
+| `shopping_list_update_items` | Check off (bought / done), uncheck, remove or move items                                                                                                         |
+| `shopping_list_manage`       | Create, update, delete lists; set the default; share with / unshare a my-hub user; leave; clear checked items                                                    |
 
 ## Connecting Claude to your hub
 
