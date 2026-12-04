@@ -1,5 +1,5 @@
-import { SHOP_LIST_DEAL_TERM_MAX_LENGTH, SHOP_LIST_MAX_DEAL_TERMS } from '@my-hub/shared/constants';
 import type { ShopListItemView } from '@my-hub/shared/services';
+import { normalizeDealTerms } from '@my-hub/shared/utils';
 
 export type ProductGroup = { id: string; label: string };
 
@@ -44,12 +44,5 @@ export function membersLine(owner: string, isOwner: boolean, sharedWith: string[
   return [`Owned by ${owner}`, ...(others.length ? [`shared with ${others.join(', ')}`] : [])].join(', ');
 }
 
-/** "cârnați, crenvurști,, salam" → ["cârnați", "crenvurști", "salam"]: comma-separated words, trimmed, deduped, capped. */
-export function parseDealTerms(input: string): string[] {
-  const seen = new Set<string>();
-  return input
-    .split(',')
-    .map(t => t.trim().replace(/\s+/g, ' ').slice(0, SHOP_LIST_DEAL_TERM_MAX_LENGTH))
-    .filter(t => t && !seen.has(t.toLowerCase()) && seen.add(t.toLowerCase()))
-    .slice(0, SHOP_LIST_MAX_DEAL_TERMS);
-}
+/** "cârnați, crenvurști,, salam" → ["cârnați", "crenvurști", "salam"]: the server's cleaning of comma-separated words. */
+export const parseDealTerms = (input: string): string[] => normalizeDealTerms(input.split(','));

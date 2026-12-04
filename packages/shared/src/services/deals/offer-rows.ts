@@ -16,29 +16,26 @@ export type DealOffer = {
   shopName: string;
   group: string;
   /**
-   * The `## ` heading of the catalogue section, e.g. "Kaufland oferte 2026-12-03 · 03.12–09.12", without the
-   * " (starts later)" the export adds to upcoming sections, so a section keeps one key before and after it starts.
+   * The catalogue section's key: the catalogue title and its dates from index.json ("Kaufland oferte|2026-12-03|
+   * 2026-12-09"), so it stays the same however the export words the heading (an upcoming section's heading changes
+   * when it starts). The heading itself when the index has no sections.
    */
   catalogue: string;
   validFrom: string | null;
   validTo: string | null;
-  /** The shop's own product type ("Brânză", "crenvurști") or, for some shops, a broad category ("Lactate, ouă"). */
-  type: string;
   product: string;
   url: string | null;
   price: number | null;
-  was: number | null;
   discountPct: number | null;
   /** Price per kg or litre, when the export has it. */
   unitPrice: { value: number; unit: 'kg' | 'l' } | null;
   loyaltyCard: boolean;
 };
 
-type ParsedRow = Omit<DealOffer, 'shop' | 'shopName' | 'group' | 'validFrom' | 'validTo'> & { heading: string };
-
-const UPCOMING_SUFFIX = ' (starts later)';
-const sectionKey = (heading: string) =>
-  heading.endsWith(UPCOMING_SUFFIX) ? heading.slice(0, -UPCOMING_SUFFIX.length) : heading;
+/** An offer row as read from a group file, under the `## ` heading of its section. */
+type ParsedRow = Omit<DealOffer, 'shop' | 'shopName' | 'group' | 'catalogue' | 'validFrom' | 'validTo'> & {
+  heading: string;
+};
 
 const num = (s: string | undefined): number | null => {
   const n = Number.parseFloat((s ?? '').replace(',', '.'));
@@ -69,7 +66,7 @@ export function parseOfferTables(markdown: string): ParsedRow[] {
       .slice(1, -1)
       .map(c => c.trim());
     if (cells.length < 7 || cells[0] === 'Type') continue;
-    const [type, productCell, price, was, pct, perUnit, card] = cells as [
+    const [, productCell, price, , pct, perUnit, card] = cells as [
       string,
       string,
       string,
@@ -83,12 +80,9 @@ export function parseOfferTables(markdown: string): ParsedRow[] {
     if (!product) continue;
     rows.push({
       heading,
-      catalogue: sectionKey(heading),
-      type,
       product,
       url: link?.[2]?.trim() || null,
       price: num(price),
-      was: num(was),
       discountPct: num(pct.replace(/[−-]|%/g, '')),
       unitPrice: parseUnitPrice(perUnit),
       loyaltyCard: card.toLowerCase() === 'card',
@@ -109,32 +103,28 @@ export function comparablePrice(
  * Every offer in the export not ended by `today` (YYYY-MM-DD): current ones and those of catalogues that start later.
  * Sections the index has no dates for are kept. `groups` limits which group files are read.
  */
-export async function getCurrentOffers(
-  dir: string,
-  today: string,
-  groups?: Set<string>,
-): Promise<{ generatedAt: string; offers: DealOffer[] }> {
+export async function getCurrentOffers(dir: string, today: string, groups?: Set<string>): Promise<DealOffer[]> {
   const index = await readDealsIndex(dir);
-  const offers: DealOffer[] = [];
-  for (const shop of index.shops) {
-    for (const entry of shop.groups) {
-      if (groups && !groups.has(entry.group)) continue;
-      const sections = new Map((entry.sections ?? []).map(s => [s.heading, s]));
-      const markdown = await readFile(dealsFilePath(dir, entry.file), 'utf8');
-      for (const row of parseOfferTables(markdown)) {
-        const { heading, ...offer } = row;
-        const sec = sections.get(heading);
-        if (sec?.validTo && sec.validTo < today) continue;
-        offers.push({
+  const entries = index.shops.flatMap(shop =>
+    shop.groups.filter(entry => !groups || groups.has(entry.group)).map(entry => ({ shop, entry })),
+  );
+  const files = await Promise.all(entries.map(({ entry }) => readFile(dealsFilePath(dir, entry.file), 'utf8')));
+  return entries.flatMap(({ shop, entry }, i) => {
+    const sections = new Map((entry.sections ?? []).map(s => [s.heading, s]));
+    return parseOfferTables(files[i]!).flatMap(({ heading, ...offer }) => {
+      const sec = sections.get(heading);
+      if (sec?.validTo && sec.validTo < today) return [];
+      return [
+        {
           ...offer,
           shop: shop.id,
           shopName: shop.name,
           group: entry.group,
+          catalogue: sec ? `${sec.catalogue}|${sec.validFrom ?? ''}|${sec.validTo ?? ''}` : heading,
           validFrom: sec?.validFrom ?? null,
           validTo: sec?.validTo ?? null,
-        });
-      }
-    }
-  }
-  return { generatedAt: index.generatedAt, offers };
+        },
+      ];
+    });
+  });
 }

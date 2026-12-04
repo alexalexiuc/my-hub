@@ -9,53 +9,32 @@
  * The history goes with the item, so an item that is bought and added again starts afresh.
  *
  * Exports:
- *   normalizeDealTerms   — trim, dedupe and cap an item's catalogue words (pure)
- *   isDealWatched        — whether an item is watched: words, open, and on unless it came from a source (pure)
- *   matchesDealTerms     — whether an offer matches an item's words (pure)
+ *   isDealWatched        — whether an item is watched: open, on a shopping list, with words, switched on (pure)
+ *   dealWords            — text as lower-case words without diacritics, the form matching works on (pure)
+ *   dealTermsMatcher     — an item's words prepared once, as a test on an offer's product words (pure)
  *   pickDealAlerts       — the offers to alert for one item, given its history (pure)
  *   findDealAlerts       — every watched item's new offers, with the members of its list
  *   recordDealAlerts     — remember what was sent, so it is not sent again
  */
-import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
 import { shopDealAlerts, shopListItems, shopListMembers, shopLists } from '../../db/schema/shopping-lists';
-import {
-  SHOP_LIST_DEAL_TERM_MAX_LENGTH,
-  SHOP_LIST_MAX_DEAL_TERMS,
-  ShopListKinds,
-  type ShopListKind,
-} from '../../constants/shopping-lists';
+import { ShopListKinds, type ShopListKind } from '../../constants/shopping-lists';
 import { comparablePrice, getCurrentOffers, type DealOffer } from '../deals/offer-rows';
 
-/** Trims, drops empties and case-insensitive repeats, cuts each word to the length cap and keeps the first few. */
-export function normalizeDealTerms(terms: readonly string[] | null | undefined): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const raw of terms ?? []) {
-    const term = raw.trim().replace(/\s+/g, ' ').slice(0, SHOP_LIST_DEAL_TERM_MAX_LENGTH);
-    const key = term.toLowerCase();
-    if (!term || seen.has(key)) continue;
-    seen.add(key);
-    out.push(term);
-    if (out.length === SHOP_LIST_MAX_DEAL_TERMS) break;
-  }
-  return out;
-}
-
 /**
- * Watched = open, on a shopping list, has catalogue words, and switched on. The switch defaults to on for items added
- * directly and off for items from a source (a weekly menu's groceries would otherwise alert about onions every week).
+ * Watched = open, on a shopping list, has catalogue words, and switched on. The switch is set when the item is
+ * created: on for items added directly, off for items from a source (a weekly menu's onions would alert every week).
  */
 export function isDealWatched(
-  item: { dealTerms: readonly string[]; dealWatch: boolean | null; source: string | null; checkedAt?: Date | null },
+  item: { dealTerms: readonly string[]; dealWatch: boolean; checkedAt: Date | null },
   listKind: ShopListKind,
 ): boolean {
-  if (listKind !== ShopListKinds.Shopping || item.checkedAt || !item.dealTerms.length) return false;
-  return item.dealWatch ?? item.source === null;
+  return listKind === ShopListKinds.Shopping && !item.checkedAt && item.dealTerms.length > 0 && item.dealWatch;
 }
 
 /** Lower case, no diacritics (ș/ş, ț/ţ, ă, â, î all fold), split into words. */
-const words = (text: string) =>
+export const dealWords = (text: string) =>
   text
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
@@ -67,19 +46,20 @@ const words = (text: string) =>
 const stem = (w: string) => (w.length > 5 ? w.slice(0, -2) : w);
 
 /**
- * An offer matches when one of the words / phrases matches its product name, or its type when the type is a specific
- * product type ("crenvurști") rather than a broad shop category ("Lactate, ouă", "Dulciuri & …"). A phrase matches when
- * each of its words (ignoring ones shorter than 3 letters, like "de") starts a word of the text, after its stem.
+ * Prepares an item's words once; the returned test tells whether an offer's product name (as `dealWords`) matches.
+ * A word or phrase matches when each of its words (ignoring ones shorter than 3 letters, like "de") starts a word of
+ * the name, after its stem. Only the name is searched: the shop's type column is often a broad category ("Pește",
+ * "Lactate, ouă") that would match every row, and the item's product group already narrows the offers.
  */
-export function matchesDealTerms(terms: readonly string[], offer: Pick<DealOffer, 'product' | 'type'>): boolean {
-  const broadType = /[,&]/.test(offer.type);
-  const text = words(broadType ? offer.product : `${offer.type} ${offer.product}`);
-  return terms.some(term => {
-    const all = words(term);
-    const significant = all.filter(w => w.length >= 3 || /\d/.test(w));
-    const need = (significant.length ? significant : all).map(stem);
-    return need.length > 0 && need.every(w => text.some(t => t.startsWith(w)));
-  });
+export function dealTermsMatcher(terms: readonly string[]): (productWords: readonly string[]) => boolean {
+  const phrases = terms
+    .map(term => {
+      const all = dealWords(term);
+      const significant = all.filter(w => w.length >= 3 || /\d/.test(w));
+      return (significant.length ? significant : all).map(stem);
+    })
+    .filter(need => need.length > 0);
+  return productWords => phrases.some(need => need.every(w => productWords.some(t => t.startsWith(w))));
 }
 
 export type DealAlertHistory = {
@@ -121,7 +101,7 @@ export function pickDealAlerts(matches: DealOffer[], history: DealAlertHistory[]
   const offers: DealOffer[] = [];
   let matchCount = 0;
   for (const list of sections.values()) {
-    const best = [...list].sort(byComparable)[0]!;
+    const best = list.sort(byComparable)[0]!;
     const cmp = comparablePrice(best);
     const keep =
       history.length === 0 || (cmp !== null && cmp.value < (bestByUnit.get(cmp.unit) ?? Number.POSITIVE_INFINITY));
@@ -136,7 +116,6 @@ export type DealAlertItem = {
   itemId: number;
   text: string;
   quantity: string | null;
-  listId: number;
   listName: string;
   /** Members of the list: who may receive this alert. */
   memberIds: string[];
@@ -147,7 +126,7 @@ export type DealAlertItem = {
  * an item has none). Returns [] when nothing is watched; a missing export is an error for the caller to log.
  */
 export async function findDealAlerts(dealsDir: string, today: string): Promise<DealAlertItem[]> {
-  const rows = await db
+  const watched = await db
     .select({ item: shopListItems, list: shopLists })
     .from(shopListItems)
     .innerJoin(shopLists, eq(shopLists.id, shopListItems.listId))
@@ -155,15 +134,16 @@ export async function findDealAlerts(dealsDir: string, today: string): Promise<D
       and(
         eq(shopLists.kind, ShopListKinds.Shopping),
         isNull(shopListItems.checkedAt),
+        eq(shopListItems.dealWatch, true),
         sql`cardinality(${shopListItems.dealTerms}) > 0`,
-        or(eq(shopListItems.dealWatch, true), and(isNull(shopListItems.dealWatch), isNull(shopListItems.source))),
       ),
     );
-  const watched = rows.filter(r => isDealWatched(r.item, r.list.kind));
   if (!watched.length) return [];
 
   const groups = watched.every(r => r.item.productGroup) ? new Set(watched.map(r => r.item.productGroup!)) : undefined;
-  const { offers } = await getCurrentOffers(dealsDir, today, groups);
+  // Each offer's name is split into words once; items with a group only look at that group's offers.
+  const offers = (await getCurrentOffers(dealsDir, today, groups)).map(o => ({ o, words: dealWords(o.product) }));
+  const offersByGroup = Map.groupBy(offers, x => x.o.group);
 
   const itemIds = watched.map(r => r.item.id);
   const listIds = [...new Set(watched.map(r => r.list.id))];
@@ -186,12 +166,10 @@ export async function findDealAlerts(dealsDir: string, today: string): Promise<D
 
   const out: DealAlertItem[] = [];
   for (const { item, list } of watched) {
-    const matches = offers.filter(
-      o => (!item.productGroup || o.group === item.productGroup) && matchesDealTerms(item.dealTerms, o),
-    );
-    if (!matches.length) continue;
+    const matches = dealTermsMatcher(item.dealTerms);
+    const pool = item.productGroup ? (offersByGroup.get(item.productGroup) ?? []) : offers;
     const picked = pickDealAlerts(
-      matches,
+      pool.filter(x => matches(x.words)).map(x => x.o),
       history.filter(h => h.itemId === item.id),
     );
     if (!picked.offers.length) continue;
@@ -199,7 +177,6 @@ export async function findDealAlerts(dealsDir: string, today: string): Promise<D
       itemId: item.id,
       text: item.text,
       quantity: item.quantity,
-      listId: list.id,
       listName: list.name,
       memberIds: members.filter(m => m.listId === list.id).map(m => m.userId),
       ...picked,

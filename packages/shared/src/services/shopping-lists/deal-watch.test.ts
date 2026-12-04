@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DealOffer } from '../deals/offer-rows';
-import {
-  isDealWatched,
-  matchesDealTerms,
-  normalizeDealTerms,
-  pickDealAlerts,
-  type DealAlertHistory,
-} from './deal-watch';
+import { dealTermsMatcher, dealWords, isDealWatched, pickDealAlerts, type DealAlertHistory } from './deal-watch';
 
 const offer = (over: Partial<DealOffer>): DealOffer => ({
   shop: 'metro',
@@ -15,32 +9,20 @@ const offer = (over: Partial<DealOffer>): DealOffer => ({
   catalogue: 'Catalog A · 01.12–14.12',
   validFrom: '2026-12-01',
   validTo: '2026-12-14',
-  type: 'Cârnați',
   product: 'Carmez Cârnăciori de găină Kg',
   url: 'https://example.test/a',
   price: 100,
-  was: null,
   discountPct: null,
   unitPrice: null,
   loyaltyCard: false,
   ...over,
 });
 
-describe('normalizeDealTerms', () => {
-  it('trims, collapses spaces, drops empties and case-insensitive repeats, keeps at most six', () => {
-    expect(normalizeDealTerms([' cârnați ', 'Cârnați', '', 'piept   de pui'])).toEqual(['cârnați', 'piept de pui']);
-    expect(normalizeDealTerms(['a', 'b', 'c', 'd', 'e', 'f', 'g'])).toHaveLength(6);
-    expect(normalizeDealTerms(undefined)).toEqual([]);
-  });
-});
-
 describe('isDealWatched', () => {
-  const base = { dealTerms: ['bere'], dealWatch: null, source: null, checkedAt: null };
+  const base = { dealTerms: ['bere'], dealWatch: true, checkedAt: null };
 
-  it('watches open shopping items with words, by default only those added directly', () => {
+  it('watches open shopping items with words and the switch on', () => {
     expect(isDealWatched(base, 'shopping')).toBe(true);
-    expect(isDealWatched({ ...base, source: 'weekly-menu:1' }, 'shopping')).toBe(false);
-    expect(isDealWatched({ ...base, source: 'weekly-menu:1', dealWatch: true }, 'shopping')).toBe(true);
   });
 
   it('does not watch switched-off, wordless, checked or task-list items', () => {
@@ -51,30 +33,34 @@ describe('isDealWatched', () => {
   });
 });
 
-describe('matchesDealTerms', () => {
-  const m = (terms: string[], type: string, product: string) => matchesDealTerms(terms, { type, product });
+describe('dealTermsMatcher', () => {
+  const m = (terms: string[], product: string) => dealTermsMatcher(terms)(dealWords(product));
 
   it('ignores diacritics and case, and stems long words (cârnați finds Carnaciori)', () => {
-    expect(m(['cârnați'], 'Mezeluri', 'Rogob Carnaciori de gaina 1kg')).toBe(true);
-    expect(m(['ulei de măsline'], 'Ulei', 'Borges Ulei de masline EXTRA VIRGIN 1L')).toBe(true);
+    expect(m(['cârnați'], 'Rogob Carnaciori de gaina 1kg')).toBe(true);
+    expect(m(['ulei de măsline'], 'Borges Ulei de masline EXTRA VIRGIN 1L')).toBe(true);
   });
 
   it('needs every significant word of a phrase', () => {
-    expect(m(['ulei de măsline'], 'măsline', 'Hutesa Măsline 420g')).toBe(false);
-    expect(m(['piept de pui'], 'Carne de pui', 'Iutam Pulpă de găină 1kg')).toBe(false);
-    expect(m(['piept de pui'], 'Carne de pui', 'LIAX Carne tocată din piept de pui 700g')).toBe(true);
+    expect(m(['ulei de măsline'], 'Hutesa Măsline 420g')).toBe(false);
+    expect(m(['piept de pui'], 'Iutam Pulpă de găină 1kg')).toBe(false);
+    expect(m(['piept de pui'], 'LIAX Carne tocată din piept de pui 700g')).toBe(true);
   });
 
-  it('matches a specific product type, but not a broad shop category', () => {
-    expect(m(['crenvurști'], 'crenvurști', 'Nivalli Parizer Lacta 1kg')).toBe(true);
-    expect(m(['ouă'], 'Lactate, ouă', 'Latti Cașcaval Golandschii kg')).toBe(false);
-    expect(m(['ouă'], 'Ouă de găină', 'Axedum Ouă de Găină 20buc')).toBe(true);
+  it('searches the product name only, never the shop type column', () => {
+    expect(m(['ouă'], 'Latti Cașcaval Golandschii kg')).toBe(false);
+    expect(m(['ouă'], 'Axedum Ouă de Găină 20buc')).toBe(true);
   });
 
   it('matches words at their start only', () => {
-    expect(m(['bere'], 'Bere', 'Timișoreana Bere blondă 0.5 L')).toBe(true);
-    expect(m(['ceapă'], 'Legume', 'Usturoi ceapa-verde')).toBe(true);
-    expect(m(['vin'], 'Băuturi', 'Divina apă 1L')).toBe(false);
+    expect(m(['bere'], 'Timișoreana Bere blondă 0.5 L')).toBe(true);
+    expect(m(['ceapă'], 'Usturoi ceapa-verde')).toBe(true);
+    expect(m(['vin'], 'Divina apă 1L')).toBe(false);
+  });
+
+  it('matches when any one of several words does, and never with no words', () => {
+    expect(m(['salam', 'crenvurști'], 'Filletti Crenvursti pui 1kg')).toBe(true);
+    expect(m([], 'Filletti Crenvursti pui 1kg')).toBe(false);
   });
 });
 

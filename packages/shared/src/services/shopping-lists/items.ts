@@ -21,7 +21,7 @@ import {
   ShopListKinds,
   type ShopListKind,
 } from '../../constants/shopping-lists';
-import { omitUndefined } from '../../utils';
+import { normalizeDealTerms, omitUndefined } from '../../utils';
 import {
   createShopList,
   requireShopList,
@@ -30,7 +30,7 @@ import {
   ShopListError,
   type MemberList,
 } from './access';
-import { isDealWatched, normalizeDealTerms } from './deal-watch';
+import { isDealWatched } from './deal-watch';
 
 export type ShopListItemView = {
   id: number;
@@ -228,7 +228,7 @@ async function memberItems(userId: string, ids: number[]) {
   return { rows, notFound: ids.filter(id => !rows.some(r => r.id === id)) };
 }
 
-export type ShopListItemAction = 'check' | 'uncheck' | 'remove' | 'move' | 'watch' | 'unwatch';
+type ShopListItemAction = 'check' | 'uncheck' | 'remove' | 'move' | 'watch' | 'unwatch';
 
 /**
  * Checks off (bought / done), unchecks, removes or moves items by id. Moving needs `toList`; a moved item keeps its

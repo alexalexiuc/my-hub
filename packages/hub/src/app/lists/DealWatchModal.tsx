@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { ShopListItemView } from '@my-hub/shared/services';
-import { SHOP_LIST_MAX_DEAL_TERMS } from '@my-hub/shared/constants';
+import { SHOP_LIST_DEAL_TERM_MAX_LENGTH, SHOP_LIST_MAX_DEAL_TERMS } from '@my-hub/shared/constants';
 import { Field, Input, Modal, Toggle } from '@/components';
 import { apiFetch, ApiError } from '@/lib/utils';
 import { parseDealTerms } from './lists.utils';
@@ -60,7 +60,7 @@ export function DealWatchModal({ item, onClose, onSaved }: DealWatchModalProps) 
           <Input
             value={terms}
             onChange={e => setTerms(e.target.value)}
-            maxLength={400}
+            maxLength={SHOP_LIST_MAX_DEAL_TERMS * (SHOP_LIST_DEAL_TERM_MAX_LENGTH + 2)}
             placeholder="e.g. cârnați, crenvurști, salam"
           />
         </Field>

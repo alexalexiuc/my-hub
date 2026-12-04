@@ -1,5 +1,8 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { comparablePrice, parseOfferTables } from './offer-rows';
+import { comparablePrice, getCurrentOffers, parseOfferTables } from './offer-rows';
 
 const MD = `# Metro — Dairy, cheese, eggs
 
@@ -31,11 +34,9 @@ describe('parseOfferTables', () => {
       'Ouă de găină 10buc',
     ]);
     expect(rows[0]).toMatchObject({
-      catalogue: 'Catalog METRO (Nr. 24) · 26.11–09.12',
-      type: 'Brânză',
+      heading: 'Catalog METRO (Nr. 24) · 26.11–09.12',
       url: 'https://example.test/p?page=3',
       price: 39.9,
-      was: 49.9,
       discountPct: 20,
       unitPrice: { value: 133, unit: 'kg' },
       loyaltyCard: false,
@@ -56,8 +57,8 @@ describe('parseOfferTables', () => {
     expect(rows[3]!.price).toBeNull();
   });
 
-  it('keys an upcoming section without " (starts later)", so it stays the same section once it starts', () => {
-    expect(rows[3]!.catalogue).toBe('Catalog nou · 11.12–24.12');
+  it('keeps the heading of each row, upcoming sections included', () => {
+    expect(rows[3]!.heading).toBe('Catalog nou · 11.12–24.12 (starts later)');
   });
 });
 
@@ -66,5 +67,73 @@ describe('comparablePrice', () => {
     expect(comparablePrice({ price: 39.9, unitPrice: { value: 133, unit: 'kg' } })).toEqual({ value: 133, unit: 'kg' });
     expect(comparablePrice({ price: 39.9, unitPrice: null })).toEqual({ value: 39.9, unit: 'pack' });
     expect(comparablePrice({ price: null, unitPrice: null })).toBeNull();
+  });
+});
+
+describe('getCurrentOffers', () => {
+  it('keys sections by catalogue and dates from the index, skips ended ones and keeps upcoming ones', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'offers-'));
+    const table = (name: string) => [
+      '| Type | Product | Price | Was | −% | Per kg/L | Card |',
+      '|---|---|---|---|---|---|---|',
+      `| x | ${name} | 10 |  |  |  |  |`,
+    ];
+    writeFileSync(
+      join(dir, 'm.md'),
+      [
+        '# Metro',
+        '## Old · 01.11–14.11',
+        ...table('old'),
+        '## Now · 26.11–09.12',
+        ...table('now'),
+        '## Next · 10.12–16.12 (starts later)',
+        ...table('next'),
+      ].join('\n'),
+    );
+    const section = (heading: string, catalogue: string, validFrom: string, validTo: string) => ({
+      heading,
+      catalogue,
+      validFrom,
+      validTo,
+      items: 1,
+    });
+    writeFileSync(
+      join(dir, 'index.json'),
+      JSON.stringify({
+        version: 1,
+        generatedOn: '2026-12-04',
+        generatedAt: '2026-12-04T06:00:00Z',
+        groups: [{ id: 'dairy', label: 'Dairy' }],
+        shops: [
+          {
+            id: 'metro',
+            name: 'Metro',
+            groups: [
+              {
+                group: 'dairy',
+                items: 3,
+                file: 'm.md',
+                sections: [
+                  section('Old · 01.11–14.11', 'Old', '2026-11-01', '2026-11-14'),
+                  section('Now · 26.11–09.12', 'Now', '2026-11-26', '2026-12-09'),
+                  section('Next · 10.12–16.12 (starts later)', 'Next', '2026-12-10', '2026-12-16'),
+                ],
+              },
+            ],
+          },
+        ],
+        catalogues: [],
+      }),
+    );
+    try {
+      const offers = await getCurrentOffers(dir, '2026-12-04');
+      expect(offers.map(o => [o.product, o.catalogue, o.shopName, o.group])).toEqual([
+        ['now', 'Now|2026-11-26|2026-12-09', 'Metro', 'dairy'],
+        ['next', 'Next|2026-12-10|2026-12-16', 'Metro', 'dairy'],
+      ]);
+      expect(await getCurrentOffers(dir, '2026-12-04', new Set(['alcohol']))).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

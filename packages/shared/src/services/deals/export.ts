@@ -3,7 +3,7 @@
  *
  * Exports:
  *   getDealsOverview — what the export holds: freshness, groups, shops with their groups, valid catalogues
- *   readDealsIndex   — index.json, version-checked (for readers in this folder)
+ *   readDealsIndex   — index.json, version-checked
  *   dealsFilePath    — a file listed in the index, resolved safely inside the export folder
  *   getDealsOffers   — the Markdown offer tables for chosen product groups, optionally limited to some shops and to
  *                      offers still valid on the day the user shops (`neededBy`)
@@ -16,7 +16,7 @@ import { DEALS_INDEX_VERSION, DEALS_STALE_AFTER_DAYS } from '../../constants/dea
 import { UserInputError } from '../../utils/errors';
 
 /** One `## heading` block of a group file: the offers of one catalogue (or Kaufland validity window). */
-export type DealsSection = {
+type Section = {
   heading: string;
   catalogue: string;
   validFrom: string | null;
@@ -27,7 +27,7 @@ export type DealsSection = {
 /** The gatherer's estimate of when a shop's next regular catalogue starts. */
 export type NextCatalogue = { expected: string; basis: string };
 
-export type DealsIndexFile = {
+type IndexFile = {
   version: number;
   generatedOn: string;
   generatedAt: string;
@@ -37,7 +37,7 @@ export type DealsIndexFile = {
     name: string;
     /** Added after format v1 shipped: older exports lack it. */
     nextCatalogue?: NextCatalogue | null;
-    groups: { group: string; items: number; file: string; sections?: DealsSection[] }[];
+    groups: { group: string; items: number; file: string; sections?: Section[] }[];
   }[];
   catalogues: {
     shop: string;
@@ -59,7 +59,7 @@ export type DealsOverview = {
     nextCatalogue: NextCatalogue | null;
     groups: { group: string; items: number }[];
   }[];
-  catalogues: DealsIndexFile['catalogues'];
+  catalogues: IndexFile['catalogues'];
   warnings: string[];
 };
 
@@ -71,14 +71,14 @@ export type DealsOffers = {
 };
 
 /** Reads and version-checks the export's index.json. */
-export async function readDealsIndex(dir: string): Promise<DealsIndexFile> {
+export async function readDealsIndex(dir: string): Promise<IndexFile> {
   let raw: string;
   try {
     raw = await readFile(join(dir, 'index.json'), 'utf8');
   } catch {
     throw new UserInputError('Deals data is not available on this server yet (no export found).');
   }
-  const index = JSON.parse(raw) as DealsIndexFile;
+  const index = JSON.parse(raw) as IndexFile;
   if (index.version !== DEALS_INDEX_VERSION) {
     throw new UserInputError(
       `Deals export has format version ${index.version}; this server reads ${DEALS_INDEX_VERSION}.`,
@@ -102,7 +102,7 @@ function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }
 
-function freshnessWarnings(index: DealsIndexFile, today: string): string[] {
+function freshnessWarnings(index: IndexFile, today: string): string[] {
   const age = daysBetween(index.generatedOn, today);
   return age > DEALS_STALE_AFTER_DAYS
     ? [`The deals export is ${age} days old (from ${index.generatedOn}); some offers may have ended or changed.`]
@@ -110,7 +110,7 @@ function freshnessWarnings(index: DealsIndexFile, today: string): string[] {
 }
 
 /** Matches a shop by id or display name, case-insensitively ("Local" → local-discounter). */
-function findShop(index: DealsIndexFile, wanted: string): DealsIndexFile['shops'][number] | undefined {
+function findShop(index: IndexFile, wanted: string): IndexFile['shops'][number] | undefined {
   const w = wanted.trim().toLowerCase();
   return index.shops.find(s => s.id === w || s.name.toLowerCase() === w);
 }
@@ -137,7 +137,7 @@ export async function getDealsOverview(dir: string, today: string): Promise<Deal
 }
 
 /** Is a section's offer valid on `day`? Open ends count as valid. */
-const validOn = (sec: DealsSection, day: string) =>
+const validOn = (sec: Section, day: string) =>
   (!sec.validFrom || sec.validFrom <= day) && (!sec.validTo || sec.validTo >= day);
 
 /**
@@ -146,7 +146,7 @@ const validOn = (sec: DealsSection, day: string) =>
  */
 function filterSections(
   markdown: string,
-  sections: DealsSection[],
+  sections: Section[],
   day: string,
 ): { markdown: string | null; endedItems: number; laterItems: number } {
   const meta = new Map(sections.map(sec => [sec.heading, sec]));

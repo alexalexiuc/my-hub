@@ -84,8 +84,8 @@ export const shopListItems = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
-    /** Deal watching switch: null = default (on for items added directly, off for items from a source such as a menu). */
-    dealWatch: boolean('deal_watch'),
+    /** Deal watching switch, set on creation: on for items added directly, off for items from a source (a menu). */
+    dealWatch: boolean('deal_watch').notNull().default(true),
     addedByUserId: uuid('added_by_user_id').references(() => users.id, { onDelete: 'set null' }),
     checkedAt: timestamp('checked_at'),
     checkedByUserId: uuid('checked_by_user_id').references(() => users.id, { onDelete: 'set null' }),

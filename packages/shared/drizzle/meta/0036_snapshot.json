@@ -1,5 +1,5 @@
 {
-  "id": "dc92701b-cb73-450e-9c7d-f6f7fa31b02b",
+  "id": "b9b8cf5f-089b-4192-b022-79a612e5107d",
   "prevId": "4d9f2fe5-d945-40cc-895e-660788928476",
   "version": "7",
   "dialect": "postgresql",
@@ -6626,7 +6626,8 @@
           "name": "deal_watch",
           "type": "boolean",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true,
+          "default": true
         },
         "added_by_user_id": {
           "name": "added_by_user_id",

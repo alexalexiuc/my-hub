@@ -1,5 +1,5 @@
 import type { DealOffer } from '../../../deals/offer-rows';
-import { buildFinanceReportBaseCss } from '../finance-report-shared';
+import { buildFinanceReportBaseCss, escapeHtml as esc } from '../finance-report-shared';
 
 /** One watched item in the email: its best new offers, cheapest first, and how many matched in all. */
 export type DealsListAlertItem = {
@@ -16,10 +16,6 @@ export type BuildDealsListAlertsHtmlData = {
   offersPerItem: number;
   urls?: { unsubscribeUrl: string; viewInAppUrl: string };
 };
-
-function esc(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
 
 const money = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
 /** "2026-12-09" → "09.12". */
