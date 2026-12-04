@@ -13,6 +13,7 @@ import { snapshotFinanceNetWorth } from './finance-networth-snapshot.js';
 import { sendFinanceMonthlyReports } from './finance-monthly-report.js';
 import { sendFinanceYearlyReports } from './finance-yearly-report.js';
 import { sendFinanceDepositAlerts } from './finance-deposit-alerts.js';
+import { sendDealsListAlerts } from './deals-list-alerts.js';
 
 interface Task {
   name: string;
@@ -86,6 +87,13 @@ export const tasks: Task[] = [
     name: 'finance-deposit-alerts',
     cron: '0 6 * * *', // every day at 06:00 UTC
     fn: sendFinanceDepositAlerts,
+  },
+  {
+    // Cheap poll: only reads the deals export when its index.json changed (the gatherer runs a few times a week),
+    // then emails new offers for watched list items.
+    name: 'deals-list-alerts',
+    cron: '*/15 * * * *', // every 15 minutes
+    fn: sendDealsListAlerts,
   },
   {
     // Jan 5th, not Jan 1st — gives a buffer for late-posting December transactions and

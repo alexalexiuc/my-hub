@@ -204,7 +204,8 @@ export type VacationLeavePeriod = InferSelectModel<typeof vacationLeavePeriods>;
 export type VacationHoliday = InferSelectModel<typeof vacationHolidays>;
 
 // Shopping lists
-import type { shopLists, shopListMembers, shopListItems } from '../db/schema/shopping-lists';
+import type { shopLists, shopListMembers, shopListItems, shopDealAlerts } from '../db/schema/shopping-lists';
 export type ShopList = InferSelectModel<typeof shopLists>;
 export type ShopListMember = InferSelectModel<typeof shopListMembers>;
 export type ShopListItem = InferSelectModel<typeof shopListItems>;
+export type ShopDealAlert = InferSelectModel<typeof shopDealAlerts>;

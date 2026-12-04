@@ -253,6 +253,13 @@
       "when": 1796369359579,
       "tag": "0035_fair_shiver_man",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796378943120,
+      "tag": "0036_parallel_scrambler",
+      "breakpoints": true
     }
   ]
 }

@@ -1,8 +1,9 @@
 # Shopping & Deals MD (shopping lists and supermarket deals)
 
-| Status | in-progress: deals and list tools implemented; Hub list page and deal watching to come                    |
+| Status | implemented: deals and list tools, Hub Lists page, deal alerts by email                                   |
 | ------ | --------------------------------------------------------------------------------------------------------- |
 | Code   | `packages/shared/src/services/{deals,shopping-lists}`, `packages/mcp-server/src/deals` (`/api/deals/mcp`) |
+| Worker | `packages/worker/src/deals-list-alerts.ts`                                                                |
 
 ## Why
 
@@ -22,8 +23,11 @@ offers with prices, price per unit and a link to the catalogue page, from the ph
   for anything that names no list. Claude adds items as they come up in chat, checks them off when the user buys
   them (or a purchase shows up in Finances), and in the shop the list is a checklist ordered by product type.
 
+- Deal alerts: an item can carry catalogue words ("cârnați", "crenvurști"). After each gatherer run the worker
+  emails the list's members the new offers that match, once per catalogue, and again only when an offer is cheaper.
+
 This replaces the "Products (smart shopping list)" draft: its shopping list is these lists, its discount collection
-is the gatherer, and its notification is the deal watching still to come.
+is the gatherer, and its notification is the deal alerts.
 
 ## Goals and non-goals
 
@@ -87,6 +91,23 @@ is the gatherer, and its notification is the deal watching still to come.
   _Rejected:_ live push updates (polling is enough for a few people) and a fixed group list in code.
 - **A user always has a default list once they have one,** whatever a create call asks, so an item with no list
   named always has somewhere to go.
+- **Deal alerts match words, not embeddings.** An item carries 1–6 catalogue words in Romanian, chosen by Claude
+  when it adds the item (editable on the Lists page); an offer matches when a word starts a word of its product name
+  (diacritics ignored, long words stemmed), within the item's product group. _Rejected:_ embeddings with the local
+  multilingual model: tried on the real export, English and Russian item names found the wrong offers ("sausage" →
+  couscous and dog treats), and even with Romanian words the scores of wrong offers (kefir for cheddar, olives for
+  olive oil) sat between the right ones, so no threshold separated them; words found every right offer. Also
+  _rejected:_ an AI model in the worker (an API key and a cost per run for little gain over words).
+- **Watched by default when added directly, not when from a source.** Words alone switch watching on; weekly-menu
+  groceries are off unless switched on, or onions would alert every week.
+- **One alert per item and catalogue; again only when cheaper.** Sent alerts are stored per item and catalogue
+  section; a later catalogue alerts only when its best match beats the best price already sent (per kg / l when
+  known, else per pack). The history goes with the item, so an item bought and added again starts afresh.
+  Upcoming catalogues count ("from 11.12"), keyed the same before and after they start.
+- **Sent after each gatherer run.** The worker polls the export's `index.json` and works only when it changed; one
+  digest per user listing each item's three cheapest new offers and a count of the rest. Opt-out like every email.
+- **Live review stays with Claude.** "Check my list against the deals" uses `shopping_list_get` and
+  `grocery_deals_get_offers`; no extra tool, because Claude reads the group tables better than any matcher.
 - **Markdown returned as text blocks.** Offer tables go back as plain text content, not JSON-wrapped, to save
   tokens.
 
@@ -101,8 +122,9 @@ is the gatherer, and its notification is the deal watching still to come.
 | R-05 | A list and its items are only read or changed by its members; list settings and members only by the owner.                         | Lists are shared between people; a list id must not open someone else's.                        |
 | R-06 | An item with no list named goes to the user's default list, and the reply says which list it went to.                              | The user must be able to see and fix a wrong guess.                                             |
 | R-07 | "Delete all my data" deletes the lists the user owns (for every member), their memberships and their name on items of other lists. | It is the user's data; members of their lists lose those lists, as with any owner-deleted list. |
+| R-08 | A watched item is alerted at most once per catalogue section, and a later section only when it is cheaper than the best sent.      | Repeating the same promotion every run is noise; a better deal is news.                         |
+| R-09 | Deal alerts go only to members of the item's list, and only links from the export (http/https) become anchors in the email.        | Lists are private to their members; the export is outside this repo's control.                  |
 
 ## Open questions
 
-- [ ] Deal watching: notify (email first) when a list item appears in a new catalogue.
 - [ ] Price history by product type (from the gatherer's database), and regular shelf prices for comparison.

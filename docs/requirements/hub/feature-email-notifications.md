@@ -9,7 +9,8 @@
 Logging meals every day only pays off if someone looks back at the week: did I stay on target, is the weight
 moving, what should change next week. That review doesn't happen if it depends on remembering to open a page.
 An email that arrives on its own on Monday morning does the looking back for the user. The same channel then
-carries the finance reports (`hub/feature-finance-reports.md`) and deposit alerts.
+carries the finance reports (`hub/feature-finance-reports.md`), deposit alerts and deal alerts for watched list
+items (`mcps/feature-deals.md`).
 
 ## What it is
 

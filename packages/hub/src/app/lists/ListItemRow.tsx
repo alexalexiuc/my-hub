@@ -2,17 +2,19 @@
 
 import type { ShopListItemView } from '@my-hub/shared/services';
 import { Checkbox } from '@/components';
-import { TrashOutlineIcon } from '@/components/icons';
+import { BellOutlineIcon, TrashOutlineIcon } from '@/components/icons';
 import { cn } from '@/lib/utils';
 
 type ListItemRowProps = {
   item: ShopListItemView;
   onToggle: () => void;
   onRemove: () => void;
+  /** Opens the deal-alert editor; only for open items on shopping lists. */
+  onDealWatch?: () => void;
 };
 
-/** One item: the whole row is the tap target for checking it off; the bin removes it. */
-export function ListItemRow({ item, onToggle, onRemove }: ListItemRowProps) {
+/** One item: the whole row is the tap target for checking it off; the bell edits deal alerts; the bin removes it. */
+export function ListItemRow({ item, onToggle, onRemove, onDealWatch }: ListItemRowProps) {
   const details = [
     item.note,
     item.source?.startsWith('weekly-menu:') ? 'from the weekly menu' : null,
@@ -33,6 +35,21 @@ export function ListItemRow({ item, onToggle, onRemove }: ListItemRowProps) {
           )}
         </span>
       </label>
+      {onDealWatch && (
+        <button
+          type="button"
+          onClick={onDealWatch}
+          aria-label={`Deal alerts for ${item.text}`}
+          aria-pressed={item.dealWatched}
+          title={item.dealWatched ? `Watching deals: ${item.dealTerms.join(', ')}` : 'Watch for deals'}
+          className={cn(
+            'flex size-8 shrink-0 items-center justify-center rounded-md transition-colors hover:text-[var(--accent)]',
+            item.dealWatched ? 'text-[var(--accent)]' : 'text-[var(--subtle)]',
+          )}
+        >
+          <BellOutlineIcon className="size-3.5" />
+        </button>
+      )}
       <button
         type="button"
         onClick={onRemove}

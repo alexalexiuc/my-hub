@@ -6,6 +6,7 @@ import { ShopListKinds } from '@my-hub/shared/constants';
 import { Button, Card, Collapsible } from '@/components';
 import { apiFetch } from '@/lib/utils';
 import { AddItemForm } from './AddItemForm';
+import { DealWatchModal } from './DealWatchModal';
 import { ListItemRow } from './ListItemRow';
 import { groupOpenItems, type ProductGroup } from './lists.utils';
 
@@ -24,6 +25,7 @@ export function ListChecklist({ list, groups, onChanged }: ListChecklistProps) {
   const [items, setItems] = useState<ShopListItemView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
+  const [watching, setWatching] = useState<ShopListItemView | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -120,6 +122,7 @@ export function ListChecklist({ list, groups, onChanged }: ListChecklistProps) {
                 item={item}
                 onToggle={() => update(item, 'check')}
                 onRemove={() => update(item, 'remove')}
+                onDealWatch={isShopping ? () => setWatching(item) : undefined}
               />
             ))}
           </ul>
@@ -147,6 +150,17 @@ export function ListChecklist({ list, groups, onChanged }: ListChecklistProps) {
             ))}
           </ul>
         </Collapsible>
+      )}
+
+      {watching && (
+        <DealWatchModal
+          item={watching}
+          onClose={() => setWatching(null)}
+          onSaved={() => {
+            setWatching(null);
+            void load();
+          }}
+        />
       )}
     </div>
   );

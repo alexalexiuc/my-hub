@@ -12,6 +12,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import type { ShopListKind } from '../../constants/shopping-lists';
+import { numericCasted } from './numeric-casted';
 import { users } from './users';
 
 // ---------------------------------------------------------------------------
@@ -75,6 +76,16 @@ export const shopListItems = pgTable(
     productGroup: text('product_group'),
     /** Where the item came from, e.g. "weekly-menu:<id>", so that source can replace only its own items; null = by hand. */
     source: text('source'),
+    /**
+     * Catalogue words for deal watching (Romanian, as the catalogues print them: "cârnați", "crenvurști"). Empty =
+     * not watched.
+     */
+    dealTerms: text('deal_terms')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    /** Deal watching switch: null = default (on for items added directly, off for items from a source such as a menu). */
+    dealWatch: boolean('deal_watch'),
     addedByUserId: uuid('added_by_user_id').references(() => users.id, { onDelete: 'set null' }),
     checkedAt: timestamp('checked_at'),
     checkedByUserId: uuid('checked_by_user_id').references(() => users.id, { onDelete: 'set null' }),
@@ -85,4 +96,31 @@ export const shopListItems = pgTable(
     index('idx_shopping_list_items_list_id').on(table.listId),
     index('idx_shopping_list_items_source').on(table.source),
   ],
+);
+
+/**
+ * Deal alerts already emailed: one row per item and catalogue section (shop + catalogue heading), holding the best
+ * offer that went out. A section is never alerted twice for the same item, and a later section only when its offer
+ * beats the item's best so far. Rows go with the item, so an item bought and added again starts afresh.
+ */
+export const shopDealAlerts = pgTable(
+  'shopping_deal_alerts',
+  {
+    id: serial('id').primaryKey(),
+    itemId: integer('item_id')
+      .notNull()
+      .references(() => shopListItems.id, { onDelete: 'cascade' }),
+    shop: text('shop').notNull(),
+    /** The catalogue section heading from the deals export, e.g. "Kaufland oferte 2026-12-03 · 03.12–09.12". */
+    catalogue: text('catalogue').notNull(),
+    product: text('product').notNull(),
+    price: numericCasted('price', { precision: 12, scale: 2 }),
+    /** What offers are compared by: price per kg / l when known, else the pack price. */
+    comparePrice: numericCasted('compare_price', { precision: 12, scale: 2 }),
+    /** "kg", "l" or "pack". */
+    compareUnit: text('compare_unit'),
+    url: text('url'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  table => [uniqueIndex('uniq_shopping_deal_alerts_item_section').on(table.itemId, table.shop, table.catalogue)],
 );

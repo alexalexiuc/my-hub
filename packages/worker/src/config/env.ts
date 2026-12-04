@@ -1,3 +1,4 @@
+import { DEALS_DIR_DEFAULT } from '@my-hub/shared/constants';
 import { getEnvVar } from '@my-hub/shared/utils';
 
 /**
@@ -54,6 +55,10 @@ export const workerEnvConfig = {
   /** Directory where Docker container log subdirectories are mounted. */
   get DOCKER_LOGS_DIR() {
     return getEnvVar('DOCKER_LOGS_DIR', '/host/containers');
+  },
+  /** Supermarket deals export (mounted read-only), for deal alerts on watched list items. */
+  get DEALS_DIR() {
+    return getEnvVar('DEALS_DIR', DEALS_DIR_DEFAULT);
   },
   /** Mounted notes directory (read-only) to back up; empty disables the notes backup. */
   get NOTES_DIR() {

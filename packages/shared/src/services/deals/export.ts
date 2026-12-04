@@ -3,6 +3,8 @@
  *
  * Exports:
  *   getDealsOverview — what the export holds: freshness, groups, shops with their groups, valid catalogues
+ *   readDealsIndex   — index.json, version-checked (for readers in this folder)
+ *   dealsFilePath    — a file listed in the index, resolved safely inside the export folder
  *   getDealsOffers   — the Markdown offer tables for chosen product groups, optionally limited to some shops and to
  *                      offers still valid on the day the user shops (`neededBy`)
  *
@@ -14,12 +16,18 @@ import { DEALS_INDEX_VERSION, DEALS_STALE_AFTER_DAYS } from '../../constants/dea
 import { UserInputError } from '../../utils/errors';
 
 /** One `## heading` block of a group file: the offers of one catalogue (or Kaufland validity window). */
-type Section = { heading: string; catalogue: string; validFrom: string | null; validTo: string | null; items: number };
+export type DealsSection = {
+  heading: string;
+  catalogue: string;
+  validFrom: string | null;
+  validTo: string | null;
+  items: number;
+};
 
 /** The gatherer's estimate of when a shop's next regular catalogue starts. */
 export type NextCatalogue = { expected: string; basis: string };
 
-type IndexFile = {
+export type DealsIndexFile = {
   version: number;
   generatedOn: string;
   generatedAt: string;
@@ -29,7 +37,7 @@ type IndexFile = {
     name: string;
     /** Added after format v1 shipped: older exports lack it. */
     nextCatalogue?: NextCatalogue | null;
-    groups: { group: string; items: number; file: string; sections?: Section[] }[];
+    groups: { group: string; items: number; file: string; sections?: DealsSection[] }[];
   }[];
   catalogues: {
     shop: string;
@@ -51,7 +59,7 @@ export type DealsOverview = {
     nextCatalogue: NextCatalogue | null;
     groups: { group: string; items: number }[];
   }[];
-  catalogues: IndexFile['catalogues'];
+  catalogues: DealsIndexFile['catalogues'];
   warnings: string[];
 };
 
@@ -62,14 +70,15 @@ export type DealsOffers = {
   warnings: string[];
 };
 
-async function readIndex(dir: string): Promise<IndexFile> {
+/** Reads and version-checks the export's index.json. */
+export async function readDealsIndex(dir: string): Promise<DealsIndexFile> {
   let raw: string;
   try {
     raw = await readFile(join(dir, 'index.json'), 'utf8');
   } catch {
     throw new UserInputError('Deals data is not available on this server yet (no export found).');
   }
-  const index = JSON.parse(raw) as IndexFile;
+  const index = JSON.parse(raw) as DealsIndexFile;
   if (index.version !== DEALS_INDEX_VERSION) {
     throw new UserInputError(
       `Deals export has format version ${index.version}; this server reads ${DEALS_INDEX_VERSION}.`,
@@ -79,7 +88,7 @@ async function readIndex(dir: string): Promise<IndexFile> {
 }
 
 /** Resolves an index entry inside `dir`; an absolute path or one climbing out of it is refused. */
-function insideDir(dir: string, file: string): string {
+export function dealsFilePath(dir: string, file: string): string {
   const full = resolve(dir, file);
   const rel = relative(resolve(dir), full);
   if (!rel || rel.startsWith('..') || resolve(rel) === rel) {
@@ -93,7 +102,7 @@ function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }
 
-function freshnessWarnings(index: IndexFile, today: string): string[] {
+function freshnessWarnings(index: DealsIndexFile, today: string): string[] {
   const age = daysBetween(index.generatedOn, today);
   return age > DEALS_STALE_AFTER_DAYS
     ? [`The deals export is ${age} days old (from ${index.generatedOn}); some offers may have ended or changed.`]
@@ -101,7 +110,7 @@ function freshnessWarnings(index: IndexFile, today: string): string[] {
 }
 
 /** Matches a shop by id or display name, case-insensitively ("Local" → local-discounter). */
-function findShop(index: IndexFile, wanted: string): IndexFile['shops'][number] | undefined {
+function findShop(index: DealsIndexFile, wanted: string): DealsIndexFile['shops'][number] | undefined {
   const w = wanted.trim().toLowerCase();
   return index.shops.find(s => s.id === w || s.name.toLowerCase() === w);
 }
@@ -112,7 +121,7 @@ function findShop(index: IndexFile, wanted: string): IndexFile['shops'][number] 
  * catalogue (null when it can't tell), so the user can be told to wait for it.
  */
 export async function getDealsOverview(dir: string, today: string): Promise<DealsOverview> {
-  const index = await readIndex(dir);
+  const index = await readDealsIndex(dir);
   return {
     generatedOn: index.generatedOn,
     groups: index.groups,
@@ -128,7 +137,7 @@ export async function getDealsOverview(dir: string, today: string): Promise<Deal
 }
 
 /** Is a section's offer valid on `day`? Open ends count as valid. */
-const validOn = (sec: Section, day: string) =>
+const validOn = (sec: DealsSection, day: string) =>
   (!sec.validFrom || sec.validFrom <= day) && (!sec.validTo || sec.validTo >= day);
 
 /**
@@ -137,7 +146,7 @@ const validOn = (sec: Section, day: string) =>
  */
 function filterSections(
   markdown: string,
-  sections: Section[],
+  sections: DealsSection[],
   day: string,
 ): { markdown: string | null; endedItems: number; laterItems: number } {
   const meta = new Map(sections.map(sec => [sec.heading, sec]));
@@ -171,7 +180,7 @@ export async function getDealsOffers(
   if (neededBy && neededBy < today) {
     throw new UserInputError(`neededBy (${neededBy}) is in the past; today is ${today}.`);
   }
-  const index = await readIndex(dir);
+  const index = await readDealsIndex(dir);
   const warnings = freshnessWarnings(index, today);
   // Groups are whatever the gatherer exports; an unknown one is answered with the current list.
   const groups = query.groups.map(g => g.trim().toLowerCase());
@@ -203,7 +212,7 @@ export async function getDealsOffers(
         if (query.shops?.length) warnings.push(`${shop.name} has no current offers in ${group}.`);
         continue;
       }
-      let markdown: string | null = await readFile(insideDir(dir, entry.file), 'utf8');
+      let markdown: string | null = await readFile(dealsFilePath(dir, entry.file), 'utf8');
       let { items } = entry;
       if (neededBy && entry.sections) {
         const f = filterSections(markdown, entry.sections, neededBy);

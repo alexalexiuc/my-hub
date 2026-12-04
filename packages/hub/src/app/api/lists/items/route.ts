@@ -2,11 +2,15 @@ import { route } from '@/lib/api/route';
 import { updateShopListItems } from '@my-hub/shared/services';
 import { UpdateItemsSchema } from '../lists.schemas';
 
-/** Check, uncheck, remove or move items of any of the user's lists; ids on no list of theirs come back in notFound. */
+/**
+ * Check, uncheck, remove, move or (un)watch items of any of the user's lists; ids on no list of theirs come back in
+ * notFound.
+ */
 export const PATCH = route({ body: UpdateItemsSchema })(async ({ user, body }) =>
   updateShopListItems(user.id, {
     itemIds: body.itemIds,
     action: body.action,
     toList: body.toListId ? `#${body.toListId}` : null,
+    dealTerms: body.dealTerms,
   }),
 );
