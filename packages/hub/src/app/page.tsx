@@ -10,6 +10,7 @@ import {
   UserPlusOutlineIcon,
   BarChartIcon,
   CalendarIcon,
+  ListChecksOutlineIcon,
 } from '@/components/icons';
 
 const appSections = [
@@ -52,6 +53,16 @@ const appSections = [
     labelColor: 'text-sky-400',
     accentColor: 'bg-sky-500/20',
     icon: <CalendarIcon className="size-5" />,
+  },
+  {
+    href: '/lists',
+    label: 'Lists',
+    description: 'Shopping and chores lists, shared with family, in shop-aisle order',
+    color:
+      'bg-linear-to-br from-lime-950/40 to-zinc-900 border-lime-800/50 hover:border-lime-500/70 hover:shadow-lg hover:shadow-lime-950/20 hover:-translate-y-0.5',
+    labelColor: 'text-lime-400',
+    accentColor: 'bg-lime-500/20',
+    icon: <ListChecksOutlineIcon className="size-5" />,
   },
 ];
 

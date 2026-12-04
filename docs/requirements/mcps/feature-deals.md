@@ -80,6 +80,13 @@ is the gatherer, and its notification is the deal watching still to come.
 - **The Calories weekly-menu groceries live on these lists:** one list model for the week's shop. They go to the
   user's default shopping list and carry `source` = `weekly-menu:<menuId>`, so re-planning replaces only that
   menu's unbought items and deleting the menu removes them. Bought items stay until checked items are cleared.
+- **Hub Lists page is a phone checklist:** one list at a time (the last one opened on that device), open items in
+  sections by product group in the deals export's group order (shop-aisle order), checked items collapsed below with
+  "Clear checked". It refreshes every 20 s while visible, because family may shop from the same list. The Hub reads
+  group names and order from the same export (mounted read-only); without it groups sort alphabetically.
+  _Rejected:_ live push updates (polling is enough for a few people) and a fixed group list in code.
+- **A user always has a default list once they have one,** whatever a create call asks, so an item with no list
+  named always has somewhere to go.
 - **Markdown returned as text blocks.** Offer tables go back as plain text content, not JSON-wrapped, to save
   tokens.
 
@@ -97,6 +104,5 @@ is the gatherer, and its notification is the deal watching still to come.
 
 ## Open questions
 
-- [ ] Hub page: the list as a phone checklist grouped by product type, with members.
 - [ ] Deal watching: notify (email first) when a list item appears in a new catalogue.
 - [ ] Price history by product type (from the gatherer's database), and regular shelf prices for comparison.

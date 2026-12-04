@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { apiFetch } from '@/lib/utils';
 import { Modal, Button } from '@/components';
 import { ClipboardIcon } from '@/components/icons';
@@ -158,8 +159,11 @@ export function ShoppingListModal({ menuId, weekLabel, onClose }: Props) {
 
         <p className="text-[10px] text-[var(--subtle)] text-center border-t border-[var(--border)] pt-3">
           {lists.length > 0
-            ? `On your shopping list ${lists.map(l => `"${l}"`).join(', ')} — everyone on it sees the same items`
-            : 'Items go on your default shopping list — available on all your devices'}
+            ? `On your shopping list ${lists.map(l => `"${l}"`).join(', ')} — everyone on it sees the same items. `
+            : 'Items go on your default shopping list. '}
+          <Link href="/lists" className="text-[var(--accent)]">
+            Open Lists
+          </Link>
         </p>
       </div>
     </Modal>

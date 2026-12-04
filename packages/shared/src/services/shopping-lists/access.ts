@@ -142,7 +142,7 @@ export async function getShopListsOverview(userId: string): Promise<ShopListSumm
 }
 
 /**
- * Creates a list owned by the user. It becomes the default when asked, or when it is the user's first. Pass `tx` to
+ * Creates a list owned by the user. It becomes the default when asked, or when the user has no default yet. Pass `tx` to
  * make it part of a larger write.
  */
 export async function createShopList(
@@ -159,7 +159,8 @@ export async function createShopList(
   if (mine.some(l => l.list.ownerUserId === userId && l.list.name.toLowerCase() === name.toLowerCase())) {
     throw new ShopListError(`You already have a list called "${name}".`);
   }
-  const makeDefault = input.makeDefault ?? !mine.some(l => l.isDefault);
+  // A user always has a default once they have a list, whatever the caller asked.
+  const makeDefault = input.makeDefault === true || !mine.some(l => l.isDefault);
   return outer.transaction(async tx => {
     const [list] = await tx
       .insert(shopLists)
