@@ -20,8 +20,9 @@ interface Props {
 }
 
 // ---------------------------------------------------------------------------
-// Component — a single persisted shopping list for the week. The assistant
-// (via MCP) writes it; the user can add, check off, and remove items here.
+// Component — the week's groceries. They live on the user's shopping list (shared
+// with family when that list is shared); the assistant (via MCP) writes them, and
+// the user can add, check off, and remove items here or on the list itself.
 // ---------------------------------------------------------------------------
 
 export function ShoppingListModal({ menuId, weekLabel, onClose }: Props) {
@@ -61,9 +62,9 @@ export function ShoppingListModal({ menuId, weekLabel, onClose }: Props) {
         responseSchema: AddShoppingItemsResponseSchema,
         silentToast: true,
       });
-      // The server skips an item already on the list (case-insensitively) and returns nothing for it.
-      if (data.items.length === 0) setError(`"${text}" is already on the list`);
-      setItems(prev => [...prev, ...data.items]);
+      // An item already open on the shopping list is not added twice.
+      if (data.alreadyOnList.length > 0) setError(`"${text}" is already on the shopping list`);
+      setItems(data.items);
       return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't add the item");
@@ -99,7 +100,7 @@ export function ShoppingListModal({ menuId, weekLabel, onClose }: Props) {
   }
 
   function copyAll() {
-    const text = items.map(i => `- ${i.text}`).join('\n');
+    const text = items.map(i => `- ${i.text}${i.quantity ? ` (${i.quantity})` : ''}`).join('\n');
     navigator.clipboard.writeText(text).then(
       () => {
         setCopied(true);
@@ -111,6 +112,7 @@ export function ShoppingListModal({ menuId, weekLabel, onClose }: Props) {
 
   const total = items.length;
   const checkedCount = items.filter(i => i.checked).length;
+  const lists = [...new Set(items.map(i => i.list))];
 
   return (
     <Modal title="Shopping List" onClose={onClose} className="md:max-w-sm">
@@ -155,7 +157,9 @@ export function ShoppingListModal({ menuId, weekLabel, onClose }: Props) {
         />
 
         <p className="text-[10px] text-[var(--subtle)] text-center border-t border-[var(--border)] pt-3">
-          Saved to this week&apos;s menu — available on all your devices
+          {lists.length > 0
+            ? `On your shopping list ${lists.map(l => `"${l}"`).join(', ')} — everyone on it sees the same items`
+            : 'Items go on your default shopping list — available on all your devices'}
         </p>
       </div>
     </Modal>

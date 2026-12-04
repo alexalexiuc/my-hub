@@ -21,7 +21,6 @@ import {
   deleteAllUserFinanceBudgets,
   deleteAllUserAvailableOverrides,
   deleteAllUserWeeklyMenus,
-  deleteAllUserShoppingListItems,
   deleteAllUserThemePreferences,
   deleteAllUserVacationData,
   deleteAllUserShopListData,
@@ -37,9 +36,9 @@ export const POST = route(async ({ user }) => {
   // deleted, so a retry starts from a clean state.
   const notes = await deleteAllUserNotes(user.id);
 
-  // Before the menus themselves — running it concurrently with deleteAllUserWeeklyMenus
-  // would race the FK cascade on the same rows.
-  const shoppingListItems = await deleteAllUserShoppingListItems(user.id);
+  // Before the menus themselves — deleteAllUserWeeklyMenus also deletes the menus' groceries from shopping lists,
+  // and running both concurrently would race on the same item rows.
+  const shopLists = await deleteAllUserShopListData(user.id);
 
   const [
     meals,
@@ -65,7 +64,6 @@ export const POST = route(async ({ user }) => {
     weeklyMenus,
     themePreferences,
     vacation,
-    shopLists,
   ] = await Promise.all([
     deleteAllUserMeals(user.id),
     deleteAllUserFavouriteMeals(user.id),
@@ -90,7 +88,6 @@ export const POST = route(async ({ user }) => {
     deleteAllUserWeeklyMenus(user.id),
     deleteAllUserThemePreferences(user.id),
     deleteAllUserVacationData(user.id),
-    deleteAllUserShopListData(user.id),
   ]);
 
   return {
@@ -116,7 +113,6 @@ export const POST = route(async ({ user }) => {
       finances,
       availableOverrides,
       weeklyMenus,
-      shoppingListItems,
       themePreferences,
       vacation,
       shopLists,

@@ -81,5 +81,8 @@ export const shopListItems = pgTable(
     createdAt: timestamp('created_at').notNull().defaultNow(),
     updatedAt: timestamp('updated_at').notNull().defaultNow(),
   },
-  table => [index('idx_shopping_list_items_list_id').on(table.listId)],
+  table => [
+    index('idx_shopping_list_items_list_id').on(table.listId),
+    index('idx_shopping_list_items_source').on(table.source),
+  ],
 );

@@ -18,7 +18,7 @@
  * Every member can read and edit a list's items; only the owner changes the list itself and its members.
  */
 import { and, asc, count, eq, inArray, isNotNull, sql } from 'drizzle-orm';
-import { db } from '../../db/client';
+import { db, type DbOrTx } from '../../db/client';
 import { shopListItems, shopListMembers, shopLists } from '../../db/schema/shopping-lists';
 import { users } from '../../db/schema/users';
 import { SHOP_LIST_MAX_LISTS_PER_USER, type ShopListKind } from '../../constants/shopping-lists';
@@ -52,8 +52,8 @@ export type ShopListSummary = {
 export type MemberList = { list: ShopList; isDefault: boolean };
 
 /** The lists the user is a member of (own and shared), by name. */
-export async function shopListsOfUser(userId: string): Promise<MemberList[]> {
-  const rows = await db
+export async function shopListsOfUser(userId: string, tx: DbOrTx = db): Promise<MemberList[]> {
+  const rows = await tx
     .select({ list: shopLists, isDefault: shopListMembers.isDefault })
     .from(shopListMembers)
     .innerJoin(shopLists, eq(shopLists.id, shopListMembers.listId))
@@ -141,14 +141,18 @@ export async function getShopListsOverview(userId: string): Promise<ShopListSumm
   });
 }
 
-/** Creates a list owned by the user. It becomes the default when asked, or when it is the user's first. */
+/**
+ * Creates a list owned by the user. It becomes the default when asked, or when it is the user's first. Pass `tx` to
+ * make it part of a larger write.
+ */
 export async function createShopList(
   userId: string,
   input: { name: string; description?: string | null; kind: ShopListKind; makeDefault?: boolean },
+  outer: DbOrTx = db,
 ): Promise<ShopList> {
   const name = input.name.trim();
   if (!name) throw new ShopListError('A list needs a name.');
-  const mine = await shopListsOfUser(userId);
+  const mine = await shopListsOfUser(userId, outer);
   if (mine.filter(l => l.list.ownerUserId === userId).length >= SHOP_LIST_MAX_LISTS_PER_USER) {
     throw new ShopListError(`You already own ${SHOP_LIST_MAX_LISTS_PER_USER} lists; delete one first.`);
   }
@@ -156,7 +160,7 @@ export async function createShopList(
     throw new ShopListError(`You already have a list called "${name}".`);
   }
   const makeDefault = input.makeDefault ?? !mine.some(l => l.isDefault);
-  return db.transaction(async tx => {
+  return outer.transaction(async tx => {
     const [list] = await tx
       .insert(shopLists)
       .values({ ownerUserId: userId, name, description: input.description?.trim() || null, kind: input.kind })

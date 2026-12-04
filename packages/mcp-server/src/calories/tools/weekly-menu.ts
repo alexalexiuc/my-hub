@@ -9,7 +9,7 @@ import {
   upsertMenuMeal,
   deleteWeeklyMenuMeal,
   deleteWeeklyMenu,
-  replaceShoppingListItems,
+  replaceMenuShoppingItems,
 } from '@my-hub/shared/services';
 import {
   CalorieInputLimits,
@@ -84,9 +84,27 @@ const PREP_NOTES_DESC =
   'Wed: hard-boil 6 eggs. Each morning: portion overnight oats from Sunday batch." No motivational text.';
 
 const SHOPPING_LIST_DESC =
-  'The shopping list for the week, one entry per line with quantities where useful, e.g. ' +
-  '["1kg chicken breast", "6 eggs", "500g oats", "2 avocados"]. Aggregate ingredients across all planned ' +
-  'meals so the user can shop once.';
+  "The week's groceries, aggregated across all planned meals so the user can shop once: one entry per product, " +
+  'e.g. [{"text": "chicken breast", "quantity": "1 kg"}, {"text": "eggs", "quantity": "6"}]. They go on the ' +
+  "user's shopping list (their default shopping list, which family may share), tagged with this menu, next to " +
+  'things added by hand. Something already open on that list is updated, not duplicated.';
+
+/** Most groceries one week's list can carry in one call. */
+const MAX_GROCERIES = 100;
+
+const GroceryItemSchema = z.object({
+  text: z.string().trim().min(1).max(200).describe('The product, e.g. "chicken breast", "oats".'),
+  quantity: z.string().trim().max(50).optional().describe('E.g. "1 kg", "6", "2 packs".'),
+  productGroup: z
+    .string()
+    .trim()
+    .max(64)
+    .optional()
+    .describe(
+      'Deals product group id, e.g. "meat-fish", "dairy", when known from grocery_deals_get_overview (Shopping & ' +
+        'Deals connector); it orders the list by shop aisle. Omit when unsure.',
+    ),
+});
 
 export const PlanWeekSchema = z.object({
   weekStart: yyyyMmDdSchema.describe(
@@ -99,9 +117,13 @@ export const PlanWeekSchema = z.object({
     .describe('Optional menu title, e.g. "High protein week"'),
   prepNotes: z.string().max(CalorieInputLimits.notesLength).optional().describe(`${PREP_NOTES_DESC} Optional.`),
   shoppingList: z
-    .array(z.string())
+    .array(GroceryItemSchema)
+    .max(MAX_GROCERIES)
     .optional()
-    .describe(`${SHOPPING_LIST_DESC} Optional. Replaces any existing list for the week.`),
+    .describe(
+      `${SHOPPING_LIST_DESC} Optional. Replaces this menu's earlier groceries that are not bought yet; omit to ` +
+        'leave them as they are.',
+    ),
   meals: z
     .array(MenuMealSchema)
     .min(1)
@@ -119,6 +141,22 @@ export const GetWeeklyMenuSchema = z.object({
 // ---------------------------------------------------------------------------
 // Handlers
 // ---------------------------------------------------------------------------
+
+/**
+ * Where the groceries went, for the tool message: the list's name (the user should hear it), and what was not
+ * added because it was already open or already bought. Empty when no groceries were written.
+ */
+export function groceriesNote(
+  r: { list: string | null; added: number; alreadyOnList: string[]; alreadyBought: string[] } | null,
+): string {
+  if (!r?.list) return '';
+  const parts = [` ${r.added} grocery item(s) went on the shopping list "${r.list}" — tell the user which list.`];
+  if (r.alreadyOnList.length) parts.push(`Already on it, updated: ${r.alreadyOnList.join(', ')}.`);
+  if (r.alreadyBought.length) {
+    parts.push(`Already bought for this menu, not added again: ${r.alreadyBought.join(', ')}.`);
+  }
+  return parts.join(' ');
+}
 
 /**
  * The closing note for `calories_plan_week` when some days miss their range, naming which way —
@@ -240,7 +278,7 @@ export const planWeekTool: ToolHandler<typeof PlanWeekSchema.shape> = async (inp
     title: menu.title,
     totalMeals: menu.meals.length,
     prepNotes: menu.notes,
-    shoppingListItems: menu.shoppingList.length,
+    shoppingList: menu.shoppingList,
     todayDate,
     todayDayOfWeek,
     planFromDayOfWeek,
@@ -266,8 +304,8 @@ export const planWeekTool: ToolHandler<typeof PlanWeekSchema.shape> = async (inp
       : null,
     warnings: warnings.length > 0 ? warnings : null,
     message: !profileRow
-      ? `Weekly menu saved for ${menu.weekStart} as a balanced default — no calorie profile is set so meals were not tailored to specific targets. Suggest the user sets up their profile under Calories → Settings.`
-      : `Weekly menu saved for ${menu.weekStart}. The user can view it in the hub under Calories → Weekly Menu.${planFromDayOfWeek > 0 && planFromDayOfWeek < 7 ? ` Only planned from ${DAY_LABELS_SHORT[planFromDayOfWeek as DayOfWeek]} onwards — meals given for days that have passed were ignored, and those days were left as they were.` : ''}${gymDays.length > 0 ? ` Gym days (${gymDays.map(d => DAY_LABELS_SHORT[d]).join(', ')}) have been taken into account — plan higher calories/carbs on those days.${gymTime ? ` Training happens in the ${gymTime}, so place the lighter pre-workout and the recovery meal accordingly.` : ' No training time is set — ask the user when they train so pre/post-workout meals can be placed.'}` : ''}${calorieWarningNote(misses)}`,
+      ? `Weekly menu saved for ${menu.weekStart} as a balanced default — no calorie profile is set so meals were not tailored to specific targets. Suggest the user sets up their profile under Calories → Settings.${groceriesNote(menu.shoppingList)}`
+      : `Weekly menu saved for ${menu.weekStart}. The user can view it in the hub under Calories → Weekly Menu.${groceriesNote(menu.shoppingList)}${planFromDayOfWeek > 0 && planFromDayOfWeek < 7 ? ` Only planned from ${DAY_LABELS_SHORT[planFromDayOfWeek as DayOfWeek]} onwards — meals given for days that have passed were ignored, and those days were left as they were.` : ''}${gymDays.length > 0 ? ` Gym days (${gymDays.map(d => DAY_LABELS_SHORT[d]).join(', ')}) have been taken into account — plan higher calories/carbs on those days.${gymTime ? ` Training happens in the ${gymTime}, so place the lighter pre-workout and the recovery meal accordingly.` : ' No training time is set — ask the user when they train so pre/post-workout meals can be placed.'}` : ''}${calorieWarningNote(misses)}`,
   });
 };
 
@@ -409,25 +447,29 @@ export const setPrepNotesTool: ToolHandler<typeof SetPrepNotesSchema.shape> = as
 export const SetShoppingListSchema = z.object({
   menuId: menuIdSchema,
   items: z
-    .array(z.string())
-    .describe(`${SHOPPING_LIST_DESC} REPLACES the existing list. Pass an empty array to clear.`),
+    .array(GroceryItemSchema)
+    .max(MAX_GROCERIES)
+    .describe(
+      `${SHOPPING_LIST_DESC} REPLACES this menu's groceries that are not bought yet (bought ones stay and are ` +
+        'not added again). Pass an empty array to remove them.',
+    ),
 });
 
 export const setShoppingListTool: ToolHandler<typeof SetShoppingListSchema.shape> = async (input, context) => {
   const { userId } = context;
 
-  const items = await replaceShoppingListItems(userId, input.menuId, input.items);
+  const result = await replaceMenuShoppingItems(userId, input.menuId, input.items);
 
-  if (items === null) {
+  if (result === null) {
     return toolResponse({ success: false, message: `Menu ${input.menuId} not found.` });
   }
 
   return toolResponse({
     success: true,
-    itemCount: items.length,
+    ...result,
     message:
-      items.length > 0
-        ? `Saved a shopping list of ${items.length} item${items.length === 1 ? '' : 's'}. The user can see it under Calories → Weekly Menu.`
-        : 'Cleared the shopping list for this menu.',
+      result.list === null
+        ? `Removed this menu's ${result.removed} unbought item(s) from the shopping list; bought ones stay.`
+        : `Groceries saved.${groceriesNote(result)}`,
   });
 };

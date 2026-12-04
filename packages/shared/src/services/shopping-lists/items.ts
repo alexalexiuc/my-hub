@@ -37,6 +37,8 @@ export type ShopListItemView = {
   quantity: string | null;
   note: string | null;
   productGroup: string | null;
+  /** Where it came from, e.g. "weekly-menu:<id>" for a Calories weekly menu's groceries; null = added directly. */
+  source: string | null;
   /** Display name or email of who added it; "you" for the viewing user. */
   addedBy: string | null;
   checked: boolean;
@@ -103,6 +105,7 @@ export async function getShopListItems(
         quantity: item.quantity,
         note: item.note,
         productGroup: item.productGroup,
+        source: item.source,
         addedBy: item.addedByUserId === userId ? 'you' : (adderName ?? adderEmail ?? null),
         checked: item.checkedAt !== null,
         checkedAt: item.checkedAt?.toISOString() ?? null,

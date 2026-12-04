@@ -15,7 +15,16 @@ import {
   MenuInputError,
 } from './weekly-menu';
 import { sql } from 'drizzle-orm';
-import { weeklyMenuDayLogs, weeklyMenuMeals, weeklyMenus, weeklyMenuShoppingItems } from '../../db/schema/calories';
+import { weeklyMenuDayLogs, weeklyMenuMeals, weeklyMenus } from '../../db/schema/calories';
+
+// The groceries go to the shopping-list service; its own behaviour is not what these tests cover.
+vi.mock('../shopping-lists/sources', () => ({
+  menuShopListSource: (menuId: string) => `weekly-menu:${menuId}`,
+  shopListForSourcedItems: vi.fn().mockResolvedValue({ id: 7, name: 'Groceries', kind: 'shopping' }),
+  writeSourcedShopListItems: vi.fn(),
+  removeSourcedShopListItems: vi.fn(),
+}));
+import { shopListForSourcedItems, writeSourcedShopListItems } from '../shopping-lists/sources';
 
 // ---------------------------------------------------------------------------
 // Mock the DB client
@@ -133,14 +142,13 @@ function mockUpsertReturning(rows: unknown[]) {
 /**
  * Transaction handle for createWeeklyMenu: the owner's timezone under a row lock, then the week's
  * menu (if any) in its own read, the menu row's insert — or, on a re-plan, its update, the
- * ticked-slot subquery and two deletes — the meals insert, the read-back of the week's meals, and
- * the shopping-list insert.
+ * ticked-slot subquery and the meals delete — the meals insert and the read-back of the week's meals.
+ * The groceries go through the (mocked) shopping-list service with the same handle.
  */
 function makeCreateTx({
   existingMenuId = null as string | null,
   timezone = null as string | null,
   meals = [] as unknown[],
-  shoppingRows = [] as unknown[],
 } = {}) {
   const menuRow = { menuId: existingMenuId ?? 'menu-new', weekStart: '2026-07-13' };
   const returning = (rows: unknown[]) => ({ returning: vi.fn().mockResolvedValue(rows) });
@@ -161,7 +169,7 @@ function makeCreateTx({
     insert: vi.fn((table: unknown) => ({
       values: vi.fn((_rows: unknown) => ({
         onConflictDoNothing: vi.fn().mockResolvedValue(undefined),
-        ...returning(table === weeklyMenuShoppingItems ? shoppingRows : [menuRow]),
+        ...returning(table === weeklyMenus ? [menuRow] : []),
       })),
     })),
   };
@@ -187,15 +195,17 @@ describe('createWeeklyMenu', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('writes the menu, its meals and its shopping list in one transaction', async () => {
-    const tx = makeCreateTx({ meals: [MEAL_ROW], shoppingRows: [{ id: 1, text: '1kg chicken breast' }] });
+  it('writes the menu, its meals and its groceries in one transaction', async () => {
+    const tx = makeCreateTx({ meals: [MEAL_ROW] });
     vi.mocked(db).transaction.mockImplementationOnce(async (fn: any) => fn(tx));
+    const written = { list: 'Groceries', added: 1, removed: 0, alreadyOnList: [], alreadyBought: [] };
+    vi.mocked(writeSourcedShopListItems).mockResolvedValueOnce(written);
 
     const result = await createWeeklyMenu({
       userId: 'user-1',
       weekStart: '2026-07-13',
       meals: [{ dayOfWeek: 0, mealType: 'breakfast', description: 'Oatmeal with berries' }],
-      shoppingList: ['1kg chicken breast'],
+      shoppingList: [{ text: 'chicken breast', quantity: '1 kg' }],
     });
 
     // Everything goes through the tx handle — nothing is written outside it
@@ -204,7 +214,19 @@ describe('createWeeklyMenu', () => {
     expect(insertedInto(tx, weeklyMenuMeals)).toEqual([expect.objectContaining({ dayOfWeek: 0 })]);
     expect(vi.mocked(db).insert).not.toHaveBeenCalled();
     expect(result.meals).toEqual([MEAL_ROW]);
-    expect(result.shoppingList).toEqual([{ id: 1, text: '1kg chicken breast' }]);
+    // The groceries replace the menu's unbought ones on the user's shopping list, inside the same transaction
+    expect(shopListForSourcedItems).toHaveBeenCalledWith('user-1', tx);
+    expect(writeSourcedShopListItems).toHaveBeenCalledWith(
+      'user-1',
+      {
+        source: expect.stringMatching(/^weekly-menu:/),
+        list: expect.objectContaining({ id: 7 }),
+        items: [{ text: 'chicken breast', quantity: '1 kg' }],
+        replace: true,
+      },
+      tx,
+    );
+    expect(result.shoppingList).toEqual(written);
   });
 
   // R-01 for every caller, the MCP plan-the-week tool included: a Tuesday start shifts every day.
@@ -232,7 +254,7 @@ describe('createWeeklyMenu', () => {
 
     expect(result.menuId).toBe('menu-old');
     expect(tx.update).toHaveBeenCalledTimes(1);
-    expect(tx.delete).toHaveBeenCalledTimes(2); // the unticked meals from Wednesday on, and the shopping list
+    expect(tx.delete).toHaveBeenCalledTimes(1); // the unticked meals from Wednesday on
     expect(insertedInto(tx, weeklyMenuMeals)).toEqual([
       expect.objectContaining({ dayOfWeek: 2 }),
       expect.objectContaining({ dayOfWeek: 3 }),
@@ -250,7 +272,7 @@ describe('createWeeklyMenu', () => {
     await createWeeklyMenu({ userId: 'user-1', weekStart: '2026-07-13', meals: [lunchOn(2)] });
 
     const deleted = tx.delete.mock.calls.map(([table]) => table);
-    expect(deleted).toEqual([weeklyMenuMeals, weeklyMenuShoppingItems]);
+    expect(deleted).toEqual([weeklyMenuMeals]);
     expect(deleted).not.toContain(weeklyMenuDayLogs);
   });
 
@@ -287,11 +309,17 @@ describe('createWeeklyMenu', () => {
     vi.mocked(db).transaction.mockImplementationOnce(async (fn: any) => fn(tx));
 
     await expect(
-      createWeeklyMenu({ userId: 'user-1', weekStart: '2026-07-13', meals: [lunchOn(0)], shoppingList: ['Eggs'] }),
+      createWeeklyMenu({
+        userId: 'user-1',
+        weekStart: '2026-07-13',
+        meals: [lunchOn(0)],
+        shoppingList: [{ text: 'Eggs' }],
+      }),
     ).rejects.toBeInstanceOf(MenuInputError);
     expect(tx.update).not.toHaveBeenCalled();
     expect(tx.delete).not.toHaveBeenCalled();
     expect(tx.insert).not.toHaveBeenCalled();
+    expect(writeSourcedShopListItems).not.toHaveBeenCalled();
   });
 
   it('replaces every day of a week that has not started', async () => {
@@ -314,30 +342,14 @@ describe('createWeeklyMenu', () => {
     expect(insertedInto(tx, weeklyMenuMeals)).toEqual([expect.objectContaining({ dayOfWeek: 3 })]);
   });
 
-  it('skips the shopping-list insert when no list is given', async () => {
+  it('leaves the shopping list alone when no groceries are given', async () => {
     const tx = makeCreateTx();
     vi.mocked(db).transaction.mockImplementationOnce(async (fn: any) => fn(tx));
 
-    const result = await createWeeklyMenu({ userId: 'user-1', weekStart: '2026-07-13', meals: [] });
+    const result = await createWeeklyMenu({ userId: 'user-1', weekStart: '2026-07-13', meals: [], shoppingList: [] });
 
-    expect(insertedInto(tx, weeklyMenuShoppingItems)).toBeUndefined();
-    expect(result.shoppingList).toEqual([]);
-  });
-
-  it('trims and case-insensitively dedupes the shopping list before inserting', async () => {
-    const tx = makeCreateTx();
-    vi.mocked(db).transaction.mockImplementationOnce(async (fn: any) => fn(tx));
-
-    await createWeeklyMenu({
-      userId: 'user-1',
-      weekStart: '2026-07-13',
-      meals: [],
-      shoppingList: ['  Eggs  ', 'eggs', '', '   '],
-    });
-
-    expect(insertedInto(tx, weeklyMenuShoppingItems)).toEqual([
-      { menuId: expect.any(String), userId: 'user-1', text: 'Eggs' },
-    ]);
+    expect(writeSourcedShopListItems).not.toHaveBeenCalled();
+    expect(result.shoppingList).toBeNull();
   });
 
   // R-06 for every caller: the MCP tools send the model's text as it is.

@@ -246,6 +246,13 @@
       "when": 1796366958507,
       "tag": "0034_shallow_luke_cage",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796369359579,
+      "tag": "0035_fair_shiver_man",
+      "breakpoints": true
     }
   ]
 }

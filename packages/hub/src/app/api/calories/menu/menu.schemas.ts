@@ -38,6 +38,13 @@ const MealSlotSchema = z.object({
   mealType: MealTypeSchema,
 });
 
+/** One grocery item of a menu: the product, an optional quantity and deals product group. */
+const GroceryInputSchema = z.object({
+  text: z.string().trim().min(1).max(200),
+  quantity: z.string().trim().max(50).nullish(),
+  productGroup: z.string().trim().max(64).nullish(),
+});
+
 export const MenuParamsSchema = z.object({ menuId: z.string() });
 
 /** Body for DELETE /api/calories/menu/[menuId]/meals — identifies the slot to remove. */
@@ -100,11 +107,11 @@ export const CreateMenuSchema = z
     notes: OptionalTextSchema.optional(),
     meals: z.array(MenuMealInputSchema).min(1),
     /**
-     * The week's shopping list. Carried here so copying a week can bring the list with it —
-     * the service already writes it in the same transaction as the meals. This is transport,
-     * not authoring: R-07 still says the list's *content* is written by the assistant.
+     * The week's groceries. Carried here so copying a week can bring them along — the service
+     * writes them to the shopping list in the same transaction as the meals. This is transport,
+     * not authoring: R-07 still says their *content* is written by the assistant.
      */
-    shoppingList: z.array(z.string().trim().min(1)).optional(),
+    shoppingList: z.array(GroceryInputSchema).max(100).optional(),
   })
   .refine(({ meals }) => !hasDuplicateMealSlot(meals), {
     message: 'Duplicate meal slot — each (dayOfWeek, mealType) pair may appear at most once',
@@ -192,28 +199,34 @@ export const CreateMenuResponseSchema = z.object({ menu: WeeklyMenuSchema });
 
 export const ShoppingItemParamsSchema = z.object({ menuId: z.string(), itemId: z.coerce.number().int() });
 
+/** A menu's grocery item as it sits on the user's shopping list. */
 export const ShoppingItemRecordSchema = z.object({
   id: z.number(),
-  menuId: z.string(),
   text: z.string(),
+  quantity: z.string().nullable(),
+  productGroup: z.string().nullable(),
   checked: z.boolean(),
-  createdAt: TimestampSchema,
+  /** The shopping list it is on. */
+  list: z.string(),
 });
 
 /** Response shape for GET /api/calories/menu/[menuId]/shopping-list. */
 export const GetShoppingListResponseSchema = z.object({ items: z.array(ShoppingItemRecordSchema) });
 
-/** Body for POST — one or more item texts. */
-export const AddShoppingItemsSchema = z.object({ texts: z.array(z.string().trim().min(1)).min(1) });
+/** Body for POST — one or more item texts, added to the shopping list tagged with the menu. */
+export const AddShoppingItemsSchema = z.object({ texts: z.array(z.string().trim().min(1).max(200)).min(1).max(100) });
 
-/** Response for POST — only the rows that were actually inserted (duplicates are skipped). */
-export const AddShoppingItemsResponseSchema = z.object({ items: z.array(ShoppingItemRecordSchema) });
+/** Response for POST — the menu's items after the add, and the texts that were already open on the list. */
+export const AddShoppingItemsResponseSchema = z.object({
+  items: z.array(ShoppingItemRecordSchema),
+  alreadyOnList: z.array(z.string()),
+});
 
 /** Body for PATCH /api/calories/menu/[menuId]/shopping-list/[itemId]. */
 export const UpdateShoppingItemSchema = z.object({ checked: z.boolean() });
 
-/** Response shape for endpoints that return a single shopping list item. */
-export const ShoppingItemResponseSchema = z.object({ item: ShoppingItemRecordSchema });
+/** Response shape for PATCH. */
+export const ShoppingItemResponseSchema = z.object({ id: z.number(), checked: z.boolean() });
 
 // ---------------------------------------------------------------------------
 // Log-day contract

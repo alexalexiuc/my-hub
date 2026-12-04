@@ -38,8 +38,9 @@ never otherwise, so projections stay cumulative. An explicit baseline in the upd
   There is deliberately no "mark as logged" helper — a marker without its journal entry is the desync this
   prevents.
 - `upsertMenuMeal` overwrites a slot and clears its day-log. One meal per slot: `hasDuplicateMealSlot`.
-- Shopping list: `replaceShoppingListItems` is the AI-authored whole-list write path; `addShoppingListItems`
-  trims and dedupes case-insensitively.
+- Groceries live on the user's shopping list (`services/shopping-lists`), tagged `source = weekly-menu:<menuId>`:
+  `replaceMenuShoppingItems` is the AI-authored write path (replaces the menu's unbought items, never re-adds bought
+  ones), `addMenuShoppingItems` the Hub's; deleting a menu removes its unbought items. No menu-only list table.
 - Quick re-log: `getRecentMealSuggestions` (newest meal per distinct description).
 
 ## MCP, UI, tests
