@@ -4,7 +4,7 @@ import { generateToken } from './helpers/token.js';
 import { createMcpClient, type McpClient } from './helpers/mcp-client.js';
 
 /**
- * E2e tests for the deals MCP sub-server (Grocery Deals MD). The deals export is mounted only on the home server, so a test
+ * E2e tests for the deals MCP sub-server (Shopping & Deals MD). The deals export is mounted only on the home server, so a test
  * environment usually has none: then the tools must answer with a handled "not available" error, not crash.
  */
 describe('deals — overview and offers', () => {
@@ -19,18 +19,25 @@ describe('deals — overview and offers', () => {
     await client?.close();
   });
 
-  it('lists the two read-only grocery tools', async () => {
+  it('lists the read-only grocery tools and the shopping list tools', async () => {
     const { tools } = await client.listTools();
-    expect(tools.map(t => t.name).sort()).toEqual(['grocery_deals_get_offers', 'grocery_deals_get_overview']);
-    expect(tools.every(t => t.annotations?.readOnlyHint)).toBe(true);
+    expect(tools.map(t => t.name).sort()).toEqual([
+      'grocery_deals_get_offers',
+      'grocery_deals_get_overview',
+      'shopping_list_add',
+      'shopping_list_get',
+      'shopping_list_manage',
+      'shopping_list_update_items',
+    ]);
+    expect(tools.filter(t => t.name.startsWith('grocery_deals_')).every(t => t.annotations?.readOnlyHint)).toBe(true);
     const offers = tools.find(t => t.name === 'grocery_deals_get_offers');
     expect(offers?.description).toMatch(/^Supermarket grocery deals for a shopping list in Moldova/);
     expect(offers?.inputSchema.properties).toHaveProperty('neededBy');
   });
 
   it('sends server instructions so clients that defer tools still know when to use it', () => {
-    expect(client.getInstructions()).toMatch(/Grocery Deals MD/);
-    expect(client.getServerVersion()?.name).toBe('grocery-deals-md');
+    expect(client.getInstructions()).toMatch(/Shopping & Deals MD/);
+    expect(client.getServerVersion()?.name).toBe('shopping-deals-md');
   });
 
   it('returns the overview, or a handled error when there is no export', async () => {
@@ -54,5 +61,118 @@ describe('deals — overview and offers', () => {
       arguments: { groups: ['alcohol'], neededBy: '12/06/2026' },
     });
     expect(result.isError).toBe(true);
+  });
+});
+
+type ToolResult = { isError?: boolean; content: { type: string; text: string }[] };
+
+/**
+ * Shopping lists: create → add (with de-duplication) → get grouped → check → move → clear → delete. Every list the
+ * test makes has a unique name and is deleted again, so the e2e user's own lists are left alone.
+ */
+describe('deals — shopping lists', () => {
+  let client: McpClient;
+  const stamp = Date.now();
+  const listA = `e2e groceries ${stamp}`;
+  const listB = `e2e chores ${stamp}`;
+
+  async function call(name: string, args: Record<string, unknown>): Promise<ToolResult> {
+    return (await client.callTool({ name, arguments: args })) as ToolResult;
+  }
+  async function ok<T = Record<string, unknown>>(name: string, args: Record<string, unknown>): Promise<T> {
+    const r = await call(name, args);
+    if (r.isError) throw new Error(`${name} failed: ${r.content[0]?.text}`);
+    return JSON.parse(r.content[0]?.text ?? '{}') as T;
+  }
+  async function cleanup() {
+    for (const list of [listA, listB]) await call('shopping_list_manage', { action: 'delete', list });
+  }
+
+  beforeAll(async () => {
+    const { baseUrl } = getE2eEnv();
+    client = await createMcpClient(baseUrl, '/deals/mcp', await generateToken());
+    await cleanup();
+  });
+
+  afterAll(async () => {
+    if (client) {
+      await cleanup();
+      await client.close();
+    }
+  });
+
+  it('creates lists, adds items without duplicates and returns them grouped', async () => {
+    await ok('shopping_list_manage', { action: 'create', name: listA, description: 'Food and drinks' });
+    await ok('shopping_list_manage', { action: 'create', name: listB, description: 'Home jobs', kind: 'tasks' });
+
+    const added = await ok<{ added: unknown[]; updated: unknown[] }>('shopping_list_add', {
+      list: listA,
+      items: [
+        { text: 'Milk', quantity: '2 L', productGroup: 'dairy' },
+        { text: 'Beer', productGroup: 'alcohol' },
+        { text: 'Fix the tap', list: listB, productGroup: 'dairy' },
+      ],
+    });
+    expect(added.added).toHaveLength(3);
+
+    const again = await ok<{ added: unknown[]; updated: unknown[] }>('shopping_list_add', {
+      list: listA,
+      items: [{ text: 'milk', quantity: '3 L' }],
+    });
+    expect(again.added).toHaveLength(0);
+    expect(again.updated).toHaveLength(1);
+
+    const got = await ok<{
+      items: { list: string; items: { text: string; quantity: string; productGroup: string }[] }[];
+    }>('shopping_list_get', { list: listA });
+    const items = got.items[0]?.items ?? [];
+    expect(items.map(i => i.text).sort()).toEqual(['Beer', 'Milk']);
+    expect(items.find(i => i.text === 'Milk')?.quantity).toBe('3 L');
+
+    const chores = await ok<{ items: { items: { productGroup: string | null }[] }[] }>('shopping_list_get', {
+      list: listB,
+    });
+    // tasks lists carry no product group
+    expect(chores.items[0]?.items[0]?.productGroup).toBeNull();
+  });
+
+  it('checks off, moves and clears items', async () => {
+    const got = await ok<{ items: { items: { id: number; text: string }[] }[] }>('shopping_list_get', { list: listA });
+    const milk = got.items[0]?.items.find(i => i.text === 'Milk');
+    const beer = got.items[0]?.items.find(i => i.text === 'Beer');
+    expect(milk && beer).toBeTruthy();
+
+    const checked = await ok<{ notFound: number[] }>('shopping_list_update_items', {
+      itemIds: [milk!.id, 999_999_999],
+      action: 'check',
+    });
+    expect(checked.notFound).toEqual([999_999_999]);
+
+    const open = await ok<{ items: { items: { text: string }[] }[] }>('shopping_list_get', { list: listA });
+    expect(open.items[0]?.items.map(i => i.text)).toEqual(['Beer']);
+
+    await ok('shopping_list_update_items', { itemIds: [beer!.id], action: 'move', toList: listB });
+    const cleared = await ok<{ removed: number }>('shopping_list_manage', { action: 'clearChecked', list: listA });
+    expect(cleared.removed).toBe(1);
+
+    const all = await ok<{ items: { items: unknown[] }[] }>('shopping_list_get', { list: listA, includeChecked: true });
+    expect(all.items[0]?.items).toHaveLength(0);
+  });
+
+  it('answers mistakes with a handled error', async () => {
+    const unknown = await call('shopping_list_add', { list: `no such list ${stamp}`, items: [{ text: 'x' }] });
+    expect(unknown.isError).toBe(true);
+    expect(unknown.content[0]?.text).toMatch(/No list/);
+
+    const share = await call('shopping_list_manage', {
+      action: 'share',
+      list: listA,
+      email: `nobody-${stamp}@example.invalid`,
+    });
+    expect(share.isError).toBe(true);
+    expect(share.content[0]?.text).toMatch(/no my-hub account/);
+
+    const dup = await call('shopping_list_manage', { action: 'create', name: listA.toUpperCase() });
+    expect(dup.isError).toBe(true);
   });
 });

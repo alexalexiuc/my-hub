@@ -1,10 +1,45 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { defineTool, registerTools } from '../../shared/toolsUtils';
+import {
+  AddItemsSchema,
+  addItemsTool,
+  GetListSchema,
+  getListTool,
+  ManageSchema,
+  manageTool,
+  UpdateItemsSchema,
+  updateItemsTool,
+} from './lists';
 import { GetOffersSchema, getOffersTool, GetOverviewSchema, getOverviewTool } from './offers';
 
 // Descriptions open with the words a keyword tool search matches: supermarket, grocery, shopping list, Moldova and
 // the shop names. Clients that defer tools only see names + descriptions until they search.
-const KEYWORDS = 'Supermarket grocery deals for a shopping list in Moldova (Kaufland, Linella, Local, Metro, Nr1).';
+const KEYWORDS =
+  'Supermarket grocery deals for a shopping list in Moldova (Kaufland, Linella, Local, Metro, Nr1, Bonus, ' +
+  'Alcomarket, Zolușca, Casa Curată).';
+
+// Shopping-list tools: the words people use for a list (shopping list, groceries, to-buy, chores, todo).
+const LIST_KEYWORDS = 'Shopping list, grocery list, to-buy / chores list (personal or shared with family).';
+
+const LIST_GET_DESCRIPTION =
+  `${LIST_KEYWORDS} The user's lists (name, description, default, members) and their open items, grouped by ` +
+  'product type in shop-aisle order, ready to use as an in-store checklist. Item ids are for ' +
+  'shopping_list_update_items. Pass list for one list; includeChecked to see bought items too.';
+
+const LIST_ADD_DESCRIPTION =
+  `${LIST_KEYWORDS} Add items. Pick the list from the user's words and each list's description ` +
+  '(shopping_list_get); with no clear match omit list and the default list is used. Set productGroup (a deals ' +
+  'group id like "dairy") on grocery items so the checklist follows the shop layout. Adding an item already open ' +
+  'on the list updates it instead of duplicating. Say which list each item went to.';
+
+const LIST_UPDATE_DESCRIPTION =
+  `${LIST_KEYWORDS} Check off items the user bought or did (also when you learn of a purchase, e.g. from a ` +
+  'receipt or a finances transaction), uncheck, remove, or move them to another list. Ids from shopping_list_get.';
+
+const LIST_MANAGE_DESCRIPTION =
+  `${LIST_KEYWORDS} Create, rename / re-describe, delete lists; set the user's default list; share a list with ` +
+  'another my-hub user by email, unshare, or leave a shared list; clear checked items. Only the owner changes or ' +
+  'shares a list; every member edits its items. Confirm before delete.';
 
 const OVERVIEW_DESCRIPTION =
   `${KEYWORDS} Overview: when the data was gathered, the product group ids, which shops have offers in which group, ` +
@@ -34,6 +69,32 @@ const dealsTools = [
     inputSchema: GetOffersSchema.shape,
     annotations: { readOnlyHint: true },
     callback: getOffersTool,
+  }),
+  defineTool({
+    name: 'shopping_list_get',
+    description: LIST_GET_DESCRIPTION,
+    inputSchema: GetListSchema.shape,
+    annotations: { readOnlyHint: true },
+    callback: getListTool,
+  }),
+  defineTool({
+    name: 'shopping_list_add',
+    description: LIST_ADD_DESCRIPTION,
+    inputSchema: AddItemsSchema.shape,
+    callback: addItemsTool,
+  }),
+  defineTool({
+    name: 'shopping_list_update_items',
+    description: LIST_UPDATE_DESCRIPTION,
+    inputSchema: UpdateItemsSchema.shape,
+    callback: updateItemsTool,
+  }),
+  defineTool({
+    name: 'shopping_list_manage',
+    description: LIST_MANAGE_DESCRIPTION,
+    inputSchema: ManageSchema.shape,
+    annotations: { destructiveHint: true },
+    callback: manageTool,
   }),
 ];
 

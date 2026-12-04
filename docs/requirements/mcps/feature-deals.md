@@ -1,13 +1,13 @@
-# Grocery Deals MD (supermarket deals)
+# Shopping & Deals MD (shopping lists and supermarket deals)
 
-| Status | implemented                                                                              |
-| ------ | ---------------------------------------------------------------------------------------- |
-| Code   | `packages/shared/src/services/deals`, `packages/mcp-server/src/deals` (`/api/deals/mcp`) |
+| Status | in-progress: deals and list tools implemented; Hub list page and deal watching to come                    |
+| ------ | --------------------------------------------------------------------------------------------------------- |
+| Code   | `packages/shared/src/services/{deals,shopping-lists}`, `packages/mcp-server/src/deals` (`/api/deals/mcp`) |
 
 ## Why
 
-Weekly shopping in Moldova runs on discount catalogues (Kaufland, Linella, Local, Metro, Nr1), each a stack of page
-images. Paging through five of them to find beer, sausage and laundry gel is slow, and a discount alone says little
+Weekly shopping in Moldova runs on discount catalogues (Kaufland, Linella, Local, Metro, Nr1, Bonus, Alcomarket,
+Zolușca, Casa Curată), each a stack of page images. Paging through five of them to find beer, sausage and laundry gel is slow, and a discount alone says little
 without the price per kg or litre. Asking Claude "I'm in Metro, I need beer and sausage" should return the matching
 offers with prices, price per unit and a link to the catalogue page, from the phone, in the shop.
 
@@ -17,6 +17,13 @@ offers with prices, price per unit and a link to the catalogue page, from the ph
   shop and product group, plus `index.json`, into a folder mounted read-only into the mcp-server.
 - The deals MCP lets Claude see what the export covers and load only the shop × group tables a shopping list needs.
 - Any my-hub user who enables the server reads the same data: it is public catalogue data, not personal.
+- Long-lived lists in the same server: groceries, home / chores, personal. A list can be shared with other my-hub
+  users (family) or kept personal. Each list has a description of what goes on it, and each user has a default list
+  for anything that names no list. Claude adds items as they come up in chat, checks them off when the user buys
+  them (or a purchase shows up in Finances), and in the shop the list is a checklist ordered by product type.
+
+This replaces the "Products (smart shopping list)" draft: its shopping list is these lists, its discount collection
+is the gatherer, and its notification is the deal watching still to come.
 
 ## Goals and non-goals
 
@@ -27,6 +34,9 @@ offers with prices, price per unit and a link to the catalogue page, from the ph
 - **Non-goal:** search tools by product name (because Romanian catalogue names vary — "salam", "cârnați",
   "crenvurști" — and Claude matches them better by reading the group table).
 - **Non-goal:** claiming the cheapest price overall (because catalogues only hold promotions, not shelf prices).
+- **Goal:** one place for "we need X": any member adds, any member checks off, and nothing is lost between chats.
+- **Non-goal:** home inventory (what is in stock, how much is left). _Rejected_ in the earlier Products draft: it
+  only works if every finished item is reported, which is too much of a chore to last.
 
 ## Decisions
 
@@ -55,18 +65,37 @@ offers with prices, price per unit and a link to the catalogue page, from the ph
   published; otherwise an estimate (Kaufland: next Thursday; others: the day after the current one ends). my-hub only
   relays it. _Rejected:_ guessing from the gaps between past catalogues, because there was no history to show any
   shop leaves gaps.
+- **Lists live in the deals server.** The list tools (`shopping_list_*`) sit next to the deals tools because a list
+  and the offers for it are used together. _Rejected:_ a separate lists MCP, because it is one more connector to
+  enable and Claude would have to join the two; and Notes, because notes are personal and searched, not checked off.
+- **Lists are Postgres tables, owned by one user, shared by membership.** The owner renames, deletes and shares;
+  every member adds, checks and moves items. Sharing needs an existing my-hub account. The default is per member,
+  so a shared "Groceries" can be one person's default and not the other's.
+- **The list is chosen from descriptions.** Claude picks the list from what the user said and each list's
+  description, and falls back to the default; the reply names the list. _Rejected:_ asking every time, because most
+  items have an obvious home.
+- **Items carry a deals product group** on shopping lists, so the checklist follows the shop layout and a later deal
+  watch can look in the right group. Task lists keep no group.
+- **Same open text updates, not duplicates.** Adding "milk" when "Milk" is still open updates its quantity / note.
+- **The Calories weekly-menu shopping list moves onto these lists** (planned): one list model and one set of tool
+  names. Items keep a `source` (for example the menu they came from).
 - **Markdown returned as text blocks.** Offer tables go back as plain text content, not JSON-wrapped, to save
   tokens.
 
 ## Rules
 
-| ID   | Rule                                                                                                                 | Why                                                                     |
-| ---- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| R-01 | Only files listed in `index.json` are read.                                                                          | Tool input must never become a file path into the container.            |
-| R-02 | No export, a wrong format version or stale data is reported, not hidden.                                             | The user may otherwise shop with offers that ended.                     |
-| R-03 | The export folder is updated in place, never replaced.                                                               | A replaced bind-mounted folder leaves the container on the deleted one. |
-| R-04 | Server instructions and tool descriptions name the shops and the words supermarket, grocery, shopping list, Moldova. | Deferred-tool clients only find the server through them.                |
+| ID   | Rule                                                                                                                               | Why                                                                                             |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| R-01 | Only files listed in `index.json` are read.                                                                                        | Tool input must never become a file path into the container.                                    |
+| R-02 | No export, a wrong format version or stale data is reported, not hidden.                                                           | The user may otherwise shop with offers that ended.                                             |
+| R-03 | The export folder is updated in place, never replaced.                                                                             | A replaced bind-mounted folder leaves the container on the deleted one.                         |
+| R-04 | Server instructions and tool descriptions name the shops and the words supermarket, grocery, shopping list, Moldova.               | Deferred-tool clients only find the server through them.                                        |
+| R-05 | A list and its items are only read or changed by its members; list settings and members only by the owner.                         | Lists are shared between people; a list id must not open someone else's.                        |
+| R-06 | An item with no list named goes to the user's default list, and the reply says which list it went to.                              | The user must be able to see and fix a wrong guess.                                             |
+| R-07 | "Delete all my data" deletes the lists the user owns (for every member), their memberships and their name on items of other lists. | It is the user's data; members of their lists lose those lists, as with any owner-deleted list. |
 
 ## Open questions
 
+- [ ] Hub page: the list as a phone checklist grouped by product type, with members.
+- [ ] Deal watching: notify (email first) when a list item appears in a new catalogue.
 - [ ] Price history by product type (from the gatherer's database), and regular shelf prices for comparison.
