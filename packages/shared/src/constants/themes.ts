@@ -87,6 +87,7 @@ export const THEME_SCOPES = [
   { key: 'finances', label: 'Finances' },
   { key: 'calories', label: 'Calories' },
   { key: 'vacation', label: 'Vacation' },
+  { key: 'lists', label: 'Lists' },
 ] as const;
 
 export type ThemeScope = (typeof THEME_SCOPES)[number]['key'];
@@ -102,6 +103,8 @@ export const THEME_SCOPE_KEYS: readonly ThemeScope[] = THEME_SCOPES.map(scope =>
  *
  * Vacation predates themes without a palette of its own; `sky-deep` matches the sky tint of its
  * dashboard card and gives the page a coloured background instead of the neutral shell.
+ *
+ * Lists (shopping and chores) use `lime-deep`: fresh-produce green, distinct from Travel's emerald.
  */
 export const DEFAULT_THEME_BY_SCOPE: Record<ThemeScope, ThemeKey> = {
   global: 'graphite-signature',
@@ -109,6 +112,7 @@ export const DEFAULT_THEME_BY_SCOPE: Record<ThemeScope, ThemeKey> = {
   finances: 'finances-signature',
   calories: 'orange-deep',
   vacation: 'sky-deep',
+  lists: 'lime-deep',
 };
 
 /**

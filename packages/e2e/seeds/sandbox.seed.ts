@@ -32,6 +32,9 @@ import {
   getPositions,
   addSupply,
   upsertTickerPrices,
+  createShopList,
+  addShopListItems,
+  deleteAllUserShopListData,
 } from '@my-hub/shared/services';
 import {
   AccountTypes,
@@ -42,6 +45,7 @@ import {
   Sexes,
   type DayOfWeek,
   TransactionTypes,
+  ShopListKinds,
 } from '@my-hub/shared/constants';
 import { dateToString, daysBetweenDateStr, shiftDateStr, shiftMonthStr, startOfWeekMonday } from '@my-hub/shared/utils';
 import { SANDBOX_USER, SANDBOX_BUDGET_NAME } from '../constants';
@@ -172,6 +176,33 @@ async function seedVacationFixtures(userId: string): Promise<void> {
  * weekend, because that is the case the Progress page exists to read correctly — a smooth series
  * would make the trend line and the raw line indistinguishable and prove nothing.
  */
+/** A default "Groceries" list across several product groups (one item bought) and a chores list. */
+async function seedListsFixtures(userId: string): Promise<void> {
+  await deleteAllUserShopListData(userId);
+  await createShopList(userId, {
+    name: 'Groceries',
+    description: 'Food, drinks and household consumables from supermarkets.',
+    kind: ShopListKinds.Shopping,
+    makeDefault: true,
+  });
+  await createShopList(userId, { name: 'Home jobs', description: 'Chores and repairs', kind: ShopListKinds.Tasks });
+  await addShopListItems(userId, {
+    list: 'Groceries',
+    items: [
+      { text: 'Milk', quantity: '2 L', productGroup: 'dairy' },
+      { text: 'Cheese', productGroup: 'dairy' },
+      { text: 'Tomatoes', quantity: '1 kg', productGroup: 'fruit-veg' },
+      { text: 'Beer', quantity: '6', productGroup: 'alcohol' },
+      { text: 'Dish soap', productGroup: 'household' },
+      { text: 'AA batteries', note: 'for the kitchen clock' },
+    ],
+  });
+  await addShopListItems(userId, {
+    list: 'Home jobs',
+    items: [{ text: 'Fix the bathroom tap' }, { text: 'Change the hall bulb' }],
+  });
+}
+
 async function seedCaloriesFixtures(userId: string): Promise<void> {
   // Rebuilt from scratch each run, matching how the budget above is dropped and recreated —
   // otherwise repeated `pnpm ui:sandbox` runs would stack duplicate weigh-ins on the same dates.
@@ -603,6 +634,8 @@ export async function seedSandboxFixtures(monthsOfHistory = 21): Promise<{ budge
   await recordDepositInterest(user.id, budget.id, termDeposit.id, { date: `${shiftMonthStr(thisMonth, -1)}-05` });
 
   await seedPortfolioFixtures(user.id, budget.id);
+  // Before Calories: the weekly menu's groceries go on the default list made here.
+  await seedListsFixtures(user.id);
   await seedCaloriesFixtures(user.id);
   await seedVacationFixtures(user.id);
 

@@ -78,7 +78,7 @@ A single Linux VPS (Ubuntu 24.04 LTS) managing all services via Docker Compose.
 | `body_measurements`       | Time-series body measurements (weight, height, waist, etc.) per user; metadata comes from shared constants                                                                              |
 | `trips` + `trip_*`        | Travel domain tables for reservations, places, checklist, companions, and documents                                                                                                     |
 | `vacation_*`              | Vacation planner: profile, leave-law rule sets, tax regimes, monthly salaries, holidays, leave periods                                                                                  |
-| _(deals: not in this DB)_ | Supermarket deals are read-only Markdown + `index.json` from a folder mounted into the mcp-server (`DEALS_DIR`), written by a gatherer outside this repo                                |
+| _(deals: not in this DB)_ | Supermarket deals are read-only Markdown + `index.json` from a folder mounted into the mcp-server and the hub (`DEALS_DIR`), written by a gatherer outside this repo                    |
 | _(notes: not in this DB)_ | The notes server keeps Markdown files on a volume and a disposable search index in its own `notes` database in the main (pgvector-enabled) Postgres instance, not in the Drizzle schema |
 | `api_request_logs`        | HTTP request/response audit log (`service`=app, `server`=MCP sub-server) with trigram-indexed error field                                                                               |
 
