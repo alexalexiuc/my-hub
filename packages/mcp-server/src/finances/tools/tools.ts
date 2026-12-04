@@ -77,6 +77,12 @@ import {
   deletePortfolioNoteTool,
 } from './portfolio';
 
+/** Finances has no server instructions, so the receipt tools carry the link to the shopping lists. */
+const CHECK_OFF_BOUGHT_ITEMS =
+  'After a shop purchase (a receipt, or a groceries / household expense), also check off what was bought on the ' +
+  "user's shopping list when the Shopping & Deals connector is available: shopping_list_get, then " +
+  'shopping_list_update_items with action check for the items that match; leave items you are unsure about open.';
+
 const financeTools = [
   defineTool({
     name: 'finances_list_context',
@@ -266,7 +272,8 @@ const financeTools = [
       '- extras.deliveryAmount is for the delivery fee on a delivery order (e.g. food delivery), when the receipt shows one. ' +
       '- extras.rawInput should contain the original text or description the transaction was parsed from. ' +
       '- If a receipt is not available yet at logging time, log the transaction without extras and call ' +
-      '  finances_itemize_transaction once the receipt is available to add items later.',
+      '  finances_itemize_transaction once the receipt is available to add items later.\n\n' +
+      CHECK_OFF_BOUGHT_ITEMS,
     inputSchema: AddTransactionsSchema.shape,
     annotations: { idempotentHint: false, destructiveHint: false },
     callback: addTransactionsTool,
@@ -295,7 +302,8 @@ const financeTools = [
       'into an existing transaction. ' +
       'items fully REPLACES the existing items array — it is not a merge, so pass the complete set of items you want ' +
       'on the transaction (including any already recorded). Fields you omit keep their previously stored value. ' +
-      'Only include line items you can actually read from the receipt — do not guess or fabricate entries.',
+      'Only include line items you can actually read from the receipt — do not guess or fabricate entries. ' +
+      CHECK_OFF_BOUGHT_ITEMS,
     inputSchema: ItemizeTransactionSchema.shape,
     annotations: { idempotentHint: false, destructiveHint: false },
     callback: itemizeTransactionTool,
