@@ -51,6 +51,9 @@ mostly through the Finances MCP; the Hub is for looking, correcting and planning
   removed.
 - **Receipts are itemized after logging** (a separate tool), and each write reports when an expense has no
   items, so a dropped itemization is visible right away.
+- **A logged shop purchase checks off the shopping list.** Finances has no server instructions, so the receipt tools
+  (add transactions, itemize) tell Claude to check off the bought items on the Shopping & Deals lists when that
+  connector is on (`feature-deals.md`); items it is unsure about stay open.
 - **Payees have aliases.** Card statements name the same shop many ways; a payee matches by name or any
   alias before a new one is created.
 - **The monthly plan tracks itself.** Income to the plan's income account raises what's available, and
