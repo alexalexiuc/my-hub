@@ -136,6 +136,38 @@ describe('deals — shopping lists', () => {
     expect(chores.items[0]?.items[0]?.productGroup).toBeNull();
   });
 
+  it('watches items for deals: words on add, watch / unwatch, words required to watch', async () => {
+    type Item = { id: number; text: string; dealTerms: string[]; dealWatched: boolean };
+    const items = async () =>
+      (await ok<{ items: { items: Item[] }[] }>('shopping_list_get', { list: listA })).items[0]?.items ?? [];
+
+    await ok('shopping_list_add', {
+      list: listA,
+      items: [{ text: 'Sausages', productGroup: 'meat-fish', dealTerms: [' cârnați', 'crenvurști', 'Cârnați'] }],
+    });
+    const sausages = (await items()).find(i => i.text === 'Sausages')!;
+    expect(sausages.dealTerms).toEqual(['cârnați', 'crenvurști']);
+    expect(sausages.dealWatched).toBe(true);
+
+    const beer = (await items()).find(i => i.text === 'Beer')!;
+    expect(beer.dealWatched).toBe(false);
+    const noWords = await call('shopping_list_update_items', { itemIds: [beer.id], action: 'watch' });
+    expect(noWords.isError).toBe(true);
+    expect(noWords.content[0]?.text).toMatch(/needs dealTerms/);
+
+    await ok('shopping_list_update_items', { itemIds: [beer.id], action: 'watch', dealTerms: ['bere'] });
+    await ok('shopping_list_update_items', { itemIds: [sausages.id], action: 'unwatch' });
+    const after = await items();
+    expect(after.find(i => i.id === beer.id)).toMatchObject({ dealTerms: ['bere'], dealWatched: true });
+    // unwatch keeps the words
+    expect(after.find(i => i.id === sausages.id)).toMatchObject({
+      dealTerms: ['cârnați', 'crenvurști'],
+      dealWatched: false,
+    });
+
+    await ok('shopping_list_update_items', { itemIds: [sausages.id], action: 'remove' });
+  });
+
   it('checks off, moves and clears items', async () => {
     const got = await ok<{ items: { items: { id: number; text: string }[] }[] }>('shopping_list_get', { list: listA });
     const milk = got.items[0]?.items.find(i => i.text === 'Milk');

@@ -13,3 +13,6 @@ export const DEALS_INDEX_VERSION = 1;
 
 /** Days after which the export counts as stale (the gatherer runs Mon/Thu/Sat). */
 export const DEALS_STALE_AFTER_DAYS = 4;
+
+/** The shops are in Moldova: catalogue dates are local days there. */
+export const DEALS_TIMEZONE = 'Europe/Chisinau';

@@ -160,6 +160,8 @@ export async function writeSourcedShopListItems(
         quantity: item.quantity?.trim() || null,
         productGroup: groupOf(item.productGroup),
         source,
+        // A menu's groceries (onions, flour…) would alert every week; the user switches watching on per item.
+        dealWatch: false,
         addedByUserId: userId,
       });
     }

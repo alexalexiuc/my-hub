@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ShopListItemView } from '@my-hub/shared/services';
-import { fallbackGroupLabel, groupOpenItems, membersLine } from './lists.utils';
+import { fallbackGroupLabel, groupOpenItems, membersLine, parseDealTerms } from './lists.utils';
 
 const item = (id: number, productGroup: string | null, checked = false): ShopListItemView => ({
   id,
@@ -9,6 +9,8 @@ const item = (id: number, productGroup: string | null, checked = false): ShopLis
   note: null,
   productGroup,
   source: null,
+  dealTerms: [],
+  dealWatched: false,
   addedBy: 'you',
   checked,
   checkedAt: checked ? '2026-12-04T10:00:00.000Z' : null,
@@ -56,5 +58,19 @@ describe('membersLine', () => {
 
   it('names the owner of a shared list', () => {
     expect(membersLine('Ana', false, ['Ana', 'Ion'])).toBe('Owned by Ana, shared with Ion');
+  });
+});
+
+describe('parseDealTerms', () => {
+  it('splits on commas, trims, drops empties and case-insensitive repeats', () => {
+    expect(parseDealTerms(' cârnați,  crenvurști ,, Cârnați, salam ')).toEqual(['cârnați', 'crenvurști', 'salam']);
+  });
+
+  it('keeps at most six words', () => {
+    expect(parseDealTerms('a1,a2,a3,a4,a5,a6,a7')).toHaveLength(6);
+  });
+
+  it('is empty for blank input', () => {
+    expect(parseDealTerms(' , ')).toEqual([]);
   });
 });

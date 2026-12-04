@@ -3,6 +3,8 @@
  *
  * Exports:
  *   getDealsOverview — what the export holds: freshness, groups, shops with their groups, valid catalogues
+ *   readDealsIndex   — index.json, version-checked
+ *   dealsFilePath    — a file listed in the index, resolved safely inside the export folder
  *   getDealsOffers   — the Markdown offer tables for chosen product groups, optionally limited to some shops and to
  *                      offers still valid on the day the user shops (`neededBy`)
  *
@@ -14,7 +16,13 @@ import { DEALS_INDEX_VERSION, DEALS_STALE_AFTER_DAYS } from '../../constants/dea
 import { UserInputError } from '../../utils/errors';
 
 /** One `## heading` block of a group file: the offers of one catalogue (or Kaufland validity window). */
-type Section = { heading: string; catalogue: string; validFrom: string | null; validTo: string | null; items: number };
+type Section = {
+  heading: string;
+  catalogue: string;
+  validFrom: string | null;
+  validTo: string | null;
+  items: number;
+};
 
 /** The gatherer's estimate of when a shop's next regular catalogue starts. */
 export type NextCatalogue = { expected: string; basis: string };
@@ -62,7 +70,8 @@ export type DealsOffers = {
   warnings: string[];
 };
 
-async function readIndex(dir: string): Promise<IndexFile> {
+/** Reads and version-checks the export's index.json. */
+export async function readDealsIndex(dir: string): Promise<IndexFile> {
   let raw: string;
   try {
     raw = await readFile(join(dir, 'index.json'), 'utf8');
@@ -79,7 +88,7 @@ async function readIndex(dir: string): Promise<IndexFile> {
 }
 
 /** Resolves an index entry inside `dir`; an absolute path or one climbing out of it is refused. */
-function insideDir(dir: string, file: string): string {
+export function dealsFilePath(dir: string, file: string): string {
   const full = resolve(dir, file);
   const rel = relative(resolve(dir), full);
   if (!rel || rel.startsWith('..') || resolve(rel) === rel) {
@@ -112,7 +121,7 @@ function findShop(index: IndexFile, wanted: string): IndexFile['shops'][number] 
  * catalogue (null when it can't tell), so the user can be told to wait for it.
  */
 export async function getDealsOverview(dir: string, today: string): Promise<DealsOverview> {
-  const index = await readIndex(dir);
+  const index = await readDealsIndex(dir);
   return {
     generatedOn: index.generatedOn,
     groups: index.groups,
@@ -171,7 +180,7 @@ export async function getDealsOffers(
   if (neededBy && neededBy < today) {
     throw new UserInputError(`neededBy (${neededBy}) is in the past; today is ${today}.`);
   }
-  const index = await readIndex(dir);
+  const index = await readDealsIndex(dir);
   const warnings = freshnessWarnings(index, today);
   // Groups are whatever the gatherer exports; an unknown one is answered with the current list.
   const groups = query.groups.map(g => g.trim().toLowerCase());
@@ -203,7 +212,7 @@ export async function getDealsOffers(
         if (query.shops?.length) warnings.push(`${shop.name} has no current offers in ${group}.`);
         continue;
       }
-      let markdown: string | null = await readFile(insideDir(dir, entry.file), 'utf8');
+      let markdown: string | null = await readFile(dealsFilePath(dir, entry.file), 'utf8');
       let { items } = entry;
       if (neededBy && entry.sections) {
         const f = filterSections(markdown, entry.sections, neededBy);

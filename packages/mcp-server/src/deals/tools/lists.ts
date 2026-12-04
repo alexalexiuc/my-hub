@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { SHOP_LIST_MAX_ITEMS_PER_CALL, ShopListKindValues } from '@my-hub/shared/constants';
+import {
+  SHOP_LIST_DEAL_TERM_MAX_LENGTH,
+  SHOP_LIST_MAX_DEAL_TERMS,
+  SHOP_LIST_MAX_ITEMS_PER_CALL,
+  ShopListKindValues,
+} from '@my-hub/shared/constants';
 import {
   addShopListItems,
   clearCheckedShopListItems,
@@ -36,6 +41,17 @@ async function groupOrder(timezone: string | null): Promise<string[]> {
     return [];
   }
 }
+
+const dealTerms = z
+  .array(z.string().trim().min(1).max(SHOP_LIST_DEAL_TERM_MAX_LENGTH))
+  .max(SHOP_LIST_MAX_DEAL_TERMS)
+  .describe(
+    'Deal alerts: 1–4 words or short phrases as Romanian catalogues print this product, e.g. sausage → ' +
+      '["cârnați", "crenvurști", "salam"], dish soap → ["detergent vase"], Pampers size 4 → ["scutece pampers"] ' +
+      '(specific enough that wipes or other products do not match). The user is emailed when a new catalogue ' +
+      'has it on offer (once per catalogue, again only when cheaper). Give them for grocery and household items ' +
+      'worth waiting for a promotion; [] stops alerts.',
+  );
 
 // ---- shopping_list_get ----------------------------------------------------------
 
@@ -90,6 +106,7 @@ export const AddItemsSchema = z.object({
           .max(64)
           .optional()
           .describe('Deals product group id (from grocery_deals_get_overview), e.g. "dairy". Shopping lists only.'),
+        dealTerms: dealTerms.optional(),
         list: listRef.optional().describe("This item's list, when items of one call go to different lists."),
       }),
     )
@@ -113,9 +130,13 @@ export const addItemsTool: ToolHandler<typeof AddItemsSchema.shape> = async (inp
 export const UpdateItemsSchema = z.object({
   itemIds: z.array(z.number().int().positive()).min(1).max(100).describe('Item ids from shopping_list_get.'),
   action: z
-    .enum(['check', 'uncheck', 'remove', 'move'])
-    .describe('check = bought / done; remove = delete by mistake; move = to another list (toList).'),
+    .enum(['check', 'uncheck', 'remove', 'move', 'watch', 'unwatch'])
+    .describe(
+      'check = bought / done; remove = delete by mistake; move = to another list (toList); watch / unwatch = ' +
+        'switch deal alerts on / off (watch needs dealTerms unless the item already has them).',
+    ),
   toList: listRef.optional().describe('Target list for move.'),
+  dealTerms: dealTerms.optional().describe("watch: the catalogue words to match (replaces the item's words)."),
 });
 
 export const updateItemsTool: ToolHandler<typeof UpdateItemsSchema.shape> = async (input, { userId }) =>

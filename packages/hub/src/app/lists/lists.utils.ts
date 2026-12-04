@@ -1,4 +1,5 @@
 import type { ShopListItemView } from '@my-hub/shared/services';
+import { normalizeDealTerms } from '@my-hub/shared/utils';
 
 export type ProductGroup = { id: string; label: string };
 
@@ -42,3 +43,6 @@ export function membersLine(owner: string, isOwner: boolean, sharedWith: string[
   const others = sharedWith.filter(p => p !== owner);
   return [`Owned by ${owner}`, ...(others.length ? [`shared with ${others.join(', ')}`] : [])].join(', ');
 }
+
+/** "cârnați, crenvurști,, salam" → ["cârnați", "crenvurști", "salam"]: the server's cleaning of comma-separated words. */
+export const parseDealTerms = (input: string): string[] => normalizeDealTerms(input.split(','));

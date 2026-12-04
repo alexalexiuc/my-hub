@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { deleteFeatures } from './helpers';
 
 /**
- * The Lists page as a phone checklist: create a list, add items, check off, clear checked, remove, a second list,
+ * The Lists page as a phone checklist: create a list, add items, watch one for deals, check off, clear checked, remove, a second list,
  * settings (rename, a share that fails with a readable message, delete).
  */
 test.describe('Lists page', () => {
@@ -41,6 +41,13 @@ test.describe('Lists page', () => {
     await page.getByLabel('Item', { exact: true }).fill('Bread');
     await page.getByRole('button', { name: 'Add item' }).click();
     await expect(page.getByText('Bread', { exact: true })).toBeVisible();
+
+    // ── 2b. Deal alerts: watch Milk with catalogue words ─────────────────────
+    await page.getByRole('button', { name: 'Deal alerts for Milk' }).click();
+    await modal.getByPlaceholder('e.g. cârnați, crenvurști, salam').fill('lapte, lapte UHT');
+    await modal.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('button', { name: 'Deal alerts for Milk' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: 'Deal alerts for Bread' })).toHaveAttribute('aria-pressed', 'false');
 
     // ── 3. Check off → it moves under "Checked"; clear checked ───────────────
     // A checked item moves under the collapsed "Checked", so click (check() would re-read the next box).

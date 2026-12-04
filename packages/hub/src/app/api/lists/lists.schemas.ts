@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { SHOP_LIST_MAX_ITEMS_PER_CALL, ShopListKindValues } from '@my-hub/shared/constants';
+import {
+  SHOP_LIST_DEAL_TERM_MAX_LENGTH,
+  SHOP_LIST_MAX_DEAL_TERMS,
+  SHOP_LIST_MAX_ITEMS_PER_CALL,
+  ShopListKindValues,
+} from '@my-hub/shared/constants';
 
 export const ListParamsSchema = z.object({ listId: z.coerce.number().int().positive() });
 
@@ -41,9 +46,16 @@ export const AddItemsSchema = z.object({
     .max(SHOP_LIST_MAX_ITEMS_PER_CALL),
 });
 
-/** Body for PATCH /api/lists/items: one action on items of any of the user's lists. */
+/**
+ * Body for PATCH /api/lists/items: one action on items of any of the user's lists. `watch` / `unwatch` switch deal
+ * alerts; `dealTerms` (with watch) replaces the item's catalogue words.
+ */
 export const UpdateItemsSchema = z.object({
   itemIds: z.array(z.number().int().positive()).min(1).max(100),
-  action: z.enum(['check', 'uncheck', 'remove', 'move']),
+  action: z.enum(['check', 'uncheck', 'remove', 'move', 'watch', 'unwatch']),
   toListId: z.number().int().positive().optional(),
+  dealTerms: z
+    .array(z.string().trim().min(1).max(SHOP_LIST_DEAL_TERM_MAX_LENGTH))
+    .max(SHOP_LIST_MAX_DEAL_TERMS)
+    .optional(),
 });

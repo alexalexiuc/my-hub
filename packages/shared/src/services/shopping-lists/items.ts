@@ -5,7 +5,7 @@
  *   ShopListItemView           — an item as returned to Claude / the Hub
  *   getShopListItems           — items of one list or of all the user's lists, open first, by product group
  *   addShopListItems           — add items, each to a named list or the user's default; same open text = update
- *   updateShopListItems        — check, uncheck, remove or move items by id
+ *   updateShopListItems        — check, uncheck, remove, move items by id, or switch their deal watching
  *   clearCheckedShopListItems  — delete the checked items of a list
  *
  * Any member of a list can do all of this. A user's first add, with no lists at all, creates their first list.
@@ -21,7 +21,7 @@ import {
   ShopListKinds,
   type ShopListKind,
 } from '../../constants/shopping-lists';
-import { omitUndefined } from '../../utils';
+import { normalizeDealTerms, omitUndefined } from '../../utils';
 import {
   createShopList,
   requireShopList,
@@ -30,6 +30,7 @@ import {
   ShopListError,
   type MemberList,
 } from './access';
+import { isDealWatched } from './deal-watch';
 
 export type ShopListItemView = {
   id: number;
@@ -39,6 +40,10 @@ export type ShopListItemView = {
   productGroup: string | null;
   /** Where it came from, e.g. "weekly-menu:<id>" for a Calories weekly menu's groceries; null = added directly. */
   source: string | null;
+  /** Catalogue words for deal watching (Romanian, as catalogues print them); empty = not watched. */
+  dealTerms: string[];
+  /** Whether new offers matching dealTerms are emailed (see deal-watch.ts). */
+  dealWatched: boolean;
   /** Display name or email of who added it; "you" for the viewing user. */
   addedBy: string | null;
   checked: boolean;
@@ -58,6 +63,7 @@ type NewItem = {
   quantity?: string | null;
   note?: string | null;
   productGroup?: string | null;
+  dealTerms?: string[];
   list?: string | null;
 };
 
@@ -106,6 +112,8 @@ export async function getShopListItems(
         note: item.note,
         productGroup: item.productGroup,
         source: item.source,
+        dealTerms: item.dealTerms,
+        dealWatched: isDealWatched(item, list.kind),
         addedBy: item.addedByUserId === userId ? 'you' : (adderName ?? adderEmail ?? null),
         checked: item.checkedAt !== null,
         checkedAt: item.checkedAt?.toISOString() ?? null,
@@ -116,7 +124,8 @@ export async function getShopListItems(
 /**
  * Adds items. Each goes to its own `list`, else the call's `list`, else the user's default list. A user with no lists
  * at all gets a first "Groceries" list as default. An item whose text matches an open item on the same list
- * (case-insensitive) updates that item's quantity / note / group instead of adding a duplicate.
+ * (case-insensitive) updates that item's quantity / note / group / deal words instead of adding a duplicate. Deal
+ * words are kept on shopping lists only.
  */
 export async function addShopListItems(
   userId: string,
@@ -155,6 +164,8 @@ export async function addShopListItems(
       const text = item.text.trim();
       if (!text) continue;
       const { list } = targets.get(item.list?.trim() || input.list?.trim() || '')!;
+      const shopping = list.kind === ShopListKinds.Shopping;
+      const dealTerms = item.dealTerms === undefined || !shopping ? undefined : normalizeDealTerms(item.dealTerms);
       const [existing] = await tx
         .select({ id: shopListItems.id })
         .from(shopListItems)
@@ -173,6 +184,7 @@ export async function addShopListItems(
               quantity: item.quantity,
               note: item.note,
               productGroup: item.productGroup === undefined ? undefined : normGroup(item.productGroup),
+              dealTerms,
               updatedAt: new Date(),
             }),
           )
@@ -187,7 +199,8 @@ export async function addShopListItems(
           text,
           quantity: item.quantity?.trim() || null,
           note: item.note?.trim() || null,
-          productGroup: list.kind === ShopListKinds.Shopping ? normGroup(item.productGroup) : null,
+          productGroup: shopping ? normGroup(item.productGroup) : null,
+          dealTerms: dealTerms ?? [],
           addedByUserId: userId,
         })
         .returning({ id: shopListItems.id });
@@ -203,20 +216,28 @@ async function memberItems(userId: string, ids: number[]) {
   const listIds = lists.map(l => l.list.id);
   const rows = listIds.length
     ? await db
-        .select({ id: shopListItems.id, text: shopListItems.text, listId: shopListItems.listId })
+        .select({
+          id: shopListItems.id,
+          text: shopListItems.text,
+          listId: shopListItems.listId,
+          dealTerms: shopListItems.dealTerms,
+        })
         .from(shopListItems)
         .where(and(inArray(shopListItems.id, ids), inArray(shopListItems.listId, listIds)))
     : [];
   return { rows, notFound: ids.filter(id => !rows.some(r => r.id === id)) };
 }
 
+type ShopListItemAction = 'check' | 'uncheck' | 'remove' | 'move' | 'watch' | 'unwatch';
+
 /**
  * Checks off (bought / done), unchecks, removes or moves items by id. Moving needs `toList`; a moved item keeps its
- * text and quantity. Ids not on any of the user's lists are returned in `notFound`, not touched.
+ * text and quantity. `watch` switches deal alerts on, setting `dealTerms` when given (needed when the item has none);
+ * `unwatch` switches them off and keeps the words. Ids not on any of the user's lists are returned in `notFound`.
  */
 export async function updateShopListItems(
   userId: string,
-  input: { itemIds: number[]; action: 'check' | 'uncheck' | 'remove' | 'move'; toList?: string | null },
+  input: { itemIds: number[]; action: ShopListItemAction; toList?: string | null; dealTerms?: string[] },
 ): Promise<{ action: string; items: { id: number; text: string }[]; notFound: number[]; toList: string | null }> {
   const ids = [...new Set(input.itemIds)];
   if (!ids.length) throw new ShopListError('No item ids given.');
@@ -236,6 +257,17 @@ export async function updateShopListItems(
         .where(inArray(shopListItems.id, found));
     } else if (input.action === 'remove') {
       await db.delete(shopListItems).where(inArray(shopListItems.id, found));
+    } else if (input.action === 'watch' || input.action === 'unwatch') {
+      const dealTerms = input.dealTerms === undefined ? undefined : normalizeDealTerms(input.dealTerms);
+      if (input.action === 'watch' && !dealTerms?.length && rows.some(r => !r.dealTerms.length)) {
+        throw new ShopListError(
+          'Watching needs dealTerms: the words catalogues use for it, in Romanian (e.g. "cârnați", "crenvurști").',
+        );
+      }
+      await db
+        .update(shopListItems)
+        .set(omitUndefined({ dealWatch: input.action === 'watch', dealTerms, updatedAt: new Date() }))
+        .where(inArray(shopListItems.id, found));
     } else {
       if (!input.toList?.trim()) throw new ShopListError('Moving items needs toList.');
       const { list } = await requireShopList(userId, input.toList);

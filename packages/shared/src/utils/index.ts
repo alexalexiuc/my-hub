@@ -17,3 +17,4 @@ export * from './vacation';
 export * from './errors';
 export * from './holidays-md';
 export * from './measurements';
+export * from './deal-terms';

@@ -12,6 +12,7 @@ export const NOTIFICATION_SUBSCRIPTIONS = [
   { key: 'finance_monthly_report', label: 'Monthly Report', section: 'Finances' },
   { key: 'finance_yearly_report', label: 'Yearly Report', section: 'Finances' },
   { key: 'finance_deposit_alerts', label: 'Deposit alerts (maturity, missed payout)', section: 'Finances' },
+  { key: 'deals_list_alerts', label: 'Deal alerts for watched list items', section: 'Lists' },
 ] as const;
 
 export type SubscriptionKey = (typeof NOTIFICATION_SUBSCRIPTIONS)[number]['key'];
