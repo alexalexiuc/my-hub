@@ -178,10 +178,18 @@ jobs:
             -e E2E_HUB_USER_EMAIL="$E2E_HUB_USER_EMAIL" \
             mcp node /app/dist/e2e-setup.js
 
-      # The stack runs with fake embeddings (deterministic E2E), so nothing else would catch a broken e5 path in the
-      # image (onnxruntime binaries, model download, cache volume permissions). Runs as `node`, like the server.
-      - name: Smoke-test the e5 model download
-        run: $COMPOSE exec -T -e EMBEDDINGS_PROVIDER=e5 mcp node node_modules/@my-hub/notes/dist/cli.js download-model
+      # The stack runs with fake embeddings (deterministic E2E), so nothing else would catch a broken embeddings image
+      # (onnxruntime binaries, model download, cache dir permissions, the HTTP API). Runs as `node`, like the server.
+      - name: Smoke-test the embeddings image
+        run: |
+          trap 'docker logs --tail 100 embeddings || true' ERR
+          docker run -d --name embeddings -p 127.0.0.1:3002:3002 \
+            ghcr.io/${{ env.IMAGE_OWNER }}/my-hub-embeddings:sha-${GITHUB_SHA::7}
+          for _ in $(seq 60); do curl -sf http://127.0.0.1:3002/health && break; sleep 3; done
+          curl -sf http://127.0.0.1:3002/embed -H 'content-type: application/json' \
+            -d '{"kind":"query","texts":["test","încălzire"]}' |
+            node -e 'const b=JSON.parse(require("fs").readFileSync(0,"utf8")); if (b.vectors.length !== 2 || b.vectors[0].length !== b.dimensions) process.exit(1); console.log(`${b.model}: ok`)'
+          docker rm -f embeddings >/dev/null
 
       - name: Run E2E tests
         run: pnpm test:e2e

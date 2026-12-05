@@ -32,7 +32,8 @@ remember, search, browse, read, edit, merge, move and expire. The Hub has no not
 
 - **Files plus a disposable Postgres index** (full text, trigram, vectors fused with RRF). One database gives
   hybrid ranking in one place; a schema or model change just rebuilds the index.
-- **Embeddings run in-process** (multilingual-e5-small): free, private, no extra container. _Rejected:_
+- **Embeddings run locally** (multilingual-e5-small), free and private, in their own `embeddings` service
+  (`packages/embeddings`, internal HTTP API) so the model never shares a process with the other MCP servers. _Rejected:_
   OpenAI embeddings (notes leave the server), Qdrant (a second database for no gain at this size), an
   off-the-shelf memory MCP (no auth, or generic engines).
 - **Claude expands the query,** passing up to five phrasings; it is better at that than anything the server

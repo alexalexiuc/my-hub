@@ -1,7 +1,6 @@
-import { l2Normalize, type EmbeddingProvider } from './types';
+import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL } from '@my-hub/shared/constants';
+import type { EmbeddingProvider } from '@my-hub/shared/types';
 
-const E5_MODEL = 'Xenova/multilingual-e5-small';
-const E5_DIMENSIONS = 384;
 const BATCH_SIZE = 32;
 
 export interface E5Options {
@@ -14,12 +13,12 @@ type Extractor = (texts: string[], opts: { pooling: 'mean'; normalize: boolean }
 
 /**
  * multilingual-e5-small (int8 ONNX) run in-process through Transformers.js.
- * E5 expects `passage: ` / `query: ` prefixes, mean pooling and L2 normalisation.
+ * E5 expects `passage: ` / `query: ` prefixes, mean pooling and L2 normalisation (done by the pipeline).
  */
 export class E5LocalProvider implements EmbeddingProvider {
   readonly name = 'e5';
-  readonly model = E5_MODEL;
-  readonly dimensions = E5_DIMENSIONS;
+  readonly model = EMBEDDING_MODEL;
+  readonly dimensions = EMBEDDING_DIMENSIONS;
   private extractor: Promise<Extractor> | null = null;
 
   constructor(private readonly options: E5Options = {}) {}
@@ -31,7 +30,7 @@ export class E5LocalProvider implements EmbeddingProvider {
       const cause = err instanceof Error ? err.message : String(err);
       throw new Error(
         `Could not load embedding model ${this.model}: ${cause}. If this host cannot reach huggingface.co, ` +
-          'pre-seed the weights and set EMBEDDINGS_LOCAL_MODEL_PATH (see packages/notes/README.md).',
+          'pre-seed the weights and set EMBEDDINGS_LOCAL_MODEL_PATH (see packages/embeddings/README.md).',
       );
     });
     return this.extractor.then(() => undefined);
@@ -63,7 +62,7 @@ export class E5LocalProvider implements EmbeddingProvider {
     const out: number[][] = [];
     for (let i = 0; i < texts.length; i += BATCH_SIZE) {
       const result = await extractor(texts.slice(i, i + BATCH_SIZE), { pooling: 'mean', normalize: true });
-      out.push(...result.tolist().map(l2Normalize));
+      out.push(...result.tolist());
     }
     return out;
   }

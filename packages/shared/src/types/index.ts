@@ -208,3 +208,6 @@ import type { shopLists, shopListMembers, shopListItems } from '../db/schema/sho
 export type ShopList = InferSelectModel<typeof shopLists>;
 export type ShopListMember = InferSelectModel<typeof shopListMembers>;
 export type ShopListItem = InferSelectModel<typeof shopListItems>;
+
+// Text embeddings (notes search)
+export type { EmbeddingProvider } from './embeddings';

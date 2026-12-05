@@ -380,6 +380,10 @@ packages/notes-bench/
    (`McpServerNames.Notes`) there; the heavy logic is in its own package (`@my-hub/notes`) so it can be split into its own
    service later without rewriting. Cost: the embedding model (~300-500 MB RSS) lives in the same process as the other
    MCPs; compose limits (`MCP_CPUS`, `MCP_MEM_LIMIT`, default 2 CPUs / 2 GB) cover it.
+   _Changed 2026-12-05:_ the model moved to its own `embeddings` service (`packages/embeddings`, image `my-hub-embeddings`,
+   `GET /health` + `POST /embed` on the internal network only). Notes calls it through `HttpEmbeddingProvider`
+   (`EMBEDDINGS_PROVIDER=http`, `EMBEDDINGS_URL`); same model and dimensions, so existing indexes were kept. The benchmarks'
+   `--provider e5` still loads the model in-process to measure it alone.
 2. **Own database, not the Drizzle schema.** Originally a separate `notes-db` container (`pgvector/pgvector:pg18`) to avoid swapping the production DB image.
    _Changed 2026-11-23:_ the index now lives in a `notes` database in the main instance, whose image is `postgres:18-alpine` + pgvector built in `infra/postgres` (a Debian pgvector image would change collation on the existing Alpine/musl data directory).
    Notes tables are raw SQL in `packages/notes/src/db.ts` (the index is disposable; the schema version rebuilds it).
@@ -393,7 +397,8 @@ packages/notes-bench/
    creates a new note marked `reviewed: false`. Near-duplicates are allowed and merged later by Claude in an explicit review pass
    (`notes_review_duplicates` -> `notes_merge` -> `notes_mark_reviewed`). Optional `path` writes to exactly that note; optional
    `category` names the folder of a new note (default `misc`). The fuzzy matcher (trigram + name embedding, `NOTES_MATCH_*`) is gone.
-7. **Debian base image for mcp** (`node:26-bookworm-slim`) because onnxruntime-node ships glibc binaries only. `pnpm-workspace.yaml`
+7. **Debian base image for the model** (`node:26-bookworm-slim`) because onnxruntime-node ships glibc binaries only. Since
+   2026-12-05 that is the `embeddings` image; mcp is back on the shared Alpine prefix. `pnpm-workspace.yaml`
    sets `onnxruntime-node: false` in `allowBuilds` (its postinstall only fetches optional CUDA libraries; the CPU binaries ship in the package).
 8. **Benchmark modes.** Direct mode (isolated schema + temp dir) covers everything; `--target` mode covers `search` and `relevance`
    through the real MCP endpoint. `embed` and `write` are in-process by nature.

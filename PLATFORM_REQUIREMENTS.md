@@ -47,12 +47,13 @@ A single Linux VPS (Ubuntu 24.04 LTS) managing all services via Docker Compose.
 
 ### Services (all Docker containers)
 
-| Service | Technology        | Role                                               |
-| ------- | ----------------- | -------------------------------------------------- |
-| `db`    | PostgreSQL 18     | Primary datastore replacing Google Sheets          |
-| `mcp`   | Node.js / Fastify | MCP server(s) — calories, travel, finances, future |
-| `hub`   | Next.js           | Admin panel / personal cabinet                     |
-| `proxy` | Traefik           | TLS termination, routing, static assets            |
+| Service      | Technology            | Role                                                                |
+| ------------ | --------------------- | ------------------------------------------------------------------- |
+| `db`         | PostgreSQL 18         | Primary datastore replacing Google Sheets                           |
+| `mcp`        | Node.js / Fastify     | MCP server(s) — calories, travel, finances, future                  |
+| `embeddings` | Node.js / onnxruntime | Notes embedding model behind an internal HTTP API (no public route) |
+| `hub`        | Next.js               | Admin panel / personal cabinet                                      |
+| `proxy`      | Traefik               | TLS termination, routing, static assets                             |
 
 ---
 
