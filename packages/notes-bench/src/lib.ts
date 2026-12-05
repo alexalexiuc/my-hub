@@ -12,6 +12,7 @@ import {
   type NotesRuntime,
   type NotesService,
 } from '@my-hub/notes';
+import { createE5Provider } from '@my-hub/embeddings';
 import { benchEnv } from './config/env';
 
 const PACKAGE_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -213,7 +214,7 @@ export async function createHarness(args: Args, shared?: EmbeddingProvider): Pro
   const root = await mkdtemp(join(tmpdir(), 'notes-bench-'));
   const db = await createDb({ connectionString: url, schema, max: 16 });
   // `shared` reuses an already loaded model, so one run never holds two copies in memory.
-  const embedder = shared ?? createEmbeddingProvider(args.flags.get('provider') ?? benchEnv.EMBEDDINGS_PROVIDER);
+  const embedder = shared ?? createBenchEmbedder(args.flags.get('provider') ?? benchEnv.EMBEDDINGS_PROVIDER);
   const runtime = await createNotesRuntime({ db, embedder, root });
   const svc = runtime.forUser('bench');
   const dbVersion = (await db.query<{ v: string }>('SHOW server_version')).rows[0]!.v;
@@ -232,6 +233,14 @@ export async function createHarness(args: Args, shared?: EmbeddingProvider): Pro
       await rm(root, { recursive: true, force: true });
     },
   };
+}
+
+/**
+ * `e5` loads the model in this process (packages/embeddings), so latency and RAM are the model's own; `http` (the
+ * running embeddings service) and `fake` come from the notes factory.
+ */
+export function createBenchEmbedder(kind: string): EmbeddingProvider {
+  return kind === 'e5' ? createE5Provider() : createEmbeddingProvider(kind);
 }
 
 export const providerMeta = (e: EmbeddingProvider) => ({

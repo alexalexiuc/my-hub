@@ -152,11 +152,11 @@ services:
       TRAVEL_FILES_ROOT: ${TRAVEL_FILES_ROOT:-/app/data/travel-documents}
       TRAVEL_FILES_MAX_MB: ${TRAVEL_FILES_MAX_MB:-15}
       TRAVEL_FILES_ALLOWED_MIME: ${TRAVEL_FILES_ALLOWED_MIME:-application/pdf,image/jpeg,image/png,image/webp}
-      # Notes MCP: Markdown repo on a volume + pgvector index + local embeddings (docs/notes-mcp-spec.md).
+      # Notes MCP: Markdown repo on a volume + pgvector index. Staging uses fake embeddings (deterministic E2E), so it
+      # runs no embeddings service; CI smoke-tests that image on its own (e2e.yml).
       NOTES_DATABASE_URL: postgresql://notes:${NOTES_DB_PASSWORD:-notes_staging}@db:5432/notes
       NOTES_ROOT: /app/data/notes
       EMBEDDINGS_PROVIDER: ${EMBEDDINGS_PROVIDER:-fake}
-      EMBEDDINGS_CACHE_DIR: /app/data/model-cache
       SES_FROM_EMAIL: ${SES_FROM_EMAIL:?SES_FROM_EMAIL is required}
       UNSUBSCRIBE_SECRET: ${UNSUBSCRIBE_SECRET:?UNSUBSCRIBE_SECRET is required}
       EMAIL_VERIFICATION_SECRET: ${EMAIL_VERIFICATION_SECRET:?EMAIL_VERIFICATION_SECRET is required}
@@ -181,7 +181,6 @@ services:
         volume:
           nocopy: true
       - /app/data/notes
-      - /app/data/model-cache
     networks:
       internal-staging:
         # Hub reaches mcp through this alias: plain `mcp` also resolves over the shared proxy network to the other stack.

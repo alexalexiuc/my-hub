@@ -1,6 +1,4 @@
-# Debian (glibc), not Alpine: the notes server's embedding model runs on onnxruntime-node, which ships
-# glibc-only native binaries. Keep builder and runner on the same libc so installed native deps match.
-FROM node:26-bookworm-slim AS base
+FROM node:26-alpine AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 # Node 25+ no longer bundles Corepack; install it to keep pnpm pinned by package.json "packageManager".
@@ -19,8 +17,8 @@ COPY . .
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
   pnpm install -r
 
-# Unlike the other service Dockerfiles (Alpine), this one is Debian, so BuildKit cannot reuse their
-# install/build prefix: this image runs its own fetch, install and shared build.
+# Keep everything from the top through this shared build identical across the service
+# Dockerfiles: docker-bake.hcl builds them together and BuildKit runs it only once.
 RUN pnpm --filter @my-hub/shared build
 RUN pnpm --filter @my-hub/notes build
 RUN pnpm --filter @my-hub/mcp-server build
@@ -37,14 +35,10 @@ COPY --from=builder /prod/mcp-server/node_modules ./node_modules
 COPY --from=builder /prod/mcp-server/package.json ./package.json
 COPY --from=builder /app/packages/mcp-server/scripts ./scripts
 
-# ca-certificates: the embedding model download needs it.
-RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates \
-  && rm -rf /var/lib/apt/lists/*
-
-# Owned by `node` so fresh named volumes mounted here are writable (notes, embedding model cache).
-RUN mkdir -p /app/data/travel-documents /app/data/notes /app/data/model-cache \
-  && chown node:node /app/data/travel-documents /app/data/notes /app/data/model-cache
+# Owned by `node` so fresh named volumes mounted here are writable (notes). The embedding model lives in the
+# separate embeddings image (packages/embeddings).
+RUN mkdir -p /app/data/travel-documents /app/data/notes \
+  && chown node:node /app/data/travel-documents /app/data/notes
 
 EXPOSE 3001
 USER node

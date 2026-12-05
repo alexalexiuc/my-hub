@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/client": "^2.4.0",
+    "@my-hub/embeddings": "workspace:*",
     "@my-hub/notes": "workspace:*",
     "@my-hub/shared": "workspace:*"
   },
