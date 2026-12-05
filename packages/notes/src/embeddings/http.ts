@@ -1,5 +1,4 @@
 import {
-  EMBED_MAX_TEXT_CHARS,
   EMBED_MAX_TEXTS,
   EMBEDDING_DIMENSIONS,
   EMBEDDING_MODEL,
@@ -8,17 +7,13 @@ import {
 } from '@my-hub/shared/constants';
 import type { EmbeddingProvider } from './types';
 
-export interface HttpProviderOptions {
-  /** How long `ready()` waits for the service to report the model loaded (first start downloads it). */
-  readyTimeoutMs?: number;
-  /** Per-request timeout of `POST /embed`. */
-  requestTimeoutMs?: number;
-}
+/** How long `ready()` waits for the service to report the model loaded (a first start downloads it). */
+const READY_TIMEOUT_MS = 120_000;
+const REQUEST_TIMEOUT_MS = 60_000;
 
-interface EmbedResponse {
+interface ModelInfo {
   model: string;
   dimensions: number;
-  vectors: number[][];
 }
 
 /**
@@ -32,10 +27,7 @@ export class HttpEmbeddingProvider implements EmbeddingProvider {
   private readyPromise: Promise<void> | null = null;
   private readonly baseUrl: string;
 
-  constructor(
-    baseUrl: string,
-    private readonly options: HttpProviderOptions = {},
-  ) {
+  constructor(baseUrl: string) {
     this.baseUrl = baseUrl.replace(/\/+$/, '');
   }
 
@@ -56,43 +48,40 @@ export class HttpEmbeddingProvider implements EmbeddingProvider {
   }
 
   private async waitUntilLoaded(): Promise<void> {
-    const deadline = Date.now() + (this.options.readyTimeoutMs ?? 120_000);
+    const deadline = Date.now() + READY_TIMEOUT_MS;
     let last = 'no answer';
-    while (Date.now() < deadline) {
+    let info: ModelInfo | null = null;
+    while (!info && Date.now() < deadline) {
       try {
         const res = await fetch(`${this.baseUrl}/health`, { signal: AbortSignal.timeout(5_000) });
-        if (res.ok) {
-          this.checkModel((await res.json()) as Pick<EmbedResponse, 'model' | 'dimensions'>);
-          return;
-        }
-        last = `HTTP ${res.status}`;
+        if (res.ok) info = (await res.json()) as ModelInfo;
+        else last = `HTTP ${res.status}`;
       } catch (err) {
-        if (err instanceof ModelMismatchError) throw err;
         last = err instanceof Error ? err.message : String(err);
       }
-      await new Promise(r => setTimeout(r, 1_000));
+      if (!info) await new Promise(r => setTimeout(r, 1_000));
     }
-    throw new Error(`Embeddings service at ${this.baseUrl} is not ready (${last}).`);
+    if (!info) throw new Error(`Embeddings service at ${this.baseUrl} is not ready (${last}).`);
+    this.checkModel(info);
   }
 
   private async embed(kind: EmbeddingKind, texts: string[]): Promise<number[][]> {
     const out: number[][] = [];
     for (let i = 0; i < texts.length; i += EMBED_MAX_TEXTS) {
-      // Trimmed to the service limit; the model only reads the first ~2,000 characters anyway.
-      const batch = texts.slice(i, i + EMBED_MAX_TEXTS).map(t => t.slice(0, EMBED_MAX_TEXT_CHARS));
+      const batch = texts.slice(i, i + EMBED_MAX_TEXTS);
       let res: Response;
       try {
         res = await fetch(`${this.baseUrl}/embed`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ kind, texts: batch }),
-          signal: AbortSignal.timeout(this.options.requestTimeoutMs ?? 60_000),
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
       } catch (err) {
         throw new Error(`Embeddings service unreachable: ${err instanceof Error ? err.message : String(err)}`);
       }
       if (!res.ok) throw new Error(`Embeddings service answered HTTP ${res.status}: ${await res.text()}`);
-      const body = (await res.json()) as EmbedResponse;
+      const body = (await res.json()) as ModelInfo & { vectors: number[][] };
       this.checkModel(body);
       if (body.vectors.length !== batch.length) {
         throw new Error(`Embeddings service returned ${body.vectors.length} vectors for ${batch.length} texts`);
@@ -102,13 +91,12 @@ export class HttpEmbeddingProvider implements EmbeddingProvider {
     return out;
   }
 
-  private checkModel(got: Pick<EmbedResponse, 'model' | 'dimensions'>): void {
+  /** Throws when the service runs another model than this index expects (not retried: a restart won't fix it). */
+  private checkModel(got: ModelInfo): void {
     if (got.model !== this.model || got.dimensions !== this.dimensions) {
-      throw new ModelMismatchError(
+      throw new Error(
         `Embeddings service runs ${got.model} (${got.dimensions} dims), expected ${this.model} (${this.dimensions})`,
       );
     }
   }
 }
-
-class ModelMismatchError extends Error {}

@@ -214,7 +214,7 @@ export async function createHarness(args: Args, shared?: EmbeddingProvider): Pro
   const root = await mkdtemp(join(tmpdir(), 'notes-bench-'));
   const db = await createDb({ connectionString: url, schema, max: 16 });
   // `shared` reuses an already loaded model, so one run never holds two copies in memory.
-  const embedder = shared ?? createBenchEmbedder(args.flags.get('provider') ?? benchEnv.EMBEDDINGS_PROVIDER);
+  const embedder = shared ?? createBenchEmbedder(args.flags.get('provider') ?? benchEnv.PROVIDER);
   const runtime = await createNotesRuntime({ db, embedder, root });
   const svc = runtime.forUser('bench');
   const dbVersion = (await db.query<{ v: string }>('SHOW server_version')).rows[0]!.v;

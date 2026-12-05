@@ -17,10 +17,10 @@ client (`HttpEmbeddingProvider` in `packages/notes`) refuses a service that repo
 
 ## API
 
-| Request       | Response                                                                                                                                                                                |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /health` | `200 { model, dimensions }` once the model is loaded; `503` while it loads (the image healthcheck uses this)                                                                            |
-| `POST /embed` | Body `{ kind: 'passage' \| 'query', texts: string[] }` (at most `EMBED_MAX_TEXTS` = 64, `EMBED_MAX_TEXT_CHARS` = 8,000 each; the notes client trims) → `{ model, dimensions, vectors }` |
+| Request       | Response                                                                                                                                                                                    |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health` | `200 { model, dimensions }` once the model is loaded; `503` while it loads (the image healthcheck uses this)                                                                                |
+| `POST /embed` | Body `{ kind: 'passage' \| 'query', texts: string[] }` (at most `EMBED_MAX_TEXTS` = 64; each text is cut to 8,000 characters, past what the model reads) → `{ model, dimensions, vectors }` |
 
 The model starts loading at boot; a failed load is logged and retried on the next request.
 

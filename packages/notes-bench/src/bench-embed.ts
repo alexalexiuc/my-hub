@@ -5,7 +5,7 @@ import { benchEnv } from './config/env';
 
 /** Cold load, single-line latency and batch throughput of the embedding provider. */
 export async function benchEmbed(args: Args, shared?: EmbeddingProvider): Promise<Record<string, unknown>> {
-  const kind = args.flags.get('provider') ?? benchEnv.EMBEDDINGS_PROVIDER;
+  const kind = args.flags.get('provider') ?? benchEnv.PROVIDER;
   const embedder = shared ?? createBenchEmbedder(kind);
   const corpus = await loadCorpus();
   const lines = corpus.flatMap(n => n.entries.map(e => e.text));

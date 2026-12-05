@@ -188,7 +188,7 @@ jobs:
           for _ in $(seq 60); do curl -sf http://127.0.0.1:3002/health && break; sleep 3; done
           curl -sf http://127.0.0.1:3002/embed -H 'content-type: application/json' \
             -d '{"kind":"query","texts":["test","încălzire"]}' |
-            node -e 'const b=JSON.parse(require("fs").readFileSync(0,"utf8")); if (b.vectors.length !== 2 || b.vectors[0].length !== 384) process.exit(1); console.log(`${b.model}: ok`)'
+            node -e 'const b=JSON.parse(require("fs").readFileSync(0,"utf8")); if (b.vectors.length !== 2 || b.vectors[0].length !== b.dimensions) process.exit(1); console.log(`${b.model}: ok`)'
           docker rm -f embeddings >/dev/null
 
       - name: Run E2E tests

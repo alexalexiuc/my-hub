@@ -1,13 +1,15 @@
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { EMBED_MAX_TEXT_CHARS, EMBED_MAX_TEXTS } from '@my-hub/shared/constants';
-import { createEmbeddingsServer, type Embedder } from './server';
+import { EMBED_MAX_TEXTS } from '@my-hub/shared/constants';
+import type { EmbeddingProvider } from '@my-hub/shared/types';
+import { createEmbeddingsServer, MAX_TEXT_CHARS } from './server';
 
-/** Stub model: vector = [text length, 1 for passages / 2 for queries]. `gate` holds ready() until released. */
-function stubEmbedder(): Embedder & { release(): void } {
+/** Stub model: vector = [text length, 1 for passages / 2 for queries]. `ready()` waits for `release()`. */
+function stubEmbedder(): EmbeddingProvider & { release(): void } {
   let release!: () => void;
   const gate = new Promise<void>(r => (release = r));
   return {
+    name: 'stub',
     model: 'stub-model',
     dimensions: 2,
     ready: () => gate,
@@ -19,11 +21,18 @@ function stubEmbedder(): Embedder & { release(): void } {
 
 let close: (() => Promise<void>) | null = null;
 
-async function start(embedder: Embedder): Promise<string> {
+async function start(embedder: EmbeddingProvider): Promise<string> {
   const server = createEmbeddingsServer(embedder);
   await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
   close = () => new Promise(r => server.close(() => r()));
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+/** A server whose model is already loaded. */
+function startLoaded(): Promise<string> {
+  const embedder = stubEmbedder();
+  embedder.release();
+  return start(embedder);
 }
 
 const post = (url: string, body: unknown) =>
@@ -47,9 +56,7 @@ describe('embeddings server', () => {
   });
 
   it('embeds passages and queries with their own kind', async () => {
-    const embedder = stubEmbedder();
-    embedder.release();
-    const url = await start(embedder);
+    const url = await startLoaded();
     const passages = await post(url, { kind: 'passage', texts: ['abc', 'de'] });
     expect(await passages.json()).toEqual({
       model: 'stub-model',
@@ -63,25 +70,22 @@ describe('embeddings server', () => {
     expect((await queries.json()).vectors).toEqual([[1, 2]]);
   });
 
+  it('cuts long texts and accepts a full batch of them in multi-byte text', async () => {
+    const url = await startLoaded();
+    const texts = Array.from({ length: EMBED_MAX_TEXTS }, () => 'ж'.repeat(MAX_TEXT_CHARS + 500));
+    const res = await post(url, { kind: 'passage', texts });
+    expect(res.status).toBe(200);
+    const { vectors } = (await res.json()) as { vectors: number[][] };
+    expect(vectors).toHaveLength(EMBED_MAX_TEXTS);
+    expect(vectors[0]![0]).toBe(MAX_TEXT_CHARS);
+  });
+
   it('rejects bad requests with 400 and unknown routes with 404', async () => {
-    const embedder = stubEmbedder();
-    embedder.release();
-    const url = await start(embedder);
+    const url = await startLoaded();
     expect((await post(url, 'not json')).status).toBe(400);
     expect((await post(url, { kind: 'other', texts: [] })).status).toBe(400);
     const tooMany = Array.from({ length: EMBED_MAX_TEXTS + 1 }, () => 'a');
     expect((await post(url, { kind: 'query', texts: tooMany })).status).toBe(400);
-    expect((await post(url, { kind: 'query', texts: ['a'.repeat(EMBED_MAX_TEXT_CHARS + 1)] })).status).toBe(400);
     expect((await fetch(`${url}/nope`)).status).toBe(404);
-  });
-
-  it('accepts a full batch of the longest multi-byte texts', async () => {
-    const embedder = stubEmbedder();
-    embedder.release();
-    const url = await start(embedder);
-    const texts = Array.from({ length: EMBED_MAX_TEXTS }, () => 'ж'.repeat(EMBED_MAX_TEXT_CHARS));
-    const res = await post(url, { kind: 'passage', texts });
-    expect(res.status).toBe(200);
-    expect((await res.json()).vectors).toHaveLength(EMBED_MAX_TEXTS);
   });
 });

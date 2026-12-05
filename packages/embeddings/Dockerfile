@@ -17,10 +17,11 @@ FROM fetcher AS builder
 WORKDIR /app
 ENV CI=true
 COPY . .
+# Debian, so BuildKit cannot reuse the Alpine images' install/build prefix: this image runs its own, and installs only
+# what it builds (embeddings and its workspace deps), not the whole monorepo.
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
-  pnpm install -r
+  pnpm install --filter @my-hub/embeddings...
 
-# Debian, so BuildKit cannot reuse the Alpine images' install/build prefix: this image runs its own.
 RUN pnpm --filter @my-hub/shared build
 RUN pnpm --filter @my-hub/embeddings build
 
@@ -32,17 +33,17 @@ ENV NODE_ENV=production
 ENV EMBEDDINGS_HOST=0.0.0.0
 ENV EMBEDDINGS_CACHE_DIR=/app/data/model-cache
 
-COPY --from=builder /prod/embeddings/dist ./dist
-COPY --from=builder /prod/embeddings/node_modules ./node_modules
-COPY --from=builder /prod/embeddings/package.json ./package.json
-
+# Before the COPY lines, which change on every build, so these layers stay cached.
 # ca-certificates: the first start downloads the model from huggingface.co.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates \
   && rm -rf /var/lib/apt/lists/*
-
 # Owned by `node` so a fresh named volume mounted here is writable.
 RUN mkdir -p /app/data/model-cache && chown node:node /app/data/model-cache
+
+COPY --from=builder /prod/embeddings/dist ./dist
+COPY --from=builder /prod/embeddings/node_modules ./node_modules
+COPY --from=builder /prod/embeddings/package.json ./package.json
 
 EXPOSE 3002
 USER node

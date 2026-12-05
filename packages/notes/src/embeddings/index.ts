@@ -3,7 +3,7 @@ import { FakeProvider } from './fake';
 import { HttpEmbeddingProvider } from './http';
 import type { EmbeddingProvider } from './types';
 
-export { FakeProvider, HttpEmbeddingProvider };
+export { FakeProvider };
 export type { EmbeddingProvider };
 export { l2Normalize } from './types';
 

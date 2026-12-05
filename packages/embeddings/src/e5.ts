@@ -1,4 +1,5 @@
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL } from '@my-hub/shared/constants';
+import type { EmbeddingProvider } from '@my-hub/shared/types';
 
 const BATCH_SIZE = 32;
 
@@ -13,9 +14,8 @@ type Extractor = (texts: string[], opts: { pooling: 'mean'; normalize: boolean }
 /**
  * multilingual-e5-small (int8 ONNX) run in-process through Transformers.js.
  * E5 expects `passage: ` / `query: ` prefixes, mean pooling and L2 normalisation (done by the pipeline).
- * Same shape as the notes `EmbeddingProvider`, so the notes benchmarks can use it directly.
  */
-export class E5LocalProvider {
+export class E5LocalProvider implements EmbeddingProvider {
   readonly name = 'e5';
   readonly model = EMBEDDING_MODEL;
   readonly dimensions = EMBEDDING_DIMENSIONS;

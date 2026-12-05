@@ -1,23 +1,19 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { z } from 'zod';
-import { EMBED_MAX_TEXT_CHARS, EMBED_MAX_TEXTS, EmbeddingKinds } from '@my-hub/shared/constants';
+import { EMBED_MAX_TEXTS, EmbeddingKinds } from '@my-hub/shared/constants';
+import type { EmbeddingProvider } from '@my-hub/shared/types';
 import { logger } from '@my-hub/shared/utils';
 
-/** What the server needs from a model (E5LocalProvider in production, a stub in tests). */
-export interface Embedder {
-  readonly model: string;
-  readonly dimensions: number;
-  ready(): Promise<void>;
-  embedPassages(texts: string[]): Promise<number[][]>;
-  embedQueries(texts: string[]): Promise<number[][]>;
-}
-
-// A full batch at the character limit, in 3-byte UTF-8, plus JSON overhead.
-const MAX_BODY_BYTES = EMBED_MAX_TEXTS * EMBED_MAX_TEXT_CHARS * 3 + 64 * 1024;
+/**
+ * Texts are cut to this length before the model sees them. The model reads at most 512 tokens (~2,000 characters),
+ * so nothing past it changes a vector; the cut only bounds tokenizer work.
+ */
+export const MAX_TEXT_CHARS = 8_000;
+const MAX_BODY_BYTES = 8 * 1024 * 1024;
 
 const EmbedRequest = z.object({
   kind: z.enum([EmbeddingKinds.Passage, EmbeddingKinds.Query]),
-  texts: z.array(z.string().max(EMBED_MAX_TEXT_CHARS)).max(EMBED_MAX_TEXTS),
+  texts: z.array(z.string().transform(t => t.slice(0, MAX_TEXT_CHARS))).max(EMBED_MAX_TEXTS),
 });
 
 class HttpError extends Error {
@@ -32,10 +28,10 @@ class HttpError extends Error {
 /**
  * The embeddings HTTP API. Internal network only, no auth:
  *   GET  /health  200 `{ model, dimensions }` once the model is loaded, 503 while it loads
- *   POST /embed   `{ kind: 'passage' | 'query', texts }` → `{ model, dimensions, vectors }`
+ *   POST /embed   `{ kind: 'passage' | 'query', texts }` → `{ model, dimensions, vectors }` (long texts are cut)
  * Starts loading the model immediately; a failed load is retried on the next request.
  */
-export function createEmbeddingsServer(embedder: Embedder): Server {
+export function createEmbeddingsServer(embedder: EmbeddingProvider): Server {
   let loaded = false;
   let loading: Promise<void> | null = null;
   const warm = () => {
