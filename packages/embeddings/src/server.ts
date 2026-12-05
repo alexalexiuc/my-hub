@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { z } from 'zod';
-import { EMBED_MAX_TEXTS, EmbeddingKinds } from '@my-hub/shared/constants';
+import { EMBED_MAX_TEXT_CHARS, EMBED_MAX_TEXTS, EmbeddingKinds } from '@my-hub/shared/constants';
 import { logger } from '@my-hub/shared/utils';
 
 /** What the server needs from a model (E5LocalProvider in production, a stub in tests). */
@@ -12,12 +12,12 @@ export interface Embedder {
   embedQueries(texts: string[]): Promise<number[][]>;
 }
 
-const MAX_BODY_BYTES = 1024 * 1024;
-const MAX_TEXT_CHARS = 8_000;
+// A full batch at the character limit, in 3-byte UTF-8, plus JSON overhead.
+const MAX_BODY_BYTES = EMBED_MAX_TEXTS * EMBED_MAX_TEXT_CHARS * 3 + 64 * 1024;
 
 const EmbedRequest = z.object({
   kind: z.enum([EmbeddingKinds.Passage, EmbeddingKinds.Query]),
-  texts: z.array(z.string().max(MAX_TEXT_CHARS)).max(EMBED_MAX_TEXTS),
+  texts: z.array(z.string().max(EMBED_MAX_TEXT_CHARS)).max(EMBED_MAX_TEXTS),
 });
 
 class HttpError extends Error {

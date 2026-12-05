@@ -15,6 +15,12 @@ export const EMBEDDINGS_PORT_DEFAULT = 3002;
 /** Most texts one `POST /embed` request may carry. Callers batch larger lists. */
 export const EMBED_MAX_TEXTS = 64;
 
+/**
+ * Longest text the service accepts; callers trim to it. The model reads at most 512 tokens (~2,000 characters), so
+ * nothing past this changes a vector.
+ */
+export const EMBED_MAX_TEXT_CHARS = 8_000;
+
 /** Passages are stored text, queries are search input: the model embeds them with different prefixes. */
 export const EmbeddingKinds = {
   Passage: 'passage',

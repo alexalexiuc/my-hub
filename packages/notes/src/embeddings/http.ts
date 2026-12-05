@@ -1,4 +1,5 @@
 import {
+  EMBED_MAX_TEXT_CHARS,
   EMBED_MAX_TEXTS,
   EMBEDDING_DIMENSIONS,
   EMBEDDING_MODEL,
@@ -77,7 +78,8 @@ export class HttpEmbeddingProvider implements EmbeddingProvider {
   private async embed(kind: EmbeddingKind, texts: string[]): Promise<number[][]> {
     const out: number[][] = [];
     for (let i = 0; i < texts.length; i += EMBED_MAX_TEXTS) {
-      const batch = texts.slice(i, i + EMBED_MAX_TEXTS);
+      // Trimmed to the service limit; the model only reads the first ~2,000 characters anyway.
+      const batch = texts.slice(i, i + EMBED_MAX_TEXTS).map(t => t.slice(0, EMBED_MAX_TEXT_CHARS));
       let res: Response;
       try {
         res = await fetch(`${this.baseUrl}/embed`, {

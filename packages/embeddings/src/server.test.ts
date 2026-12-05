@@ -1,6 +1,6 @@
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { EMBED_MAX_TEXTS } from '@my-hub/shared/constants';
+import { EMBED_MAX_TEXT_CHARS, EMBED_MAX_TEXTS } from '@my-hub/shared/constants';
 import { createEmbeddingsServer, type Embedder } from './server';
 
 /** Stub model: vector = [text length, 1 for passages / 2 for queries]. `gate` holds ready() until released. */
@@ -71,6 +71,17 @@ describe('embeddings server', () => {
     expect((await post(url, { kind: 'other', texts: [] })).status).toBe(400);
     const tooMany = Array.from({ length: EMBED_MAX_TEXTS + 1 }, () => 'a');
     expect((await post(url, { kind: 'query', texts: tooMany })).status).toBe(400);
+    expect((await post(url, { kind: 'query', texts: ['a'.repeat(EMBED_MAX_TEXT_CHARS + 1)] })).status).toBe(400);
     expect((await fetch(`${url}/nope`)).status).toBe(404);
+  });
+
+  it('accepts a full batch of the longest multi-byte texts', async () => {
+    const embedder = stubEmbedder();
+    embedder.release();
+    const url = await start(embedder);
+    const texts = Array.from({ length: EMBED_MAX_TEXTS }, () => 'ж'.repeat(EMBED_MAX_TEXT_CHARS));
+    const res = await post(url, { kind: 'passage', texts });
+    expect(res.status).toBe(200);
+    expect((await res.json()).vectors).toHaveLength(EMBED_MAX_TEXTS);
   });
 });

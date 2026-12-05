@@ -31,6 +31,9 @@ Prod and staging share the VPS and the `proxy` network; E2E CI deploys the stagi
 - Keep the service Dockerfiles (`hub`, `mcp-server`, `worker`, `e2e`) **byte-identical from `FROM` through
   `RUN pnpm --filter @my-hub/shared build`** so BuildKit runs install + shared build once for all images.
   Image-specific steps (hub's placeholder `ENV` block) go after it.
+- Exception: `packages/embeddings/Dockerfile` is Debian (onnxruntime-node needs glibc) and builds its own prefix.
+  Keep the model and onnxruntime out of every other image: notes reaches the model only over HTTP
+  (`embeddings` service, internal network, no published port).
 - Hub build-time placeholders: every required hub env var needs an `ENV` placeholder before the hub build step;
   real values come from compose env files at runtime. Reproduce the Docker build's env locally with
   `pnpm ui:sandbox --prod --skip-seed` (same placeholder approach).
