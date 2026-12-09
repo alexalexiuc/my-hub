@@ -26,3 +26,10 @@ export const DEALS_PERKS_VERSION = 1;
 
 /** At most this many programs per user (the gatherer offers a handful; this only stops runaway input). */
 export const DEALS_PERK_MAX_PROGRAMS = 50;
+
+/** Kinds of perk offer: a standing discount at a place, or a time-limited campaign. */
+export const PerkOfferKinds = {
+  Partner: 'partner',
+  Campaign: 'campaign',
+} as const;
+export type PerkOfferKind = (typeof PerkOfferKinds)[keyof typeof PerkOfferKinds];

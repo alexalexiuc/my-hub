@@ -11,14 +11,18 @@
  *   getPerkDiscounts       — the user's discounts, or the program list when they follow none
  *   deleteAllUserPerkData  — "Delete all my data"
  */
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../../db/client';
 import { dealsPerkMemberships } from '../../db/schema/deals';
-import { DEALS_PERK_MAX_PROGRAMS, DEALS_PERKS_VERSION, DEALS_STALE_AFTER_DAYS } from '../../constants/deals';
+import {
+  DEALS_PERK_MAX_PROGRAMS,
+  DEALS_PERKS_VERSION,
+  PerkOfferKinds,
+  type PerkOfferKind,
+} from '../../constants/deals';
 import { UserInputError } from '../../utils/errors';
 import { dealWords } from '../shopping-lists/deal-watch';
+import { exportAgeWarnings, findByIdOrName, readExportJson } from './export';
 
 export type PerkProgram = {
   id: string;
@@ -33,7 +37,7 @@ export type PerkProgram = {
 export type PerkOffer = {
   id: string;
   /** partner: a standing discount at a place; campaign: time-limited */
-  kind: string;
+  kind: PerkOfferKind;
   title: string;
   category: string | null;
   programs: { program: string; pct: number | null }[];
@@ -58,7 +62,7 @@ export type PerksFile = {
 /** An offer as one user sees it: the best % among their programs and which of their programs give it. */
 export type UserPerkOffer = {
   title: string;
-  kind: string;
+  kind: PerkOfferKind;
   category: string | null;
   pct: number | null;
   via: string[];
@@ -94,32 +98,20 @@ export type PerkDiscounts = {
 const COMPACT_ABOVE = 25;
 
 /** Reads and version-checks the export's perks.json. */
-export async function readPerksFile(dir: string): Promise<PerksFile> {
-  let raw: string;
-  try {
-    raw = await readFile(join(dir, 'perks.json'), 'utf8');
-  } catch {
-    throw new UserInputError('Discount programs are not available on this server yet (no perks export found).');
-  }
-  const file = JSON.parse(raw) as PerksFile;
-  if (file.version !== DEALS_PERKS_VERSION) {
-    throw new UserInputError(
-      `Perks export has format version ${file.version}; this server reads ${DEALS_PERKS_VERSION}.`,
-    );
-  }
-  return file;
+export function readPerksFile(dir: string): Promise<PerksFile> {
+  return readExportJson<PerksFile>(
+    dir,
+    'perks.json',
+    DEALS_PERKS_VERSION,
+    'Perks export',
+    'Discount programs are not available on this server yet (no perks export found).',
+  );
 }
 
-const ageDays = (from: string, to: string) =>
-  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
-
-function baseWarnings(file: PerksFile, followed: string[], today: string): string[] {
-  const warnings: string[] = [];
-  const age = ageDays(file.generatedOn, today);
-  if (age > DEALS_STALE_AFTER_DAYS) {
-    warnings.push(`The perks export is ${age} days old (from ${file.generatedOn}); some discounts may have changed.`);
-  }
-  const gone = followed.filter(id => !file.programs.some(p => p.id === id));
+function baseWarnings(file: PerksFile, followed: readonly string[], today: string): string[] {
+  const warnings = exportAgeWarnings('perks export', file.generatedOn, today, 'some discounts may have changed');
+  const known = new Set(file.programs.map(p => p.id));
+  const gone = followed.filter(id => !known.has(id));
   if (gone.length) warnings.push(`No longer gathered (followed, but no data): ${gone.join(', ')}.`);
   return warnings;
 }
@@ -136,11 +128,12 @@ export function matchPerkOffers(
   query?: string,
 ): (PerkOffer & { pct: number | null; via: string[] })[] {
   const names = new Map(file.programs.map(p => [p.id, p.name]));
+  const mineIds = new Set(followed);
   const want = query ? dealWords(query) : [];
   return file.offers
     .filter(o => !o.validTo || o.validTo >= today)
     .flatMap(o => {
-      const mine = o.programs.filter(p => followed.includes(p.program));
+      const mine = o.programs.filter(p => mineIds.has(p.program));
       if (!mine.length) return [];
       if (want.length) {
         const words = dealWords(
@@ -155,7 +148,7 @@ export function matchPerkOffers(
     })
     .sort(
       (a, b) =>
-        Number(b.kind === 'campaign') - Number(a.kind === 'campaign') ||
+        Number(b.kind === PerkOfferKinds.Campaign) - Number(a.kind === PerkOfferKinds.Campaign) ||
         (b.pct ?? 0) - (a.pct ?? 0) ||
         a.title.localeCompare(b.title),
     );
@@ -169,36 +162,40 @@ async function followedIds(userId: string): Promise<string[]> {
   return rows.map(r => r.programId);
 }
 
-const followingView = (file: PerksFile, ids: string[]) =>
-  ids.map(id => ({ id, name: file.programs.find(p => p.id === id)?.name ?? id }));
+/** The export and the user's followed program ids, read in parallel. */
+const loadPerks = (dir: string, userId: string) => Promise.all([readPerksFile(dir), followedIds(userId)]);
 
-/** Every program the export offers, with the ones the user follows marked. */
-export async function getPerkPrograms(dir: string, userId: string, today: string): Promise<PerkProgramsView> {
-  const file = await readPerksFile(dir);
-  const ids = await followedIds(userId);
+const followingView = (file: PerksFile, ids: readonly string[]) => {
+  const names = new Map(file.programs.map(p => [p.id, p.name]));
+  return ids.map(id => ({ id, name: names.get(id) ?? id }));
+};
+
+function programsView(file: PerksFile, ids: readonly string[], today: string): PerkProgramsView {
+  const followed = new Set(ids);
   return {
     generatedOn: file.generatedOn,
     following: followingView(file, ids),
-    programs: file.programs.map(p => ({ ...p, following: ids.includes(p.id) })),
+    programs: file.programs.map(p => ({ ...p, following: followed.has(p.id) })),
     warnings: baseWarnings(file, ids, today),
   };
 }
 
-/** Finds a program by id or name (case-insensitive); unknown ones are a user error listing the available ones. */
+/** Every program the export offers, with the ones the user follows marked. */
+export async function getPerkPrograms(dir: string, userId: string, today: string): Promise<PerkProgramsView> {
+  const [file, ids] = await loadPerks(dir, userId);
+  return programsView(file, ids, today);
+}
+
+/** Finds programs by id or name (case-insensitive); unknown ones are a user error listing the available ones. */
 function resolvePrograms(file: PerksFile, wanted: readonly string[]): string[] {
-  const norm = (s: string) => s.trim().toLowerCase();
-  const unknown: string[] = [];
-  const ids = wanted.map(w => {
-    const p = file.programs.find(x => x.id === norm(w) || norm(x.name) === norm(w));
-    if (!p) unknown.push(w);
-    return p?.id ?? '';
-  });
+  const found = wanted.map(w => findByIdOrName(file.programs, w));
+  const unknown = wanted.filter((_, i) => !found[i]);
   if (unknown.length) {
     throw new UserInputError(
       `Unknown discount program: ${unknown.join(', ')}. Available: ${file.programs.map(p => `${p.name} (${p.id})`).join(', ')}.`,
     );
   }
-  return [...new Set(ids)];
+  return [...new Set(found.map(p => p!.id))];
 }
 
 /**
@@ -211,23 +208,21 @@ export async function setPerkPrograms(
   change: { follow?: string[]; unfollow?: string[] },
   today: string,
 ): Promise<PerkProgramsView> {
-  const file = await readPerksFile(dir);
+  const [file, current] = await loadPerks(dir, userId);
   const follow = resolvePrograms(file, change.follow ?? []);
-  const unfollow = (change.unfollow ?? []).map(u => {
-    const t = u.trim().toLowerCase();
-    return file.programs.find(p => p.id === t || p.name.toLowerCase() === t)?.id ?? t;
-  });
-  const current = await followedIds(userId);
-  if (new Set([...current, ...follow]).size - unfollow.length > DEALS_PERK_MAX_PROGRAMS) {
+  const unfollow = new Set(
+    (change.unfollow ?? []).map(u => findByIdOrName(file.programs, u)?.id ?? u.trim().toLowerCase()),
+  );
+  if (new Set([...current, ...follow]).size - unfollow.size > DEALS_PERK_MAX_PROGRAMS) {
     throw new UserInputError(`At most ${DEALS_PERK_MAX_PROGRAMS} programs can be followed.`);
   }
   await db.transaction(async tx => {
-    if (unfollow.length) {
+    if (unfollow.size) {
       await tx
         .delete(dealsPerkMemberships)
-        .where(and(eq(dealsPerkMemberships.userId, userId), inArray(dealsPerkMemberships.programId, unfollow)));
+        .where(and(eq(dealsPerkMemberships.userId, userId), inArray(dealsPerkMemberships.programId, [...unfollow])));
     }
-    const add = follow.filter(id => !unfollow.includes(id));
+    const add = follow.filter(id => !unfollow.has(id));
     if (add.length) {
       await tx
         .insert(dealsPerkMemberships)
@@ -235,7 +230,8 @@ export async function setPerkPrograms(
         .onConflictDoNothing();
     }
   });
-  return getPerkPrograms(dir, userId, today);
+  const ids = [...new Set([...current, ...follow])].filter(id => !unfollow.has(id));
+  return programsView(file, ids, today);
 }
 
 /**
@@ -246,11 +242,10 @@ export async function setPerkPrograms(
 export async function getPerkDiscounts(
   dir: string,
   userId: string,
-  input: { query?: string; kind?: string },
+  input: { query?: string; kind?: PerkOfferKind },
   today: string,
 ): Promise<PerkDiscounts> {
-  const file = await readPerksFile(dir);
-  const ids = await followedIds(userId);
+  const [file, ids] = await loadPerks(dir, userId);
   const warnings = baseWarnings(file, ids, today);
   const base = { generatedOn: file.generatedOn, following: followingView(file, ids), query: input.query ?? null };
   if (!ids.length) {
@@ -269,7 +264,10 @@ export async function getPerkDiscounts(
   }
   const matched = matchPerkOffers(file, ids, today, input.query).filter(o => !input.kind || o.kind === input.kind);
   const categories = new Map<string, number>();
-  for (const o of matched) categories.set(o.category ?? 'Other', (categories.get(o.category ?? 'Other') ?? 0) + 1);
+  for (const o of matched) {
+    const category = o.category ?? 'Other';
+    categories.set(category, (categories.get(category) ?? 0) + 1);
+  }
   const compact = !input.query && matched.length > COMPACT_ABOVE;
   const offers: UserPerkOffer[] = matched.map(o => {
     const row: UserPerkOffer = {
@@ -282,7 +280,7 @@ export async function getPerkDiscounts(
       validTo: o.validTo,
       url: o.url,
     };
-    if (compact && o.kind !== 'campaign') return row;
+    if (compact && o.kind !== PerkOfferKinds.Campaign) return row;
     return { ...row, addresses: o.addresses, website: o.website, about: o.description, allPrograms: o.discount };
   });
   if (compact) {

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { getPerkDiscounts, getPerkPrograms, setPerkPrograms } from '@my-hub/shared/services';
+import { PerkOfferKinds } from '@my-hub/shared/constants';
 import { currentDateString } from '@my-hub/shared/utils';
 import { envConfig } from '../../config/env';
 import { toolResponse } from '../../shared/toolsUtils';
@@ -27,7 +28,7 @@ export const manageProgramsTool: ToolHandler<typeof ManageProgramsSchema.shape> 
   const dir = envConfig.DEALS_DIR;
   return toolResponse(
     input.follow?.length || input.unfollow?.length
-      ? await setPerkPrograms(dir, userId, { follow: input.follow, unfollow: input.unfollow }, today)
+      ? await setPerkPrograms(dir, userId, input, today)
       : await getPerkPrograms(dir, userId, today),
   );
 };
@@ -46,17 +47,10 @@ export const GetDiscountsSchema = z.object({
         '"dental", "flowers", "Botanica". Omit for every discount of the followed programs.',
     ),
   kind: z
-    .enum(['partner', 'campaign'])
+    .nativeEnum(PerkOfferKinds)
     .optional()
     .describe('partner = standing discount at a place; campaign = time-limited offer (cashback days etc.).'),
 });
 
 export const getDiscountsTool: ToolHandler<typeof GetDiscountsSchema.shape> = async (input, { userId, timezone }) =>
-  toolResponse(
-    await getPerkDiscounts(
-      envConfig.DEALS_DIR,
-      userId,
-      { query: input.query, kind: input.kind },
-      currentDateString(timezone),
-    ),
-  );
+  toolResponse(await getPerkDiscounts(envConfig.DEALS_DIR, userId, input, currentDateString(timezone)));
