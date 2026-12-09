@@ -12,6 +12,10 @@ export const users = pgTable('users', {
   emailVerified: boolean('email_verified').notNull().default(false),
   failedLoginAttempts: integer('failed_login_attempts').notNull().default(0),
   blockedAt: timestamp('blocked_at'),
+  /** When the inactivity job turned `active` off (null while active). */
+  deactivatedAt: timestamp('deactivated_at'),
+  /** When an admin turned the account back on; counts as activity so the job leaves it alone for a while. */
+  reactivatedAt: timestamp('reactivated_at'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });

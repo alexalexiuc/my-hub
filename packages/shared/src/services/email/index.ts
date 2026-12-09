@@ -12,3 +12,4 @@ export * from './templates/password-reset/';
 export * from './templates/email-verification/';
 export * from './templates/deals-list-alerts/';
 export * from './templates/maintenance-notice/';
+export * from './templates/account-deactivated/';

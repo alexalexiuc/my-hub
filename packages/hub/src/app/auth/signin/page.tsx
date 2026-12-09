@@ -7,6 +7,9 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { GoogleIcon } from '@/components/icons';
 import { Input, PasswordInput } from '@/components';
+import { ACCOUNT_DEACTIVATED_ERROR, CONTACT_EMAIL } from '@my-hub/shared/constants';
+
+const DEACTIVATED_MESSAGE = `This account was deactivated after a long time without use. Your data is kept: write to ${CONTACT_EMAIL} to get it back.`;
 
 export default function SignInPage() {
   return (
@@ -26,7 +29,9 @@ function SignInContent() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    searchParams.get('error') === ACCOUNT_DEACTIVATED_ERROR ? DEACTIVATED_MESSAGE : null,
+  );
 
   // Redirect away from sign-in page only when arriving via a protected route
   // (i.e. there is an explicit callbackUrl). Without one the user likely landed
@@ -49,7 +54,7 @@ function SignInContent() {
         redirect: false,
       });
       if (result?.error) {
-        setError('Invalid email or password.');
+        setError(result.error === ACCOUNT_DEACTIVATED_ERROR ? DEACTIVATED_MESSAGE : 'Invalid email or password.');
       } else if (result?.url) {
         window.location.href = result.url;
       }

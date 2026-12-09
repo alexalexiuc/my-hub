@@ -28,9 +28,10 @@ export async function invalidateAuthUserCacheByEmail(email: string): Promise<voi
   authUserByEmailCache.delete(normalizeEmail(email));
 }
 
-/** Returns the authenticated DB user, or null if not signed in or user no longer exists. */
+/** Returns the authenticated DB user, or null if not signed in, the user no longer exists or was deactivated. */
 export async function getAuthUser(): Promise<User | null> {
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) return null;
-  return findAuthUserByEmailCached(session.user.email);
+  const user = await findAuthUserByEmailCached(session.user.email);
+  return user?.active ? user : null;
 }

@@ -14,6 +14,7 @@ import { sendFinanceMonthlyReports } from './finance-monthly-report.js';
 import { sendFinanceYearlyReports } from './finance-yearly-report.js';
 import { sendFinanceDepositAlerts } from './finance-deposit-alerts.js';
 import { sendDealsListAlerts } from './deals-list-alerts.js';
+import { deactivateInactiveUsers } from './inactive-user-deactivation.js';
 
 interface Task {
   name: string;
@@ -94,6 +95,12 @@ export const tasks: Task[] = [
     name: 'deals-list-alerts',
     cron: '*/15 * * * *', // every 15 minutes
     fn: sendDealsListAlerts,
+  },
+  {
+    // No Hub/MCP request for 3 months → account off (data kept) + one email saying where to write to get it back.
+    name: 'inactive-user-deactivation',
+    cron: '0 9 * * *', // every day at 09:00 UTC
+    fn: deactivateInactiveUsers,
   },
   {
     // Jan 5th, not Jan 1st — gives a buffer for late-posting December transactions and
