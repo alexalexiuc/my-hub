@@ -161,6 +161,47 @@ function offsetToMinutes(offsetStr: string): number | null {
 }
 
 /**
+ * Formats a moment as wall-clock time in a user's timezone, for emails: `{ when: "Wed 9 Dec 2026, 12:00",
+ * zone: "UTC+2" }`. `timezone` is a UTC offset ("+2", "-5:30") or an IANA name ("Europe/Chisinau"); missing or
+ * unparsable means UTC.
+ */
+export function formatDateTimeInZone(date: Date, timezone?: string | null): { when: string; zone: string } {
+  const fmt = (d: Date, timeZone: string) =>
+    new Intl.DateTimeFormat('en-GB', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      timeZone,
+    })
+      .format(d)
+      .replace(/ at /, ', ');
+  const offsetLabel = (minutes: number) => {
+    if (minutes === 0) return 'UTC';
+    const abs = Math.abs(minutes);
+    const mm = abs % 60;
+    return `UTC${minutes < 0 ? '-' : '+'}${Math.floor(abs / 60)}${mm ? `:${String(mm).padStart(2, '0')}` : ''}`;
+  };
+  if (timezone && isOffsetString(timezone)) {
+    const minutes = offsetToMinutes(timezone);
+    if (minutes !== null) {
+      return { when: fmt(new Date(date.getTime() + minutes * 60000), 'UTC'), zone: offsetLabel(minutes) };
+    }
+  } else if (timezone) {
+    try {
+      const raw = getTimezoneNamePart(date, timezone, 'shortOffset').replace(/^GMT/, '');
+      return { when: fmt(date, timezone), zone: raw ? `UTC${raw}` : 'UTC' };
+    } catch {
+      // invalid IANA name: fall back to UTC
+    }
+  }
+  return { when: fmt(date, 'UTC'), zone: 'UTC' };
+}
+
+/**
  * Returns today's date as a YYYY-MM-DD string.
  *
  * Timezone resolution order:
