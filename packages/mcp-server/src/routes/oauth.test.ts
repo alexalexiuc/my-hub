@@ -76,6 +76,8 @@ const MOCK_USER: User = {
   emailVerified: true,
   failedLoginAttempts: 0,
   blockedAt: null,
+  deactivatedAt: null,
+  reactivatedAt: null,
 };
 
 const MOCK_REFRESH_TOKEN_ROW: OAuthRefreshToken = {
@@ -163,6 +165,30 @@ describe('POST /token — refresh_token grant', () => {
 
     expect(response.statusCode).toBe(400);
     expect(JSON.parse(response.body)).toMatchObject({ error: 'invalid_grant' });
+    expect(deleteRefreshToken).not.toHaveBeenCalled();
+  });
+
+  it('rejects a refresh_token grant for a deactivated user without rotating the token', async () => {
+    vi.mocked(findOAuthClient).mockResolvedValue(MOCK_CLIENT);
+    vi.mocked(verifyClientSecret).mockResolvedValue(true);
+    vi.mocked(findRefreshToken).mockResolvedValue(MOCK_REFRESH_TOKEN_ROW);
+    vi.mocked(findUserById).mockResolvedValue({ ...MOCK_USER, active: false });
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/token',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        client_id: 'hub_test1234',
+        client_secret: 'plain-secret',
+        refresh_token: 'old-refresh-token',
+      }).toString(),
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(JSON.parse(response.body)).toMatchObject({ error: 'invalid_grant' });
+    expect(createRefreshToken).not.toHaveBeenCalled();
     expect(deleteRefreshToken).not.toHaveBeenCalled();
   });
 

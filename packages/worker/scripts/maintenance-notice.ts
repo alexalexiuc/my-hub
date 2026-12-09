@@ -75,8 +75,7 @@ async function main() {
         ...notice,
         unsubscribeUrl: `${hubUrl}/api/unsubscribe?token=${token}`,
       });
-      await sendEmail({ to: user.email, ...mail });
-      sent++;
+      if (await sendEmail({ to: user.email, ...mail })) sent++;
     } catch (err) {
       logger.error(`[maintenance-notice] failed for user ${user.id}:`, err);
     }

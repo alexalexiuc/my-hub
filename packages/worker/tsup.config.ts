@@ -5,6 +5,7 @@ export default defineConfig({
     index: 'src/index.ts',
     'run-task': 'scripts/run-task.ts',
     'maintenance-notice': 'scripts/maintenance-notice.ts',
+    'inactive-users': 'scripts/inactive-users.ts',
   },
   format: ['esm'],
   target: 'node22',

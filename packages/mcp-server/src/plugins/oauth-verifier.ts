@@ -10,7 +10,7 @@ const invalidToken = (message: string) => new OAuthError(OAuthErrorCode.InvalidT
  * fastify-mcp-server's `authorization.bearer.verifier` interface.
  *
  * Performs three checks beyond basic token verification:
- *  1. User exists in the database.
+ *  1. User exists in the database and is active (not deactivated for inactivity).
  *  2. MCP server is enabled for that user.
  *  3. (implicit) Token signature + expiration via cachedVerifyToken().
  *
@@ -29,6 +29,9 @@ export function createHubTokenVerifier(serverName: McpServerName): OAuthTokenVer
       const user = await cachedFindUserById(payload.user_id);
       if (!user) {
         throw invalidToken('User not found');
+      }
+      if (!user.active) {
+        throw invalidToken('Account deactivated');
       }
 
       // Step 5: Verify this MCP server is enabled for the user (cached)

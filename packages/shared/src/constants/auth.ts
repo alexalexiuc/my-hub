@@ -29,3 +29,12 @@ export const PASSWORD_RULES = {
   hasNumber: /[0-9]/,
   hasSpecial: /[!@#$%^&*()_+\-=\[\]{}|;',./<>?~]/,
 } as const;
+
+/** Accounts with no Hub or MCP request for this many months are deactivated (data kept). */
+export const INACTIVE_USER_DEACTIVATION_MONTHS = 3;
+
+/** Where users write to (e.g. to get a deactivated account back). Same address as the Hub's Contact page. */
+export const CONTACT_EMAIL = 'a.alex.alexiuc@gmail.com';
+
+/** Sign-in error code for an account turned off by the inactivity job. */
+export const ACCOUNT_DEACTIVATED_ERROR = 'AccountDeactivated';
