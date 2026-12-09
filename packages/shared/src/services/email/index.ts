@@ -11,3 +11,4 @@ export * from './templates/finance-deposit-alerts/';
 export * from './templates/password-reset/';
 export * from './templates/email-verification/';
 export * from './templates/deals-list-alerts/';
+export * from './templates/maintenance-notice/';
