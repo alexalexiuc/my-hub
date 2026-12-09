@@ -105,6 +105,29 @@ describe('deals — perks', () => {
     expect(result.content[0]?.text).toMatch(/Unknown discount program|not available/);
   });
 
+  it('follow → discounts of that program → unfollow (only with an export)', async () => {
+    const listed = await call('perks_manage_programs', {});
+    if (listed.isError) return;
+    const { programs } = JSON.parse(listed.content[0]?.text ?? '{}') as {
+      programs: { id: string; offers: number; following: boolean }[];
+    };
+    const program = programs.find(p => p.offers > 0 && !p.following);
+    if (!program) return;
+    try {
+      const followed = await call('perks_manage_programs', { follow: [program.id] });
+      expect(followed.isError).toBeFalsy();
+      const view = JSON.parse(followed.content[0]?.text ?? '{}') as { following: { id: string }[] };
+      expect(view.following.map(f => f.id)).toContain(program.id);
+
+      const got = await call('perks_get_discounts', {});
+      const body = JSON.parse(got.content[0]?.text ?? '{}') as { total: number; offers: { url: string }[] };
+      expect(body.total).toBeGreaterThan(0);
+      expect(body.offers[0]?.url).toMatch(/^https?:\/\//);
+    } finally {
+      await call('perks_manage_programs', { unfollow: [program.id] });
+    }
+  });
+
   it('returns discounts only for followed programs, or a handled error when there is no export', async () => {
     const result = await call('perks_get_discounts', { query: 'sushi' });
     const text = result.content[0]?.text ?? '';
