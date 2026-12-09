@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { matchPerkOffers, type PerkOffer, type PerkProgram } from './perks';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { matchPerkOffers, readPerksFile, type PerkOffer, type PerkProgram } from './perks';
 
 const program = (id: string, name: string): PerkProgram => ({
   id,
@@ -84,5 +87,37 @@ describe('matchPerkOffers', () => {
     expect(matchPerkOffers(file, ['elite'], '2026-12-09', 'HEALTH clasic').map(r => r.id)).toEqual(['dent']);
     expect(matchPerkOffers(file, ['elite'], '2026-12-09', 'dent sushi')).toEqual([]);
     expect(matchPerkOffers(file, ['club'], '2026-12-09', 'bóok').map(r => r.id)).toEqual(['books']);
+  });
+});
+
+describe('readPerksFile', () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'perks-'));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  const write = (body: string) => writeFileSync(join(dir, 'perks.json'), body);
+
+  it('reads a well-formed export', async () => {
+    write(JSON.stringify({ version: 1, generatedOn: '2026-12-08', ...file }));
+    expect((await readPerksFile(dir)).offers).toHaveLength(file.offers.length);
+  });
+
+  it('turns a missing, truncated or malformed export into a user error', async () => {
+    await expect(readPerksFile(dir)).rejects.toThrow(/not available/);
+    write('{"version": 1, "progr');
+    await expect(readPerksFile(dir)).rejects.toThrow(/not valid JSON/);
+    const [first, ...rest] = file.offers;
+    const { addresses: _, ...noAddresses } = first!;
+    write(
+      JSON.stringify({
+        version: 1,
+        generatedOn: '2026-12-08',
+        programs: file.programs,
+        offers: [noAddresses, ...rest],
+      }),
+    );
+    await expect(readPerksFile(dir)).rejects.toThrow(/malformed at offers\.0\.addresses/);
   });
 });

@@ -21,43 +21,48 @@ import {
   type PerkOfferKind,
 } from '../../constants/deals';
 import { UserInputError } from '../../utils/errors';
+import { z } from 'zod';
 import { dealWords } from '../shopping-lists/deal-watch';
 import { exportAgeWarnings, findByIdOrName, readExportJson } from './export';
 
-export type PerkProgram = {
-  id: string;
-  provider: string;
+const perkProgramSchema = z.object({
+  id: z.string(),
+  provider: z.string(),
   /** bank-card | membership | loyalty | employer | other (defined by the gatherer) */
-  kind: string;
-  name: string;
-  description: string | null;
-  offers: number;
-};
+  kind: z.string(),
+  name: z.string(),
+  description: z.string().nullable(),
+  offers: z.number(),
+});
 
-export type PerkOffer = {
-  id: string;
+const perkOfferSchema = z.object({
+  id: z.string(),
   /** partner: a standing discount at a place; campaign: time-limited */
-  kind: PerkOfferKind;
-  title: string;
-  category: string | null;
-  programs: { program: string; pct: number | null }[];
+  kind: z.enum(PerkOfferKinds),
+  title: z.string(),
+  category: z.string().nullable(),
+  programs: z.array(z.object({ program: z.string(), pct: z.number().nullable() })),
   /** As printed, for every program: "-7% Pudra Card; -5% Business Card" */
-  discount: string | null;
-  conditions: string | null;
-  description: string | null;
-  addresses: string[];
-  website: string | null;
-  url: string;
-  validTo: string | null;
-};
+  discount: z.string().nullable(),
+  conditions: z.string().nullable(),
+  description: z.string().nullable(),
+  addresses: z.array(z.string()),
+  website: z.string().nullable(),
+  url: z.string(),
+  validTo: z.string().nullable(),
+});
 
-export type PerksFile = {
-  version: number;
-  generatedOn: string;
-  generatedAt: string;
-  programs: PerkProgram[];
-  offers: PerkOffer[];
-};
+/** The shape of `perks.json`; the export is written outside my-hub, so it is checked on every read. */
+const perksFileSchema = z.object({
+  version: z.number(),
+  generatedOn: z.string(),
+  programs: z.array(perkProgramSchema),
+  offers: z.array(perkOfferSchema),
+});
+
+export type PerkProgram = z.infer<typeof perkProgramSchema>;
+export type PerkOffer = z.infer<typeof perkOfferSchema>;
+export type PerksFile = z.infer<typeof perksFileSchema>;
 
 /** An offer as one user sees it: the best % among their programs and which of their programs give it. */
 export type UserPerkOffer = {
@@ -89,7 +94,7 @@ export type PerkDiscounts = {
   total: number;
   categories: { category: string; offers: number }[];
   offers: UserPerkOffer[];
-  /** Only when the user follows no program: what they could follow. */
+  /** Only when the user follows no program the export still lists: what they could follow. */
   availablePrograms?: { id: string; name: string; provider: string; kind: string }[];
   warnings: string[];
 };
@@ -105,6 +110,7 @@ export function readPerksFile(dir: string): Promise<PerksFile> {
     DEALS_PERKS_VERSION,
     'Perks export',
     'Discount programs are not available on this server yet (no perks export found).',
+    perksFileSchema,
   );
 }
 
@@ -210,10 +216,17 @@ export async function setPerkPrograms(
 ): Promise<PerkProgramsView> {
   const [file, current] = await loadPerks(dir, userId);
   const follow = resolvePrograms(file, change.follow ?? []);
-  const unfollow = new Set(
-    (change.unfollow ?? []).map(u => findByIdOrName(file.programs, u)?.id ?? u.trim().toLowerCase()),
-  );
-  if (new Set([...current, ...follow]).size - unfollow.size > DEALS_PERK_MAX_PROGRAMS) {
+  // An unfollow names an export program, or a followed id the export no longer lists; anything else changes nothing.
+  const followedNow = current.map(id => ({ id, name: id }));
+  const notFollowed: string[] = [];
+  const unfollow = new Set<string>();
+  for (const u of change.unfollow ?? []) {
+    const id = (findByIdOrName(file.programs, u) ?? findByIdOrName(followedNow, u))?.id;
+    if (id) unfollow.add(id);
+    if (!id || (!current.includes(id) && !follow.includes(id))) notFollowed.push(u);
+  }
+  const ids = [...new Set([...current, ...follow])].filter(id => !unfollow.has(id));
+  if (ids.length > DEALS_PERK_MAX_PROGRAMS) {
     throw new UserInputError(`At most ${DEALS_PERK_MAX_PROGRAMS} programs can be followed.`);
   }
   await db.transaction(async tx => {
@@ -230,14 +243,15 @@ export async function setPerkPrograms(
         .onConflictDoNothing();
     }
   });
-  const ids = [...new Set([...current, ...follow])].filter(id => !unfollow.has(id));
-  return programsView(file, ids, today);
+  const view = programsView(file, ids, today);
+  if (notFollowed.length) view.warnings.push(`Not followed, so nothing was removed: ${notFollowed.join(', ')}.`);
+  return view;
 }
 
 /**
  * The user's discounts: offers of the programs they follow, best % first, campaigns on top. With many offers and no
  * query only the short fields are returned (plus a count per category) so a broad look stays small; a query
- * returns full details. A user who follows nothing gets no offers, only the programs they could follow.
+ * returns full details. A user who follows nothing (still listed) gets no offers, only the programs they could follow.
  */
 export async function getPerkDiscounts(
   dir: string,
@@ -248,7 +262,8 @@ export async function getPerkDiscounts(
   const [file, ids] = await loadPerks(dir, userId);
   const warnings = baseWarnings(file, ids, today);
   const base = { generatedOn: file.generatedOn, following: followingView(file, ids), query: input.query ?? null };
-  if (!ids.length) {
+  const known = new Set(file.programs.map(p => p.id));
+  if (!ids.some(id => known.has(id))) {
     return {
       ...base,
       total: 0,
@@ -268,7 +283,9 @@ export async function getPerkDiscounts(
     const category = o.category ?? 'Other';
     categories.set(category, (categories.get(category) ?? 0) + 1);
   }
-  const compact = !input.query && matched.length > COMPACT_ABOVE;
+  const narrowed = !!input.query && dealWords(input.query).length > 0;
+  if (input.query && !narrowed) warnings.push(`The query "${input.query}" has no words to search for; it was ignored.`);
+  const compact = !narrowed && matched.length > COMPACT_ABOVE;
   const offers: UserPerkOffer[] = matched.map(o => {
     const row: UserPerkOffer = {
       title: o.title,

@@ -14,6 +14,7 @@
  * Only files listed in `index.json` are ever read, so callers can't reach other paths.
  */
 import { readFile } from 'node:fs/promises';
+import type { z } from 'zod';
 import { join, relative, resolve } from 'node:path';
 import { DEALS_INDEX_VERSION, DEALS_STALE_AFTER_DAYS } from '../../constants/deals';
 import { UserInputError } from '../../utils/errors';
@@ -75,8 +76,9 @@ export type DealsOffers = {
 };
 
 /**
- * Reads and version-checks a JSON file of the export. A missing file is a `UserInputError` with `missing`; a version
- * other than `version` is one naming `label`.
+ * Reads and version-checks a JSON file of the export, and checks its shape against `schema` when given. A missing
+ * file is a `UserInputError` with `missing`; unreadable JSON, another format version or a shape `schema` rejects is
+ * one naming `label`.
  */
 export async function readExportJson<T extends { version: number }>(
   dir: string,
@@ -84,6 +86,7 @@ export async function readExportJson<T extends { version: number }>(
   version: number,
   label: string,
   missing: string,
+  schema?: z.ZodType<T>,
 ): Promise<T> {
   let raw: string;
   try {
@@ -91,11 +94,24 @@ export async function readExportJson<T extends { version: number }>(
   } catch {
     throw new UserInputError(missing);
   }
-  const parsed = JSON.parse(raw) as T;
-  if (parsed.version !== version) {
-    throw new UserInputError(`${label} has format version ${parsed.version}; this server reads ${version}.`);
+  let parsed: T;
+  try {
+    parsed = JSON.parse(raw) as T;
+  } catch {
+    throw new UserInputError(`${label} (${file}) is not valid JSON; it may be mid-write, try again later.`);
   }
-  return parsed;
+  if (parsed?.version !== version) {
+    throw new UserInputError(`${label} has format version ${parsed?.version}; this server reads ${version}.`);
+  }
+  if (!schema) return parsed;
+  const checked = schema.safeParse(parsed);
+  if (!checked.success) {
+    const issue = checked.error.issues[0]!;
+    throw new UserInputError(
+      `${label} (${file}) is malformed at ${issue.path.join('.') || 'top level'}: ${issue.message}.`,
+    );
+  }
+  return checked.data;
 }
 
 /** Reads and version-checks the export's index.json. */
