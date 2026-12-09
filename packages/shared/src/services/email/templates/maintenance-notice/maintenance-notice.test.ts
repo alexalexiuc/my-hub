@@ -35,6 +35,5 @@ describe('buildMaintenanceNoticeEmail', () => {
     expect(down.html).toContain('&lt;b&gt;BIOS&lt;/b&gt;');
     const up = buildMaintenanceNoticeEmail({ ...base, phase: 'up', timezone: '+2' });
     expect(up.subject).toBe('My HUB is back online');
-    expect(() => buildMaintenanceNoticeEmail({ ...base, phase: 'down', timezone: null })).toThrow();
   });
 });

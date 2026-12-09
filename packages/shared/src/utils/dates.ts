@@ -160,45 +160,47 @@ function offsetToMinutes(offsetStr: string): number | null {
   return sign * (hours * 60 + mins);
 }
 
+const EMAIL_DATE_TIME_FORMAT = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+  timeZone: 'UTC',
+});
+
+/** Minutes east of UTC for a UTC offset ("+2", "-5:30") or IANA name at `date`; missing or unparsable → 0. */
+function zoneOffsetMinutes(date: Date, timezone?: string | null): number {
+  if (!timezone) return 0;
+  const offset = isOffsetString(timezone)
+    ? timezone
+    : getTimezoneNamePart(date, timezone, 'shortOffset').replace(/^GMT/, '');
+  return (offset && offsetToMinutes(offset)) || 0;
+}
+
 /**
- * Formats a moment as wall-clock time in a user's timezone, for emails: `{ when: "Wed 9 Dec 2026, 12:00",
- * zone: "UTC+2" }`. `timezone` is a UTC offset ("+2", "-5:30") or an IANA name ("Europe/Chisinau"); missing or
- * unparsable means UTC.
+ * Formats a moment as wall-clock time in a user's timezone, for emails: `{ when: "Wed, 9 Dec 2026, 12:00",
+ * time: "12:00", zone: "UTC+2" }`. `timezone` is a UTC offset ("+2", "-5:30") or an IANA name ("Europe/Chisinau");
+ * missing or unparsable means UTC.
  */
-export function formatDateTimeInZone(date: Date, timezone?: string | null): { when: string; zone: string } {
-  const fmt = (d: Date, timeZone: string) =>
-    new Intl.DateTimeFormat('en-GB', {
-      weekday: 'short',
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-      timeZone,
-    })
-      .format(d)
-      .replace(/ at /, ', ');
-  const offsetLabel = (minutes: number) => {
-    if (minutes === 0) return 'UTC';
-    const abs = Math.abs(minutes);
-    const mm = abs % 60;
-    return `UTC${minutes < 0 ? '-' : '+'}${Math.floor(abs / 60)}${mm ? `:${String(mm).padStart(2, '0')}` : ''}`;
+export function formatDateTimeInZone(
+  date: Date,
+  timezone?: string | null,
+): { when: string; time: string; zone: string } {
+  const minutes = zoneOffsetMinutes(date, timezone);
+  const local = new Date(date.getTime() + minutes * 60000);
+  const abs = Math.abs(minutes);
+  const mm = abs % 60;
+  const zone = minutes
+    ? `UTC${minutes < 0 ? '-' : '+'}${Math.floor(abs / 60)}${mm ? `:${String(mm).padStart(2, '0')}` : ''}`
+    : 'UTC';
+  return {
+    when: EMAIL_DATE_TIME_FORMAT.format(local).replace(/ at /, ', '),
+    time: local.toISOString().slice(11, 16),
+    zone,
   };
-  if (timezone && isOffsetString(timezone)) {
-    const minutes = offsetToMinutes(timezone);
-    if (minutes !== null) {
-      return { when: fmt(new Date(date.getTime() + minutes * 60000), 'UTC'), zone: offsetLabel(minutes) };
-    }
-  } else if (timezone) {
-    try {
-      const raw = getTimezoneNamePart(date, timezone, 'shortOffset').replace(/^GMT/, '');
-      return { when: fmt(date, timezone), zone: raw ? `UTC${raw}` : 'UTC' };
-    } catch {
-      // invalid IANA name: fall back to UTC
-    }
-  }
-  return { when: fmt(date, 'UTC'), zone: 'UTC' };
 }
 
 /**

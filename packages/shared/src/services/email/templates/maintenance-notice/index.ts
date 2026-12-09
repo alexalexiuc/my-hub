@@ -1,15 +1,20 @@
 import { formatDateTimeInZone } from '../../../../utils/dates';
 import { escapeHtml as esc } from '../finance-report-shared';
 
-/** `down`: announces a planned outage; `up`: says the service is back. */
-export type MaintenancePhase = 'down' | 'up';
-
-export type MaintenanceNoticeData = {
-  phase: MaintenancePhase;
-  /** Planned start (down) — required for `down`. */
-  start?: Date;
-  /** Expected length in minutes (down). */
-  minutes?: number;
+export type MaintenanceNoticeData = (
+  | {
+      /** Announces a planned outage. */
+      phase: 'down';
+      /** Planned start. */
+      start: Date;
+      /** Expected length in minutes. */
+      minutes: number;
+    }
+  | {
+      /** Says the service is back. */
+      phase: 'up';
+    }
+) & {
   /** Optional one-line reason / note, e.g. "Server firmware (BIOS) update". */
   note?: string;
   /** The recipient's timezone (UTC offset like "+2", or IANA); null → UTC. */
@@ -18,43 +23,47 @@ export type MaintenanceNoticeData = {
   unsubscribeUrl?: string;
 };
 
+export type MaintenancePhase = MaintenanceNoticeData['phase'];
+
+type Line = { text: string; emphasis?: boolean };
+
+function downContent(d: Extract<MaintenanceNoticeData, { phase: 'down' }>) {
+  const local = formatDateTimeInZone(d.start, d.timezone);
+  const end = formatDateTimeInZone(new Date(d.start.getTime() + d.minutes * 60000), d.timezone);
+  const utc = local.zone === 'UTC' ? '' : ` (${formatDateTimeInZone(d.start, null).when} UTC)`;
+  const lines: Line[] = [
+    { text: 'My HUB (the Hub website and the Claude connectors) will be unavailable for planned maintenance.' },
+    { text: `When: ${local.when} – ${end.time} ${local.zone}${utc}.`, emphasis: true },
+    { text: `Expected duration: about ${d.minutes} minutes.` },
+    ...(d.note ? [{ text: `Why: ${d.note}.` }] : []),
+    {
+      text: 'During this time the Hub and the MCP connectors in Claude will not respond. Nothing needs doing on your side, and no data is affected. We will email you again when it is back.',
+    },
+  ];
+  return {
+    subject: `My HUB maintenance: ${local.when} (${local.zone}), about ${d.minutes} min`,
+    title: 'Planned maintenance',
+    lines,
+  };
+}
+
+function upContent(d: MaintenanceNoticeData) {
+  const lines: Line[] = [
+    { text: 'The maintenance is finished and My HUB is back online: the Hub and the Claude connectors work again.' },
+    ...(d.note ? [{ text: d.note }] : []),
+    { text: 'If a Claude connector still shows an error, reconnect it or start a new chat. Thanks for your patience.' },
+  ];
+  return { subject: 'My HUB is back online', title: 'Maintenance finished', lines };
+}
+
 /** Subject, HTML and plain text of a maintenance notice, with times in the recipient's timezone and in UTC. */
 export function buildMaintenanceNoticeEmail(d: MaintenanceNoticeData): { subject: string; html: string; text: string } {
-  const lines: string[] = [];
-  let subject: string;
-  let title: string;
-  if (d.phase === 'down') {
-    if (!d.start || !d.minutes) throw new Error('A "down" notice needs start and minutes.');
-    const end = new Date(d.start.getTime() + d.minutes * 60000);
-    const local = formatDateTimeInZone(d.start, d.timezone);
-    const localEnd = formatDateTimeInZone(end, d.timezone);
-    const utc = formatDateTimeInZone(d.start, null);
-    const sameDayEnd = localEnd.when.slice(localEnd.when.lastIndexOf(', ') + 2);
-    subject = `My HUB maintenance: ${local.when} (${local.zone}), about ${d.minutes} min`;
-    title = 'Planned maintenance';
-    lines.push(
-      `My HUB (the Hub website and the Claude connectors) will be unavailable for planned maintenance.`,
-      `When: ${local.when} – ${sameDayEnd} ${local.zone}${local.zone === 'UTC' ? '' : ` (${utc.when} UTC)`}.`,
-      `Expected duration: about ${d.minutes} minutes.`,
-    );
-    if (d.note) lines.push(`Why: ${d.note}.`);
-    lines.push(
-      'During this time the Hub and the MCP connectors in Claude will not respond. Nothing needs doing on your side, and no data is affected. We will email you again when it is back.',
-    );
-  } else {
-    subject = 'My HUB is back online';
-    title = 'Maintenance finished';
-    lines.push('The maintenance is finished and My HUB is back online: the Hub and the Claude connectors work again.');
-    if (d.note) lines.push(d.note);
-    lines.push(
-      'If a Claude connector still shows an error, reconnect it or start a new chat. Thanks for your patience.',
-    );
-  }
+  const { subject, title, lines } = d.phase === 'down' ? downContent(d) : upContent(d);
 
   const text = [
     title,
     '',
-    ...lines,
+    ...lines.map(l => l.text),
     '',
     d.hubUrl,
     ...(d.unsubscribeUrl ? ['', `Unsubscribe from maintenance notices: ${d.unsubscribeUrl}`] : []),
@@ -83,7 +92,7 @@ export function buildMaintenanceNoticeEmail(d: MaintenanceNoticeData): { subject
   <div class="container">
     <span class="badge ${d.phase}">${d.phase === 'down' ? 'Scheduled downtime' : 'Back online'}</span>
     <h1>${esc(title)}</h1>
-    ${lines.map(l => `<p${/^When:/.test(l) ? ' class="when"' : ''}>${esc(l)}</p>`).join('\n    ')}
+    ${lines.map(l => `<p${l.emphasis ? ' class="when"' : ''}>${esc(l.text)}</p>`).join('\n    ')}
     <p><a href="${esc(d.hubUrl)}" class="btn">Open My HUB</a></p>
     ${d.unsubscribeUrl ? `<p class="note">You get this because you have a My HUB account. <a href="${esc(d.unsubscribeUrl)}">Unsubscribe from maintenance notices</a>.</p>` : ''}
   </div>

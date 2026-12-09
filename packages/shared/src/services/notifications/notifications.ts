@@ -47,12 +47,14 @@ export async function deleteAllUserNotificationPreferences(userId: string): Prom
 }
 
 /**
- * Returns the IDs of all active users who are subscribed to a given notification key.
+ * Returns the id, email and timezone of every active, verified user subscribed to a notification key, in one query.
  * A user is subscribed if they have no row (default) OR a row with subscribed=true.
  */
-export async function getSubscribedUserIds(subscriptionKey: SubscriptionKey): Promise<string[]> {
-  const rows = await db
-    .select({ id: users.id })
+export async function getSubscribedUsers(
+  subscriptionKey: SubscriptionKey,
+): Promise<{ id: string; email: string; timezone: string | null }[]> {
+  return db
+    .select({ id: users.id, email: users.email, timezone: users.timezone })
     .from(users)
     .leftJoin(
       notificationPreferences,
@@ -63,6 +65,9 @@ export async function getSubscribedUserIds(subscriptionKey: SubscriptionKey): Pr
       ),
     )
     .where(and(eq(users.active, true), eq(users.emailVerified, true), isNull(notificationPreferences.id)));
+}
 
-  return rows.map(r => r.id);
+/** Returns the IDs of all active, verified users subscribed to a given notification key. */
+export async function getSubscribedUserIds(subscriptionKey: SubscriptionKey): Promise<string[]> {
+  return (await getSubscribedUsers(subscriptionKey)).map(u => u.id);
 }
