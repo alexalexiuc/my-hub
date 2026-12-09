@@ -24,6 +24,8 @@ describe('deals — overview and offers', () => {
     expect(tools.map(t => t.name).sort()).toEqual([
       'grocery_deals_get_offers',
       'grocery_deals_get_overview',
+      'perks_get_discounts',
+      'perks_manage_programs',
       'shopping_list_add',
       'shopping_list_get',
       'shopping_list_manage',
@@ -65,6 +67,55 @@ describe('deals — overview and offers', () => {
 });
 
 type ToolResult = { isError?: boolean; content: { type: string; text: string }[] };
+
+/**
+ * Perks (card / membership discounts). Like the deals export, perks.json is only mounted on the home server: without
+ * it the tools answer with a handled "not available" error. With it, a user who follows nothing gets no offers.
+ */
+describe('deals — perks', () => {
+  let client: McpClient;
+  const call = async (name: string, args: Record<string, unknown>) =>
+    (await client.callTool({ name, arguments: args })) as ToolResult;
+
+  beforeAll(async () => {
+    const { baseUrl } = getE2eEnv();
+    client = await createMcpClient(baseUrl, '/deals/mcp', await generateToken());
+  });
+
+  afterAll(async () => {
+    await client?.close();
+  });
+
+  it('marks the discounts tool read-only and the programs tool idempotent', async () => {
+    const { tools } = await client.listTools();
+    expect(tools.find(t => t.name === 'perks_get_discounts')?.annotations?.readOnlyHint).toBe(true);
+    expect(tools.find(t => t.name === 'perks_manage_programs')?.annotations?.idempotentHint).toBe(true);
+  });
+
+  it('lists the programs, or a handled error when there is no export', async () => {
+    const result = await call('perks_manage_programs', {});
+    const text = result.content[0]?.text ?? '';
+    if (result.isError) expect(text).toMatch(/not available/);
+    else expect(JSON.parse(text)).toHaveProperty('programs');
+  });
+
+  it('refuses to follow an unknown program', async () => {
+    const result = await call('perks_manage_programs', { follow: ['no-such-program-e2e'] });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(/Unknown discount program|not available/);
+  });
+
+  it('returns discounts only for followed programs, or a handled error when there is no export', async () => {
+    const result = await call('perks_get_discounts', { query: 'sushi' });
+    const text = result.content[0]?.text ?? '';
+    if (result.isError) return expect(text).toMatch(/not available/);
+    const body = JSON.parse(text) as { following: unknown[]; offers: unknown[]; availablePrograms?: unknown[] };
+    if (!body.following.length) {
+      expect(body.offers).toEqual([]);
+      expect(body.availablePrograms?.length).toBeGreaterThan(0);
+    }
+  });
+});
 
 /**
  * Shopping lists: create → add (with de-duplication) → get grouped → check → move → clear → delete. Every list the

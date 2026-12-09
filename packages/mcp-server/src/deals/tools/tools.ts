@@ -11,6 +11,7 @@ import {
   updateItemsTool,
 } from './lists';
 import { GetOffersSchema, getOffersTool, GetOverviewSchema, getOverviewTool } from './offers';
+import { GetDiscountsSchema, getDiscountsTool, ManageProgramsSchema, manageProgramsTool } from './perks';
 
 // Descriptions open with the words a keyword tool search matches: supermarket, grocery, shopping list, Moldova and
 // the shop names. Clients that defer tools only see names + descriptions until they search.
@@ -55,6 +56,23 @@ const OFFERS_DESCRIPTION =
   'pack size), Card (loyalty card needed). Compare per kg/L, not per pack; always give the link. Promotions only, ' +
   'not full shelf prices: say "cheapest offer", not "cheapest". Relay the warnings.';
 
+// Perk tools: discounts from belonging to a program (bank card, club, employer), not shop catalogues.
+const PERK_KEYWORDS =
+  'Card and membership discounts (perks): bank card discounts, cashback campaigns, club / loyalty / employer ' +
+  'discounts at restaurants, shops, clinics and services in Moldova.';
+
+const PERK_PROGRAMS_DESCRIPTION =
+  `${PERK_KEYWORDS} The discount programs available (e.g. each Moldindconbank card type) and which ones the user ` +
+  'follows; follow / unfollow them. Follow only programs the user says they belong to (they hold that card, are ' +
+  'a member). Call with no arguments to list.';
+
+const PERK_DISCOUNTS_DESCRIPTION =
+  `${PERK_KEYWORDS} The discounts of the programs the user follows: partner discounts (% at a place, with ` +
+  'conditions such as a minimum spend) and time-limited campaigns, best % first. Use when the user plans to eat ' +
+  'out, buy something, book a service or visit a place, to say whether one of their cards or memberships gives a ' +
+  'discount there. Pass query to search by place, category or area. A user who follows no program gets none: ' +
+  'offer to set them up with perks_manage_programs only if relevant. Always give the link and the conditions.';
+
 const dealsTools = [
   defineTool({
     name: 'grocery_deals_get_overview',
@@ -95,6 +113,20 @@ const dealsTools = [
     inputSchema: ManageSchema.shape,
     annotations: { destructiveHint: true },
     callback: manageTool,
+  }),
+  defineTool({
+    name: 'perks_get_discounts',
+    description: PERK_DISCOUNTS_DESCRIPTION,
+    inputSchema: GetDiscountsSchema.shape,
+    annotations: { readOnlyHint: true },
+    callback: getDiscountsTool,
+  }),
+  defineTool({
+    name: 'perks_manage_programs',
+    description: PERK_PROGRAMS_DESCRIPTION,
+    inputSchema: ManageProgramsSchema.shape,
+    annotations: { idempotentHint: true, destructiveHint: false },
+    callback: manageProgramsTool,
   }),
 ];
 
