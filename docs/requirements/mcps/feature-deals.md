@@ -26,6 +26,11 @@ offers with prices, price per unit and a link to the catalogue page, from the ph
 - Deal alerts: an item can carry catalogue words ("cârnați", "crenvurști"). After each gatherer run the worker
   emails the list's members the new offers that match, once per catalogue, and again only when an offer is cheaper.
 
+- Perks: discounts a user gets by belonging to a program — a bank card (each Moldindconbank card type), a club, an
+  employer, a loyalty scheme. The gatherer writes every program it collects and their offers (standing partner
+  discounts and time-limited campaigns) to `perks.json`; each user follows the programs they belong to and only sees
+  those offers (`perks_get_discounts`, `perks_manage_programs`).
+
 This replaces the "Products (smart shopping list)" draft: its shopping list is these lists, its discount collection
 is the gatherer, and its notification is the deal alerts.
 
@@ -114,6 +119,17 @@ is the gatherer, and its notification is the deal alerts.
 - **Markdown returned as text blocks.** Offer tables go back as plain text content, not JSON-wrapped, to save
   tokens.
 
+- **Perks are per program, not per card.** A program is anything that makes someone eligible (card, club, employer);
+  an offer lists the programs it applies to with the % for each, and the user sees the best % among the programs
+  they follow. _Rejected:_ a "bank cards" model, because memberships and employers give discounts too.
+- **Users opt in to programs; nothing is assumed.** The gatherer lists every program it can collect; a user who
+  follows none sees no offers, only the list they could follow, and Claude follows a program only after the user
+  says they belong to it. Followed programs are a my-hub table (`deals_perk_memberships`); the offers stay in the
+  export like the catalogues. _Rejected:_ showing every program's offers to everyone (most users hold none of these
+  cards) and a fixed program list in my-hub (the gatherer adds programs).
+- **A broad perks look stays small.** Without a query and with more than 25 offers only name, %, conditions and link
+  come back, with counts per category; a query (place, category, area) returns addresses and descriptions.
+
 ## Rules
 
 | ID   | Rule                                                                                                                               | Why                                                                                             |
@@ -127,6 +143,8 @@ is the gatherer, and its notification is the deal alerts.
 | R-07 | "Delete all my data" deletes the lists the user owns (for every member), their memberships and their name on items of other lists. | It is the user's data; members of their lists lose those lists, as with any owner-deleted list. |
 | R-08 | A watched item is alerted at most once per catalogue section, and a later section only when it is cheaper than the best sent.      | Repeating the same promotion every run is noise; a better deal is news.                         |
 | R-09 | Deal alerts go only to members of the item's list, and only links from the export (http/https) become anchors in the email.        | Lists are private to their members; the export is outside this repo's control.                  |
+| R-10 | Perk offers are shown only for programs the user follows; following needs the user to say they belong to it.                       | Discounts the user can't get are noise, and a card someone holds is personal.                   |
+| R-11 | "Delete all my data" deletes the user's followed programs.                                                                         | It is the user's data.                                                                          |
 
 ## Open questions
 

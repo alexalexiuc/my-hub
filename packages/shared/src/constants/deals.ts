@@ -16,3 +16,20 @@ export const DEALS_STALE_AFTER_DAYS = 4;
 
 /** The shops are in Moldova: catalogue dates are local days there. */
 export const DEALS_TIMEZONE = 'Europe/Chisinau';
+
+/**
+ * `perks.json` format version this code understands. Perks are discounts a user gets by belonging to a program (a
+ * bank card, a club, an employer…); the gatherer lists every program it collects and each user follows the ones
+ * they belong to.
+ */
+export const DEALS_PERKS_VERSION = 1;
+
+/** At most this many programs per user (the gatherer offers a handful; this only stops runaway input). */
+export const DEALS_PERK_MAX_PROGRAMS = 50;
+
+/** Kinds of perk offer: a standing discount at a place, or a time-limited campaign. */
+export const PerkOfferKinds = {
+  Partner: 'partner',
+  Campaign: 'campaign',
+} as const;
+export type PerkOfferKind = (typeof PerkOfferKinds)[keyof typeof PerkOfferKinds];
