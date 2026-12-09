@@ -123,6 +123,8 @@ defers the tools.
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `grocery_deals_get_overview` | Data freshness, product group ids, which shops have offers in which group, catalogues valid today with links, and each shop's expected next catalogue (estimate) |
 | `grocery_deals_get_offers`   | Markdown offer tables for chosen product groups, optionally limited to shops; `neededBy` (YYYY-MM-DD) leaves out offers not valid on the shopping day            |
+| `perks_get_discounts`        | Card / membership discounts (partner % and campaigns) of the programs the user follows; `query` searches place, category, area                                   |
+| `perks_manage_programs`      | List every discount program the export has (e.g. each Moldindconbank card type); follow / unfollow the ones the user belongs to                                  |
 | `shopping_list_get`          | The user's lists (description, default, members) and open items in shop-aisle order                                                                              |
 | `shopping_list_add`          | Add items to a named list or the default list; the same open item is updated, not duplicated; `dealTerms` (catalogue words) turn on deal alerts by email         |
 | `shopping_list_update_items` | Check off (bought / done), uncheck, remove or move items; watch / unwatch them for deals                                                                         |
