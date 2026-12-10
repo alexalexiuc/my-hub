@@ -11,7 +11,8 @@ metadata:
 
 # Infra and deploy
 
-Server setup: `docs/server-setup.md`. Terraform: `infra/terraform/README.md`.
+Prod runs on a home server behind a Cloudflare Tunnel (no open ports); deploys go through a signed webhook
+(`deploy.yml`), not SSH. DNS: `infra/terraform/README.md`.
 
 ## Compose stacks (`infra/`)
 
@@ -22,7 +23,8 @@ Server setup: `docs/server-setup.md`. Terraform: `infra/terraform/README.md`.
 | `docker-compose.staging.yml` | Staging: builds from source, `staging.*.alexiuc.dev`, own `db_staging_data` volume                         | `docker compose --project-name my-hub-staging --env-file .env.staging -f infra/docker-compose.staging.yml up -d --build` |
 | `docker-compose.local.yml`   | Standalone local stack, no Traefik, ports 3000/3001, DB on the host (`host.docker.internal`)               | `pnpm start:local`                                                                                                       |
 
-Prod and staging share the VPS and the `proxy` network; E2E CI deploys the staging stack per PR (one at a time).
+There is no hosted staging server: E2E CI runs the staging stack inside the GitHub runner per PR
+(`docker-compose.staging.yml` + `docker-compose.ci.yml`).
 
 ## Images
 
@@ -52,7 +54,7 @@ compose passes it, and the compose files / workflow `env:` blocks that need it.
 
 ## Operating
 
-- Logs: `pnpm logs:server` / `logs:server:prod` / `logs:server:staging` (`infra/scripts/server-compose-logs.mjs`).
+- Logs: `pnpm logs:server` / `logs:server:prod` (`infra/scripts/server-compose-logs.mjs`, SSH host from `VPS_HOST`).
 - Worker jobs handle DB backups, log cleanup and Docker log archiving to S3 (`packages/worker/src/db-backup.ts`,
   `docker-log-backup.ts`, `db-log-cleanup.ts`).
 - Migrations run via the prod `migrate` service on deploy: a destructive generated migration ships with the next
