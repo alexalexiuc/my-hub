@@ -157,7 +157,7 @@ Services:
 | `hub`   | Next.js           | 3000            |
 | `proxy` | Traefik           | 80 / 443        |
 
-See [`docs/server-setup.md`](docs/server-setup.md) for VPS provisioning and [`docs/mcp-oauth-flow.md`](docs/mcp-oauth-flow.md) for the full OAuth 2.1 + PKCE flow.
+See [`infra/terraform/README.md`](infra/terraform/README.md) for DNS and [`docs/mcp-oauth-flow.md`](docs/mcp-oauth-flow.md) for the full OAuth 2.1 + PKCE flow.
 
 ## Development
 

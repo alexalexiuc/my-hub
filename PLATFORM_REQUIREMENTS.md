@@ -5,12 +5,13 @@
 A personal hub where Claude does the routine work: logging meals from a photo, spending from a receipt,
 trips from a confirmation, and answering questions over all of it. Off-the-shelf apps were tried for each
 area; none let an AI read and write the data. Building it means each feature works the way it is needed,
-and it is cheap to run (one Hetzner server today; the plan is to host it from a local machine later). It is
+and it is cheap to run (a home server, no hosting bill). It is
 used by family and friends, and built by the owner and a friend.
 
 ## Context
 
-The platform is a self-hosted personal MCP hub running on a Hetzner VPS with Docker Compose.
+The platform is a self-hosted personal MCP hub running on a home server with Docker Compose,
+reached through a Cloudflare Tunnel.
 The original Cloudflare Workers + Google Sheets MVP has been fully migrated to this platform.
 
 MCP sub-servers currently available:
@@ -32,16 +33,13 @@ possible future rewrite.
 
 ## Target Architecture
 
-### Infrastructure: Hetzner VPS
+### Infrastructure: home server
 
-A single Linux VPS (Ubuntu 24.04 LTS) managing all services via Docker Compose.
+A single Linux machine at home managing all services via Docker Compose (Hetzner CPX22 VPS until
+2026-12-03). No ports are open: Cloudflare Tunnel carries `hub` and `mcp`, TLS terminates at Cloudflare.
 
-**Recommended tier:** CX32 (4 vCPU, 8 GB RAM, 80 GB SSD, ~€8/month)
-
-- Comfortable headroom for PostgreSQL + Fastify + Next.js + Nginx
-- Can downgrade to CX22 (2 vCPU, 4 GB RAM, ~€4.5/month) if budget is tight
-
-**Staging:** same VM, separate Docker Compose stack (`docker-compose.staging.yml`), accessible via `staging.mcp.alexiuc.dev` / `staging.hub.alexiuc.dev`.
+**Staging:** no hosted staging. E2E CI runs the staging stack (`docker-compose.staging.yml`) inside the
+GitHub runner for each PR.
 
 ---
 
@@ -151,7 +149,7 @@ Traefik handles all ingress:
 │   ├── docker-compose.yml
 │   ├── docker-compose.staging.yml
 │   ├── nginx/ or traefik/   # Proxy config
-│   └── terraform/           # VPS provisioning (Hetzner provider)
+│   └── terraform/           # Cloudflare DNS
 ├── .github/
 │   └── workflows/           # CI + deployment pipelines
 └── PLATFORM_REQUIREMENTS.md
@@ -163,11 +161,11 @@ npm workspaces (or pnpm workspaces) manage inter-package dependencies.
 
 ## Environments
 
-| Environment | Purpose                     | Hosting                                  |
-| ----------- | --------------------------- | ---------------------------------------- |
-| local       | Development                 | Docker Compose local                     |
-| staging     | Integration tests, pre-prod | Same Hetzner VPS, separate Compose stack |
-| production  | Live use                    | Hetzner primary VPS                      |
+| Environment | Purpose          | Hosting                          |
+| ----------- | ---------------- | -------------------------------- |
+| local       | Development      | Docker Compose local             |
+| staging     | E2E tests per PR | Inside the GitHub Actions runner |
+| production  | Live use         | Home server, Cloudflare Tunnel   |
 
 ---
 
@@ -179,11 +177,11 @@ npm workspaces (or pnpm workspaces) manage inter-package dependencies.
   with the Turborepo cache persisted between runs, plus the palette drift check. PRs add `--affected`
   (only packages changed vs the base branch); pushes run everything.
 - `e2e.yml` (PRs to `main`) → a `changes` job skips everything below when the PR only touches `docs/**`,
-  `.claude/**` or `*.md` (the skipped `E2EExpected` still counts as passing); otherwise build and push `staging-latest` images, deploy the staging stack on
-  the VPS, run both E2E suites, tear the stack down. E2E jobs never interleave on the one staging
+  `.claude/**` or `*.md` (the skipped `E2EExpected` still counts as passing); otherwise build and push `staging-latest` images, start the staging stack in
+  the runner, run both E2E suites, tear the stack down. E2E jobs never interleave on the one staging
   stack; GitHub keeps only one waiting job, so a job superseded in the queue must be re-run.
-- `deploy.yml` (push to `main`) → build and push `latest` images, then `docker compose pull && up`
-  on the production VPS. Deploys are serialised.
+- `deploy.yml` (push to `main`) → build and push `latest` images, then a signed webhook (through the
+  tunnel) makes the server run `docker compose pull && up`. Deploys are serialised.
 
 Images are built with `docker buildx bake` from `docker-bake.hcl`: all targets build in parallel
 in one BuildKit session, the identical install + shared-build prefix of the service Dockerfiles
@@ -203,30 +201,27 @@ Manual fallback: run the same `docker compose` commands on the server (see `CLAU
 
 ## Infrastructure as Code
 
-**Terraform** for VPS provisioning:
+**Terraform** for Cloudflare DNS (`infra/terraform/`):
 
-- Hetzner Cloud provider (`hcloud`)
-- Provisions: server, SSH keys, firewall rules, optionally floating IP
-- Terraform state: local file (fine for personal) or Terraform Cloud free tier
-- Config scripts: public in repo (generic, no secrets)
+- Proxied CNAMEs for `hub` and `mcp` to the tunnel
+- Terraform state: local file
 - `terraform.tfvars` with actual values: gitignored locally, stored separately
 
 ---
 
 ## Security
 
-- All traffic over HTTPS (Let's Encrypt via Traefik/Certbot)
+- All traffic over HTTPS (TLS at Cloudflare, Cloudflare Tunnel to Traefik)
 - MCP endpoints protected by existing OAuth 2.0
 - Admin panel protected by session auth (NextAuth.js or custom JWT)
 - PostgreSQL not exposed outside Docker network
-- Firewall: only ports 80, 443, 22 open (Hetzner Cloud Firewall)
-- SSH key-only access, no password auth
+- No inbound ports open to the internet; SSH only from the LAN or a private VPN, key-only
 
 ---
 
 ## Backup
 
-- Daily `pg_dump` → compressed → upload to Hetzner Object Storage (S3-compatible, cheap)
+- Daily `pg_dump` → compressed → upload to AWS S3 (worker job)
 - Retain last 14 daily backups
 - Cron job inside `db` container or a dedicated `backup` container
 
@@ -242,28 +237,26 @@ Manual fallback: run the same `docker compose` commands on the server (see `CLAU
 | `hub.alexiuc.dev`  | Next.js HUB panel       |
 | `mcp.alexiuc.dev`  | Fastify MCP server(s)   |
 
-DNS managed via Cloudflare — subdomains are free, TLS via Traefik + Let's Encrypt.
+DNS managed via Cloudflare — subdomains are free, TLS at Cloudflare.
 
 ---
 
 ## Cost Estimate (Monthly)
 
-| Item                         | Cost              |
-| ---------------------------- | ----------------- |
-| Hetzner CX32 (prod)          | ~€8/month         |
-| Hetzner CAX11 (staging)      | — (same VM) ✅    |
-| Hetzner Object Storage (opt) | ~€1/month (10 GB) |
-| Domain `alexiuc.dev`         | ~€1/month         |
-| GitHub Actions               | Free (public)     |
-| **Total (minimal)**          | **~€9/month**     |
-| **Total (with backups)**     | **~€10/month**    |
+| Item                 | Cost             |
+| -------------------- | ---------------- |
+| Home server (prod)   | electricity only |
+| AWS S3 backups       | ~€1/month        |
+| Domain `alexiuc.dev` | ~€1/month        |
+| GitHub Actions       | Free (public)    |
+| **Total**            | **~€2/month**    |
 
 ---
 
 ## Data Migration
 
 The one-time migration from Google Sheets → PostgreSQL is complete. The Cloudflare Worker
-implementation has been decommissioned. All data now lives in PostgreSQL on the Hetzner VPS.
+implementation has been decommissioned. All data now lives in PostgreSQL on the home server.
 
 ---
 
@@ -274,7 +267,7 @@ implementation has been decommissioned. All data now lives in PostgreSQL on the 
 | 1   | Monorepo vs separate repos | Monorepo ✅                                       |
 | 2   | Infra config location      | Public in this repo, secrets gitignored ✅        |
 | 3   | Deployment trigger         | GitHub Actions ✅                                 |
-| 4   | Staging environment        | Same VM as prod, separate Docker Compose stack ✅ |
+| 4   | Staging environment        | In the CI runner per PR, no hosted staging ✅     |
 | 5   | Database                   | PostgreSQL + Drizzle ORM ✅                       |
 | 6   | Cost ceiling               | ~€9/month (minimal), ~€10/month (with backups) ✅ |
 | 7   | Domain                     | `alexiuc.dev` ✅ registered on Cloudflare         |
