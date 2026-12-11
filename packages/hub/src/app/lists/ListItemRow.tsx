@@ -14,15 +14,18 @@ type ListItemRowProps = {
   onDealWatch?: () => void;
   /** Opens the details editor (shop, link, location…); only for open items. */
   onDetails?: () => void;
+  /** Where a watched item was last found on offer ("Kaufland · 189,90 MDL · 3 Dec"); links to the offer. */
+  lastDeal?: string;
 };
 
 const linkClass = 'text-[var(--accent)] hover:underline';
 
 /**
  * One item: the whole row is the tap target for checking it off; the shop's link / map open from the details line;
- * the info button edits its details, the bell deal alerts; the bin removes it.
+ * the info button edits its details, the bell deal alerts; the bin removes it. A watched item that was found on offer
+ * shows where, last.
  */
-export function ListItemRow({ item, onToggle, onRemove, onDealWatch, onDetails }: ListItemRowProps) {
+export function ListItemRow({ item, onToggle, onRemove, onDealWatch, onDetails, lastDeal }: ListItemRowProps) {
   const { shop, url } = item.metadata;
   const mapUrl = mapsUrlFor(item.metadata.location);
   const hasDetails = Object.keys(item.metadata).length > 0;
@@ -60,6 +63,24 @@ export function ListItemRow({ item, onToggle, onRemove, onDealWatch, onDetails }
                     map
                   </a>
                 </>
+              )}
+            </span>
+          )}
+          {lastDeal && (
+            <span className="block text-[11px] text-[var(--muted)]">
+              Last deal:{' '}
+              {item.lastDeal?.url ? (
+                <a
+                  href={item.lastDeal.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={item.lastDeal.product}
+                  className={linkClass}
+                >
+                  {lastDeal}
+                </a>
+              ) : (
+                <span title={item.lastDeal?.product}>{lastDeal}</span>
               )}
             </span>
           )}

@@ -31,7 +31,7 @@ import {
   ShopListError,
   type MemberList,
 } from './access';
-import { isDealWatched } from './deal-watch';
+import { isDealWatched, lastDealAlerts, type LastDeal } from './deal-watch';
 
 export type ShopListItemView = {
   id: number;
@@ -45,6 +45,8 @@ export type ShopListItemView = {
   dealTerms: string[];
   /** Whether new offers matching dealTerms are emailed (see deal-watch.ts). */
   dealWatched: boolean;
+  /** Watched items only: the newest offer emailed for it (where it was found last); null = none yet. */
+  lastDeal: LastDeal | null;
   /** Extra details (today: shop name, product url, map location). Empty object = none. */
   metadata: ShopListItemMetadata;
   /** Display name or email of who added it; "you" for the viewing user. */
@@ -103,6 +105,9 @@ export async function getShopListItems(
       asc(shopListItems.productGroup),
       asc(shopListItems.createdAt),
     );
+  const kindOf = new Map(lists.map(l => [l.list.id, l.list.kind]));
+  const watchedIds = rows.filter(r => isDealWatched(r.item, kindOf.get(r.item.listId)!)).map(r => r.item.id);
+  const lastDeals = await lastDealAlerts(watchedIds);
   return lists.map(({ list, isDefault }) => ({
     id: list.id,
     name: list.name,
@@ -119,6 +124,7 @@ export async function getShopListItems(
         source: item.source,
         dealTerms: item.dealTerms,
         dealWatched: isDealWatched(item, list.kind),
+        lastDeal: lastDeals.get(item.id) ?? null,
         metadata: item.metadata,
         addedBy: item.addedByUserId === userId ? 'you' : (adderName ?? adderEmail ?? null),
         checked: item.checkedAt !== null,

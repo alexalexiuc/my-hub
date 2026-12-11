@@ -1,7 +1,10 @@
-import type { ShopListItemView } from '@my-hub/shared/services';
-import { normalizeDealTerms } from '@my-hub/shared/utils';
+import type { LastDeal, ShopListItemView } from '@my-hub/shared/services';
+import { formatMoney, normalizeDealTerms } from '@my-hub/shared/utils';
 
 export type ProductGroup = { id: string; label: string };
+
+/** A shop from the deals export, by id. */
+export type DealShop = { id: string; label: string };
 
 export type ItemSection = { id: string | null; label: string; items: ShopListItemView[] };
 
@@ -46,3 +49,15 @@ export function membersLine(owner: string, isOwner: boolean, sharedWith: string[
 
 /** "cârnați, crenvurști,, salam" → ["cârnați", "crenvurști", "salam"]: the server's cleaning of comma-separated words. */
 export const parseDealTerms = (input: string): string[] => normalizeDealTerms(input.split(','));
+
+/**
+ * "Kaufland · 189,90 MDL · 3 Dec": where a watched item was last found on offer. The shop's name comes from the deals
+ * export (a shop no longer in it shows its id as a label).
+ */
+export function lastDealLabel(deal: LastDeal, shops: DealShop[]): string {
+  const shop = shops.find(s => s.id === deal.shop)?.label ?? fallbackGroupLabel(deal.shop);
+  const day = new Date(deal.foundAt)
+    .toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+    .replace(' ', '\u00a0'); // "3 Dec" never splits over two lines
+  return [shop, deal.price === null ? null : formatMoney(deal.price, 'MDL'), day].filter(Boolean).join(' · ');
+}

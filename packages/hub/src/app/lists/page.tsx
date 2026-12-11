@@ -8,7 +8,7 @@ import { ListPicker } from './ListPicker';
 import { ListChecklist } from './ListChecklist';
 import { CreateListModal } from './CreateListModal';
 import { ListSettingsModal } from './ListSettingsModal';
-import type { ProductGroup } from './lists.utils';
+import type { DealShop, ProductGroup } from './lists.utils';
 
 /** Remembers the list last opened on this device, so the phone reopens the shop's list. */
 const SELECTED_KEY = 'lists:selected';
@@ -16,6 +16,7 @@ const SELECTED_KEY = 'lists:selected';
 export default function ListsPage() {
   const [lists, setLists] = useState<ShopListSummary[] | null>(null);
   const [groups, setGroups] = useState<ProductGroup[]>([]);
+  const [shops, setShops] = useState<DealShop[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -23,11 +24,16 @@ export default function ListsPage() {
 
   const load = useCallback(async () => {
     try {
-      const data = await apiFetch<{ lists: ShopListSummary[]; groups: ProductGroup[] }>('/api/lists', {
+      const data = await apiFetch<{
+        lists: ShopListSummary[];
+        groups: ProductGroup[];
+        shops: DealShop[];
+      }>('/api/lists', {
         silentToast: true,
       });
       setLists(data.lists);
       setGroups(data.groups);
+      setShops(data.shops);
       setError(null);
       setSelectedId(current => {
         const ids = data.lists.map(l => l.id);
@@ -84,7 +90,7 @@ export default function ListsPage() {
         <ListPicker lists={lists} selectedId={selectedId} onSelect={select} onSettings={() => setSettingsOpen(true)} />
       )}
 
-      {selected && <ListChecklist key={selected.id} list={selected} groups={groups} onChanged={load} />}
+      {selected && <ListChecklist key={selected.id} list={selected} groups={groups} shops={shops} onChanged={load} />}
 
       {creating && (
         <CreateListModal

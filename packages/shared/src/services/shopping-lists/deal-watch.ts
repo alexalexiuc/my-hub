@@ -15,8 +15,9 @@
  *   pickDealAlerts       — the offers to alert for one item, given its history (pure)
  *   findDealAlerts       — every watched item's new offers, with the members of its list
  *   recordDealAlerts     — remember what was sent, so it is not sent again
+ *   lastDealAlerts       — the newest alerted offer of each item: where it was found last
  */
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
 import { shopDealAlerts, shopListItems, shopListMembers, shopLists } from '../../db/schema/shopping-lists';
 import { ShopListKinds, type ShopListKind } from '../../constants/shopping-lists';
@@ -221,4 +222,31 @@ export async function recordDealAlerts(items: DealAlertItem[]): Promise<number> 
     .onConflictDoNothing()
     .returning({ id: shopDealAlerts.id });
   return rows.length;
+}
+
+/** The newest offer alerted for an item: where it was last found on offer. */
+export type LastDeal = {
+  /** Shop id from the deals export ("kaufland"); the export's shop list has its display name. */
+  shop: string;
+  product: string;
+  price: number | null;
+  url: string | null;
+  /** When the alert went out (ISO). */
+  foundAt: string;
+};
+
+/** The newest alerted offer of each of these items, by item id; items never alerted are missing. */
+export async function lastDealAlerts(itemIds: number[]): Promise<Map<number, LastDeal>> {
+  if (!itemIds.length) return new Map();
+  const rows = await db
+    .selectDistinctOn([shopDealAlerts.itemId])
+    .from(shopDealAlerts)
+    .where(inArray(shopDealAlerts.itemId, itemIds))
+    .orderBy(shopDealAlerts.itemId, desc(shopDealAlerts.createdAt), desc(shopDealAlerts.id));
+  return new Map(
+    rows.map(r => [
+      r.itemId,
+      { shop: r.shop, product: r.product, price: r.price, url: r.url, foundAt: r.createdAt.toISOString() },
+    ]),
+  );
 }

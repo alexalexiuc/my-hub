@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ShopListItemView } from '@my-hub/shared/services';
-import { fallbackGroupLabel, groupOpenItems, membersLine, parseDealTerms } from './lists.utils';
+import { fallbackGroupLabel, groupOpenItems, lastDealLabel, membersLine, parseDealTerms } from './lists.utils';
 
 const item = (id: number, productGroup: string | null, checked = false): ShopListItemView => ({
   id,
@@ -11,6 +11,7 @@ const item = (id: number, productGroup: string | null, checked = false): ShopLis
   source: null,
   dealTerms: [],
   dealWatched: false,
+  lastDeal: null,
   metadata: {},
   addedBy: 'you',
   checked,
@@ -73,5 +74,19 @@ describe('parseDealTerms', () => {
 
   it('is empty for blank input', () => {
     expect(parseDealTerms(' , ')).toEqual([]);
+  });
+});
+
+describe('lastDealLabel', () => {
+  const deal = { shop: 'kaufland', product: 'Gin 0.7l', price: 189.9, url: null, foundAt: '2026-12-03T08:00:00.000Z' };
+
+  it('names the shop from the export, with price and day', () => {
+    expect(lastDealLabel(deal, [{ id: 'kaufland', label: 'Kaufland' }])).toMatch(
+      /^Kaufland · 189[.,]90\s?MDL · 3\u00a0Dec$/,
+    );
+  });
+
+  it('falls back to the shop id and leaves out a missing price', () => {
+    expect(lastDealLabel({ ...deal, shop: 'nr1', price: null }, [])).toBe('Nr1 · 3\u00a0Dec');
   });
 });
