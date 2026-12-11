@@ -11,6 +11,7 @@ const item = (id: number, productGroup: string | null, checked = false): ShopLis
   source: null,
   dealTerms: [],
   dealWatched: false,
+  metadata: {},
   addedBy: 'you',
   checked,
   checkedAt: checked ? '2026-12-04T10:00:00.000Z' : null,

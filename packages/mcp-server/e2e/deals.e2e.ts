@@ -242,6 +242,43 @@ describe('deals — shopping lists', () => {
     await ok('shopping_list_update_items', { itemIds: [sausages.id], action: 'remove' });
   });
 
+  it('keeps item details: metadata on add, merged by details, cleared by null', async () => {
+    type Item = { id: number; text: string; metadata: Record<string, string> };
+    const item = async (text: string) =>
+      ((await ok<{ items: { items: Item[] }[] }>('shopping_list_get', { list: listA })).items[0]?.items ?? []).find(
+        i => i.text === text,
+      )!;
+
+    await ok('shopping_list_add', {
+      list: listA,
+      items: [{ text: 'Drill', metadata: { shop: ' Emag ', url: 'https://www.emag.md/drill' } }],
+    });
+    const drill = await item('Drill');
+    expect(drill.metadata).toEqual({ shop: 'Emag', url: 'https://www.emag.md/drill' });
+
+    await ok('shopping_list_update_items', {
+      itemIds: [drill.id],
+      action: 'details',
+      metadata: { url: null, location: '47.0105, 28.8638' },
+    });
+    expect((await item('Drill')).metadata).toEqual({ shop: 'Emag', location: '47.0105, 28.8638' });
+
+    // same open text again merges, keeping the rest
+    await ok('shopping_list_add', { list: listA, items: [{ text: 'drill', metadata: { shop: 'Bricostore' } }] });
+    expect((await item('Drill')).metadata).toEqual({ shop: 'Bricostore', location: '47.0105, 28.8638' });
+
+    const badUrl = await call('shopping_list_update_items', {
+      itemIds: [drill.id],
+      action: 'details',
+      metadata: { url: 'ftp://x' },
+    });
+    expect(badUrl.isError).toBe(true);
+    const empty = await call('shopping_list_update_items', { itemIds: [drill.id], action: 'details' });
+    expect(empty.isError).toBe(true);
+
+    await ok('shopping_list_update_items', { itemIds: [drill.id], action: 'remove' });
+  });
+
   it('checks off, moves and clears items', async () => {
     const got = await ok<{ items: { items: { id: number; text: string }[] }[] }>('shopping_list_get', { list: listA });
     const milk = got.items[0]?.items.find(i => i.text === 'Milk');

@@ -7,6 +7,7 @@ import { Button, Card, Collapsible } from '@/components';
 import { apiFetch } from '@/lib/utils';
 import { AddItemForm } from './AddItemForm';
 import { DealWatchModal } from './DealWatchModal';
+import { ItemDetailsModal } from './ItemDetailsModal';
 import { ListItemRow } from './ListItemRow';
 import { groupOpenItems, type ProductGroup } from './lists.utils';
 
@@ -26,6 +27,7 @@ export function ListChecklist({ list, groups, onChanged }: ListChecklistProps) {
   const [error, setError] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
   const [watching, setWatching] = useState<ShopListItemView | null>(null);
+  const [editing, setEditing] = useState<ShopListItemView | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -123,6 +125,7 @@ export function ListChecklist({ list, groups, onChanged }: ListChecklistProps) {
                 onToggle={() => update(item, 'check')}
                 onRemove={() => update(item, 'remove')}
                 onDealWatch={isShopping ? () => setWatching(item) : undefined}
+                onDetails={() => setEditing(item)}
               />
             ))}
           </ul>
@@ -150,6 +153,17 @@ export function ListChecklist({ list, groups, onChanged }: ListChecklistProps) {
             ))}
           </ul>
         </Collapsible>
+      )}
+
+      {editing && (
+        <ItemDetailsModal
+          item={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            void load();
+          }}
+        />
       )}
 
       {watching && (

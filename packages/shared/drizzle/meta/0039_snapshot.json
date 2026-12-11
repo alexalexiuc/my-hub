@@ -1,5 +1,5 @@
 {
-  "id": "53641e9a-29b1-45af-852a-8654fe060ca2",
+  "id": "406e1de5-c96d-49bd-b758-4e9dda2cab90",
   "prevId": "8ba5369f-6abc-4ddd-a058-904a49dc85fa",
   "version": "7",
   "dialect": "postgresql",
@@ -5479,12 +5479,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "refund_of_transaction_id": {
-          "name": "refund_of_transaction_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "import_batch_id": {
           "name": "import_batch_id",
           "type": "uuid",
@@ -5542,21 +5536,6 @@
           "columns": [
             {
               "expression": "to_account_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "idx_finance_txns_refund_of": {
-          "name": "idx_finance_txns_refund_of",
-          "columns": [
-            {
-              "expression": "refund_of_transaction_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -5811,19 +5790,6 @@
             "id"
           ],
           "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "finance_transactions_refund_of_transaction_id_finance_transactions_id_fk": {
-          "name": "finance_transactions_refund_of_transaction_id_finance_transactions_id_fk",
-          "tableFrom": "finance_transactions",
-          "tableTo": "finance_transactions",
-          "columnsFrom": [
-            "refund_of_transaction_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
           "onUpdate": "no action"
         },
         "finance_transactions_import_batch_id_finance_import_batches_id_fk": {
@@ -6674,6 +6640,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": true
+        },
+        "metadata": {
+          "name": "metadata",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
         },
         "added_by_user_id": {
           "name": "added_by_user_id",

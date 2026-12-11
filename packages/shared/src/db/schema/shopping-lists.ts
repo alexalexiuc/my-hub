@@ -3,6 +3,7 @@ import {
   boolean,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   serial,
@@ -11,7 +12,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import type { ShopListKind } from '../../constants/shopping-lists';
+import type { ShopListItemMetadata, ShopListKind } from '../../constants/shopping-lists';
 import { numericCasted } from './numeric-casted';
 import { users } from './users';
 
@@ -86,6 +87,8 @@ export const shopListItems = pgTable(
       .default(sql`'{}'::text[]`),
     /** Deal watching switch, set on creation: on for items added directly, off for items from a source (a menu). */
     dealWatch: boolean('deal_watch').notNull().default(true),
+    /** Extra item details, open-ended JSON (see ShopListItemMetadata): today shop name, product url, map location. */
+    metadata: jsonb('metadata').$type<ShopListItemMetadata>().notNull().default({}),
     addedByUserId: uuid('added_by_user_id').references(() => users.id, { onDelete: 'set null' }),
     checkedAt: timestamp('checked_at'),
     checkedByUserId: uuid('checked_by_user_id').references(() => users.id, { onDelete: 'set null' }),
