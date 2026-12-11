@@ -17,7 +17,7 @@ import { GetDiscountsSchema, getDiscountsTool, ManageProgramsSchema, manageProgr
 // the shop names. Clients that defer tools only see names + descriptions until they search.
 const KEYWORDS =
   'Supermarket grocery deals for a shopping list in Moldova (Kaufland, Linella, Local, Metro, Nr1, Bonus, ' +
-  'Alcomarket, Zolușca, Casa Curată).';
+  'Alcomarket, Zolușca, Casa Curată, Foxi).';
 
 // Shopping-list tools: the words people use for a list (shopping list, groceries, to-buy, chores, todo).
 const LIST_KEYWORDS = 'Shopping list, grocery list, to-buy / chores list (personal or shared with family).';
