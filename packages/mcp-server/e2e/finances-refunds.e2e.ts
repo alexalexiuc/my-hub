@@ -3,10 +3,6 @@ import { getE2eEnv } from './helpers/env.js';
 import { generateToken } from './helpers/token.js';
 import { createMcpClient, parseToolResult, type McpClient } from './helpers/mcp-client.js';
 
-interface ListContextResult {
-  accounts: Array<{ id: number; currency: string }>;
-}
-
 interface AddTransactionsResult {
   results: Array<{ transactionId?: number; reportingAmount?: number; error?: string }>;
 }
@@ -74,10 +70,13 @@ describe('finances — refunds', () => {
   beforeAll(async () => {
     const { baseUrl } = getE2eEnv();
     client = await createMcpClient(baseUrl, '/finances/mcp', await generateToken());
-    const context = parseToolResult<ListContextResult>(
-      await client.callTool({ name: 'finances_list_context', arguments: {} }),
+    const account = parseToolResult<{ id: number }>(
+      await client.callTool({
+        name: 'finances_upsert_account',
+        arguments: { name: `[e2e:${runId}] Refund test`, type: 'cash', currency: 'MDL' },
+      }),
     );
-    accountId = context.accounts[0]?.id;
+    accountId = account.id;
     const category = parseToolResult<{ id: number }>(
       await client.callTool({
         name: 'finances_upsert_category',
@@ -92,15 +91,11 @@ describe('finances — refunds', () => {
     for (const transactionId of [...createdIds].reverse()) {
       await client.callTool({ name: 'finances_delete_transaction', arguments: { transactionId } });
     }
+    await client.callTool({ name: 'finances_upsert_account', arguments: { id: accountId, archived: true } });
     await client.close();
   });
 
   it('nets linked refunds from the expense, in its category and month, and leaves them out of income', async () => {
-    if (!accountId) {
-      console.log('No accounts found, skipping test');
-      return;
-    }
-
     const [expense] = await add([
       {
         type: 'expense',
@@ -154,8 +149,6 @@ describe('finances — refunds', () => {
   });
 
   it('rejects invalid links and protects an expense that has refunds', async () => {
-    if (!accountId) return;
-
     const [expense] = await add([{ type: 'expense', amount: 10, date: expenseDate, categoryId, notes: 'protected' }]);
     const expenseId = expense!.transactionId!;
 
