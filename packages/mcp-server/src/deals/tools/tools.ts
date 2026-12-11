@@ -31,11 +31,13 @@ const LIST_ADD_DESCRIPTION =
   `${LIST_KEYWORDS} Add items. Pick the list from the user's words and each list's description ` +
   '(shopping_list_get); with no clear match omit list and the default list is used. Set productGroup (a deals ' +
   'group id like "dairy") on grocery items so the checklist follows the shop layout. Adding an item already open ' +
-  'on the list updates it instead of duplicating. Say which list each item went to.';
+  'on the list updates it instead of duplicating. When the user says where to buy it (a shop, a product link, a ' +
+  'map pin or coordinates), put that in metadata. Say which list each item went to.';
 
 const LIST_UPDATE_DESCRIPTION =
   `${LIST_KEYWORDS} Check off items the user bought or did (also when you learn of a purchase, e.g. from a ` +
-  'receipt or a finances transaction), uncheck, remove, or move them to another list. Ids from shopping_list_get.';
+  'receipt or a finances transaction), uncheck, remove, move them to another list, or set where to buy them ' +
+  '(details: shop, product url, map location). Ids from shopping_list_get.';
 
 const LIST_MANAGE_DESCRIPTION =
   `${LIST_KEYWORDS} Create, rename / re-describe, delete lists; set the user's default list; share a list with ` +

@@ -18,3 +18,4 @@ export * from './errors';
 export * from './holidays-md';
 export * from './measurements';
 export * from './deal-terms';
+export * from './item-metadata';

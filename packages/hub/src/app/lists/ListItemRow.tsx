@@ -2,7 +2,8 @@
 
 import type { ShopListItemView } from '@my-hub/shared/services';
 import { Checkbox } from '@/components';
-import { BellOutlineIcon, TrashOutlineIcon } from '@/components/icons';
+import { mapsUrlFor } from '@my-hub/shared/utils';
+import { BellOutlineIcon, PinIcon, TrashOutlineIcon } from '@/components/icons';
 import { cn } from '@/lib/utils';
 
 type ListItemRowProps = {
@@ -11,11 +12,22 @@ type ListItemRowProps = {
   onRemove: () => void;
   /** Opens the deal-alert editor; only for open items on shopping lists. */
   onDealWatch?: () => void;
+  /** Opens the where-to-buy editor (shop, link, location); only for open items. */
+  onDetails?: () => void;
 };
 
-/** One item: the whole row is the tap target for checking it off; the bell edits deal alerts; the bin removes it. */
-export function ListItemRow({ item, onToggle, onRemove, onDealWatch }: ListItemRowProps) {
+const linkClass = 'text-[var(--accent)] hover:underline';
+
+/**
+ * One item: the whole row is the tap target for checking it off; the shop's link / map open from the details line;
+ * the pin edits where to buy it, the bell deal alerts; the bin removes it.
+ */
+export function ListItemRow({ item, onToggle, onRemove, onDealWatch, onDetails }: ListItemRowProps) {
+  const { shop, url } = item.metadata;
+  const mapUrl = mapsUrlFor(item.metadata.location);
+  const hasWhere = Boolean(shop || url || mapUrl);
   const details = [
+    shop,
     item.note,
     item.source?.startsWith('weekly-menu:') ? 'from the weekly menu' : null,
     item.addedBy && item.addedBy !== 'you' ? `added by ${item.addedBy}` : null,
@@ -30,11 +42,43 @@ export function ListItemRow({ item, onToggle, onRemove, onDealWatch }: ListItemR
             {item.text}
           </span>
           {item.quantity && <span className="ml-1.5 text-xs text-[var(--muted)]">{item.quantity}</span>}
-          {details.length > 0 && (
-            <span className="block truncate text-[11px] text-[var(--subtle)]">{details.join(' · ')}</span>
+          {(details.length > 0 || url || mapUrl) && (
+            <span className="block truncate text-[11px] text-[var(--subtle)]">
+              {details.join(' · ')}
+              {url && (
+                <>
+                  {details.length > 0 && ' · '}
+                  <a href={url} target="_blank" rel="noopener noreferrer" className={linkClass}>
+                    link
+                  </a>
+                </>
+              )}
+              {mapUrl && (
+                <>
+                  {(details.length > 0 || url) && ' · '}
+                  <a href={mapUrl} target="_blank" rel="noopener noreferrer" className={linkClass}>
+                    map
+                  </a>
+                </>
+              )}
+            </span>
           )}
         </span>
       </label>
+      {onDetails && (
+        <button
+          type="button"
+          onClick={onDetails}
+          aria-label={`Where to buy ${item.text}`}
+          title={hasWhere ? 'Edit where to buy it' : 'Add where to buy it'}
+          className={cn(
+            'flex size-8 shrink-0 items-center justify-center rounded-md transition-colors hover:text-[var(--accent)]',
+            hasWhere ? 'text-[var(--accent)]' : 'text-[var(--subtle)]',
+          )}
+        >
+          <PinIcon className="size-3.5" />
+        </button>
+      )}
       {onDealWatch && (
         <button
           type="button"
