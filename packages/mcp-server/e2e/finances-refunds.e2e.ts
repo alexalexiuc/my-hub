@@ -73,7 +73,7 @@ describe('finances — refunds', () => {
     const account = parseToolResult<{ id: number }>(
       await client.callTool({
         name: 'finances_upsert_account',
-        arguments: { name: `[e2e:${runId}] Refund test`, type: 'cash', currency: 'MDL' },
+        arguments: { name: `[e2e:${runId}] Refund test`, type: 'cash', currency: 'EUR' },
       }),
     );
     accountId = account.id;
