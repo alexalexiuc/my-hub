@@ -17,7 +17,7 @@ type ItemDetailsModalProps = {
   onSaved: () => void;
 };
 
-/** Where to buy one item: the shop, a product link for online shops, a map location for physical ones. */
+/** Details of one item (its metadata): the shop, a product link for online items, a map location for physical ones. */
 export function ItemDetailsModal({ item, onClose, onSaved }: ItemDetailsModalProps) {
   const [shop, setShop] = useState(item.metadata.shop ?? '');
   const [url, setUrl] = useState(item.metadata.url ?? '');
@@ -45,7 +45,7 @@ export function ItemDetailsModal({ item, onClose, onSaved }: ItemDetailsModalPro
 
   return (
     <Modal
-      title={`Where to buy: ${item.text}`}
+      title={`Details: ${item.text}`}
       onClose={onClose}
       onSubmit={() => void submit()}
       submitLabel="Save"

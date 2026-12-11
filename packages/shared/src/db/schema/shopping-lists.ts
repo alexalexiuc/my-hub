@@ -87,7 +87,7 @@ export const shopListItems = pgTable(
       .default(sql`'{}'::text[]`),
     /** Deal watching switch, set on creation: on for items added directly, off for items from a source (a menu). */
     dealWatch: boolean('deal_watch').notNull().default(true),
-    /** Where to buy it: shop name, product url, map location (see ShopListItemMetadata). */
+    /** Extra item details, open-ended JSON (see ShopListItemMetadata): today shop name, product url, map location. */
     metadata: jsonb('metadata').$type<ShopListItemMetadata>().notNull().default({}),
     addedByUserId: uuid('added_by_user_id').references(() => users.id, { onDelete: 'set null' }),
     checkedAt: timestamp('checked_at'),

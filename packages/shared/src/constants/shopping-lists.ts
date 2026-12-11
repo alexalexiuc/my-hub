@@ -17,8 +17,8 @@ export const SHOP_LIST_FIRST_NAME = 'Groceries';
 export const SHOP_LIST_FIRST_DESCRIPTION = 'Food, drinks and household consumables from supermarkets.';
 
 /**
- * Where an item can be bought, kept in the item's `metadata` JSONB. All optional: an online product has a `url`, a
- * shop on the map a `location`. Add new keys here; old rows simply lack them.
+ * Extra details on an item, kept in its `metadata` JSONB. All optional; today where to get it: an online product has a
+ * `url`, a shop on the map a `location`. Add new keys here (and to ShopListItemMetadataKeys); old rows simply lack them.
  */
 export type ShopListItemMetadata = {
   /** Shop name, e.g. "Kaufland Botanica", "Emag". */

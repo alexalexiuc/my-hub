@@ -84,7 +84,7 @@ const metadata = z
       ),
   })
   .describe(
-    'Where to buy it, when the user says (all optional): shop, url for an online product, location for a ' +
+    'Extra item details, when the user gives them (all optional): shop, url for an online product, location for a ' +
       'physical shop. Merged into what the item has; null or "" clears a field.',
   );
 
@@ -170,7 +170,7 @@ export const UpdateItemsSchema = z.object({
     .describe(
       'check = bought / done; remove = delete by mistake; move = to another list (toList); watch / unwatch = ' +
         'switch deal alerts on / off (watch needs dealTerms unless the item already has them); details = set ' +
-        'where to buy it (metadata).',
+        'its details (metadata).',
     ),
   toList: listRef.optional().describe('Target list for move.'),
   dealTerms: dealTerms.optional().describe("watch: the catalogue words to match (replaces the item's words)."),

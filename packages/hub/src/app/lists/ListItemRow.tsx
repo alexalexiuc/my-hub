@@ -3,7 +3,7 @@
 import type { ShopListItemView } from '@my-hub/shared/services';
 import { Checkbox } from '@/components';
 import { mapsUrlFor } from '@my-hub/shared/utils';
-import { BellOutlineIcon, PinIcon, TrashOutlineIcon } from '@/components/icons';
+import { BellOutlineIcon, InfoCircleIcon, TrashOutlineIcon } from '@/components/icons';
 import { cn } from '@/lib/utils';
 
 type ListItemRowProps = {
@@ -12,7 +12,7 @@ type ListItemRowProps = {
   onRemove: () => void;
   /** Opens the deal-alert editor; only for open items on shopping lists. */
   onDealWatch?: () => void;
-  /** Opens the where-to-buy editor (shop, link, location); only for open items. */
+  /** Opens the details editor (shop, link, location…); only for open items. */
   onDetails?: () => void;
 };
 
@@ -20,12 +20,12 @@ const linkClass = 'text-[var(--accent)] hover:underline';
 
 /**
  * One item: the whole row is the tap target for checking it off; the shop's link / map open from the details line;
- * the pin edits where to buy it, the bell deal alerts; the bin removes it.
+ * the info button edits its details, the bell deal alerts; the bin removes it.
  */
 export function ListItemRow({ item, onToggle, onRemove, onDealWatch, onDetails }: ListItemRowProps) {
   const { shop, url } = item.metadata;
   const mapUrl = mapsUrlFor(item.metadata.location);
-  const hasWhere = Boolean(shop || url || mapUrl);
+  const hasDetails = Object.keys(item.metadata).length > 0;
   const details = [
     shop,
     item.note,
@@ -69,14 +69,14 @@ export function ListItemRow({ item, onToggle, onRemove, onDealWatch, onDetails }
         <button
           type="button"
           onClick={onDetails}
-          aria-label={`Where to buy ${item.text}`}
-          title={hasWhere ? 'Edit where to buy it' : 'Add where to buy it'}
+          aria-label={`Details of ${item.text}`}
+          title={hasDetails ? 'Edit details' : 'Add details'}
           className={cn(
             'flex size-8 shrink-0 items-center justify-center rounded-md transition-colors hover:text-[var(--accent)]',
-            hasWhere ? 'text-[var(--accent)]' : 'text-[var(--subtle)]',
+            hasDetails ? 'text-[var(--accent)]' : 'text-[var(--subtle)]',
           )}
         >
-          <PinIcon className="size-3.5" />
+          <InfoCircleIcon className="size-3.5" />
         </button>
       )}
       {onDealWatch && (

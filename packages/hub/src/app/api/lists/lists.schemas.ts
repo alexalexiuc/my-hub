@@ -35,7 +35,7 @@ export const ListActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('unshare'), email: z.string().trim().email().max(200) }),
 ]);
 
-/** Where to buy an item; null or "" clears a field, a field left out stays. */
+/** Item details (metadata); null or "" clears a field, a field left out stays. */
 const ItemMetadataSchema = z.object({
   shop: z.string().trim().max(SHOP_LIST_ITEM_SHOP_MAX_LENGTH).nullish(),
   url: z

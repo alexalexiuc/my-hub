@@ -242,7 +242,7 @@ describe('deals — shopping lists', () => {
     await ok('shopping_list_update_items', { itemIds: [sausages.id], action: 'remove' });
   });
 
-  it('keeps where to buy an item: metadata on add, merged by details, cleared by null', async () => {
+  it('keeps item details: metadata on add, merged by details, cleared by null', async () => {
     type Item = { id: number; text: string; metadata: Record<string, string> };
     const item = async (text: string) =>
       ((await ok<{ items: { items: Item[] }[] }>('shopping_list_get', { list: listA })).items[0]?.items ?? []).find(

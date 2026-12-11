@@ -1,5 +1,5 @@
 /**
- * Shopping list item metadata (where to buy it).
+ * Shopping list item metadata (extra details: shop, url, location…).
  *
  * Named exports:
  * - `mergeItemMetadata(current, patch)` — apply a patch to an item's metadata; blank or null clears a key

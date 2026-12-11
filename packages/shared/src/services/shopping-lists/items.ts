@@ -45,7 +45,7 @@ export type ShopListItemView = {
   dealTerms: string[];
   /** Whether new offers matching dealTerms are emailed (see deal-watch.ts). */
   dealWatched: boolean;
-  /** Where to buy it: shop name, product url, map location. Empty object = none. */
+  /** Extra details (today: shop name, product url, map location). Empty object = none. */
   metadata: ShopListItemMetadata;
   /** Display name or email of who added it; "you" for the viewing user. */
   addedBy: string | null;
