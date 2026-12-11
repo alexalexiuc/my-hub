@@ -9,7 +9,7 @@ A self-hosted personal MCP (Model Context Protocol) hub that gives Claude AI age
 - **Calories** — log meals, track macros, set weight goals, record body measurements, and get AI-driven progress analysis over rolling 7 or 30-day windows
 - **Travel** — plan trips, bookings, places, checklists and companions
 - **Finances** — accounts, transactions, budgets, net worth and portfolios
-- **Shopping & Deals MD** — shopping and chores lists (personal or shared with family) plus current supermarket catalogue promotions in Moldova (Kaufland, Linella, Local, Metro, Nr1, Bonus, Alcomarket, Zolușca, Casa Curată)
+- **Shopping & Deals MD** — shopping and chores lists (personal or shared with family) plus current supermarket catalogue promotions in Moldova (Kaufland, Linella, Local, Metro, Nr1, Bonus, Alcomarket, Zolușca, Casa Curată, Foxi)
 
 Claude (or any MCP-compatible client) connects to the hub, authenticates via OAuth 2.1 + PKCE, and can then call tools and read resources to answer questions like _"how are my calories this week?"_ or _"add milk to my shopping list"_.
 
