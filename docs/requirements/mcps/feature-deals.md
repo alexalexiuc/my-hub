@@ -86,6 +86,12 @@ is the gatherer, and its notification is the deal alerts.
 - **Items carry a deals product group** on shopping lists, so the checklist follows the shop layout and a later deal
   watch can look in the right group. Task lists keep no group.
 - **Same open text updates, not duplicates.** Adding "milk" when "Milk" is still open updates its quantity / note.
+- **Item details live in one open-ended `metadata` JSONB per item** (today `shop`, `url`, `location`, all optional),
+  so new keys need no migration; anything lists get sorted or filtered by (a due date) becomes a real column. `url` is
+  an online product page (http/https only). `location` is kept as the user gave it (coordinates,
+  `geo:` URI, Plus Code, a Google / Apple Maps / Waze / OSM link, or an address) and only turned into a map link when
+  shown (`mapsUrlFor`). _Rejected:_ mandatory lat/lng columns, because map apps share short links and Plus Codes that
+  can't be resolved offline. Patches merge: a key left out stays, `null` or "" clears it.
 - **The Calories weekly-menu groceries live on these lists:** one list model for the week's shop. They go to the
   user's default shopping list and carry `source` = `weekly-menu:<menuId>`, so re-planning replaces only that
   menu's unbought items and deleting the menu removes them. Bought items stay until checked items are cleared.

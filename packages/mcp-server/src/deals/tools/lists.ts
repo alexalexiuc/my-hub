@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import {
   SHOP_LIST_DEAL_TERM_MAX_LENGTH,
+  SHOP_LIST_ITEM_LOCATION_MAX_LENGTH,
+  SHOP_LIST_ITEM_SHOP_MAX_LENGTH,
+  SHOP_LIST_ITEM_URL_MAX_LENGTH,
   SHOP_LIST_MAX_DEAL_TERMS,
   SHOP_LIST_MAX_ITEMS_PER_CALL,
   ShopListKindValues,
@@ -51,6 +54,38 @@ const dealTerms = z
       '(specific enough that wipes or other products do not match). The user is emailed when a new catalogue ' +
       'has it on offer (once per catalogue, again only when cheaper). Give them for grocery and household items ' +
       'worth waiting for a promotion; [] stops alerts.',
+  );
+
+const metadata = z
+  .object({
+    shop: z
+      .string()
+      .trim()
+      .max(SHOP_LIST_ITEM_SHOP_MAX_LENGTH)
+      .nullish()
+      .describe('Shop name, e.g. "Emag", "Kaufland Botanica".'),
+    url: z
+      .string()
+      .trim()
+      .max(SHOP_LIST_ITEM_URL_MAX_LENGTH)
+      .url()
+      .regex(/^https?:\/\//i, 'http(s) links only')
+      .or(z.literal(''))
+      .nullish()
+      .describe('Product page, when it is bought online.'),
+    location: z
+      .string()
+      .trim()
+      .max(SHOP_LIST_ITEM_LOCATION_MAX_LENGTH)
+      .nullish()
+      .describe(
+        'Where the shop is, as the user gives it: "47.0105, 28.8638", a Plus Code ("8GR4+2X Chișinău"), a ' +
+          'maps.app.goo.gl / Apple Maps / Waze link, or an address. Keep it as given; do not convert.',
+      ),
+  })
+  .describe(
+    'Extra item details, when the user gives them (all optional): shop, url for an online product, location for a ' +
+      'physical shop. Merged into what the item has; null or "" clears a field.',
   );
 
 // ---- shopping_list_get ----------------------------------------------------------
@@ -107,6 +142,7 @@ export const AddItemsSchema = z.object({
           .optional()
           .describe('Deals product group id (from grocery_deals_get_overview), e.g. "dairy". Shopping lists only.'),
         dealTerms: dealTerms.optional(),
+        metadata: metadata.optional(),
         list: listRef.optional().describe("This item's list, when items of one call go to different lists."),
       }),
     )
@@ -130,13 +166,15 @@ export const addItemsTool: ToolHandler<typeof AddItemsSchema.shape> = async (inp
 export const UpdateItemsSchema = z.object({
   itemIds: z.array(z.number().int().positive()).min(1).max(100).describe('Item ids from shopping_list_get.'),
   action: z
-    .enum(['check', 'uncheck', 'remove', 'move', 'watch', 'unwatch'])
+    .enum(['check', 'uncheck', 'remove', 'move', 'watch', 'unwatch', 'details'])
     .describe(
       'check = bought / done; remove = delete by mistake; move = to another list (toList); watch / unwatch = ' +
-        'switch deal alerts on / off (watch needs dealTerms unless the item already has them).',
+        'switch deal alerts on / off (watch needs dealTerms unless the item already has them); details = set ' +
+        'its details (metadata).',
     ),
   toList: listRef.optional().describe('Target list for move.'),
   dealTerms: dealTerms.optional().describe("watch: the catalogue words to match (replaces the item's words)."),
+  metadata: metadata.optional().describe('details: shop / url / location, merged into each item; null or "" clears.'),
 });
 
 export const updateItemsTool: ToolHandler<typeof UpdateItemsSchema.shape> = async (input, { userId }) =>

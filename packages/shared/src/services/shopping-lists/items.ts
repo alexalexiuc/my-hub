@@ -5,7 +5,7 @@
  *   ShopListItemView           — an item as returned to Claude / the Hub
  *   getShopListItems           — items of one list or of all the user's lists, open first, by product group
  *   addShopListItems           — add items, each to a named list or the user's default; same open text = update
- *   updateShopListItems        — check, uncheck, remove, move items by id, or switch their deal watching
+ *   updateShopListItems        — check, uncheck, remove, move items by id, switch their deal watching, set details
  *   clearCheckedShopListItems  — delete the checked items of a list
  *
  * Any member of a list can do all of this. A user's first add, with no lists at all, creates their first list.
@@ -19,9 +19,10 @@ import {
   SHOP_LIST_FIRST_NAME,
   SHOP_LIST_MAX_ITEMS_PER_CALL,
   ShopListKinds,
+  type ShopListItemMetadata,
   type ShopListKind,
 } from '../../constants/shopping-lists';
-import { normalizeDealTerms, omitUndefined } from '../../utils';
+import { mergeItemMetadata, normalizeDealTerms, omitUndefined, type ShopListItemMetadataPatch } from '../../utils';
 import {
   createShopList,
   requireShopList,
@@ -44,6 +45,8 @@ export type ShopListItemView = {
   dealTerms: string[];
   /** Whether new offers matching dealTerms are emailed (see deal-watch.ts). */
   dealWatched: boolean;
+  /** Extra details (today: shop name, product url, map location). Empty object = none. */
+  metadata: ShopListItemMetadata;
   /** Display name or email of who added it; "you" for the viewing user. */
   addedBy: string | null;
   checked: boolean;
@@ -64,6 +67,8 @@ type NewItem = {
   note?: string | null;
   productGroup?: string | null;
   dealTerms?: string[];
+  /** Merged into the item's metadata; null / blank clears a key. */
+  metadata?: ShopListItemMetadataPatch;
   list?: string | null;
 };
 
@@ -114,6 +119,7 @@ export async function getShopListItems(
         source: item.source,
         dealTerms: item.dealTerms,
         dealWatched: isDealWatched(item, list.kind),
+        metadata: item.metadata,
         addedBy: item.addedByUserId === userId ? 'you' : (adderName ?? adderEmail ?? null),
         checked: item.checkedAt !== null,
         checkedAt: item.checkedAt?.toISOString() ?? null,
@@ -124,7 +130,7 @@ export async function getShopListItems(
 /**
  * Adds items. Each goes to its own `list`, else the call's `list`, else the user's default list. A user with no lists
  * at all gets a first "Groceries" list as default. An item whose text matches an open item on the same list
- * (case-insensitive) updates that item's quantity / note / group / deal words instead of adding a duplicate. Deal
+ * (case-insensitive) updates that item's quantity / note / group / deal words / metadata instead of adding a duplicate. Deal
  * words are kept on shopping lists only.
  */
 export async function addShopListItems(
@@ -167,7 +173,7 @@ export async function addShopListItems(
       const shopping = list.kind === ShopListKinds.Shopping;
       const dealTerms = item.dealTerms === undefined || !shopping ? undefined : normalizeDealTerms(item.dealTerms);
       const [existing] = await tx
-        .select({ id: shopListItems.id })
+        .select({ id: shopListItems.id, metadata: shopListItems.metadata })
         .from(shopListItems)
         .where(
           and(
@@ -185,6 +191,7 @@ export async function addShopListItems(
               note: item.note,
               productGroup: item.productGroup === undefined ? undefined : normGroup(item.productGroup),
               dealTerms,
+              metadata: item.metadata === undefined ? undefined : mergeItemMetadata(existing.metadata, item.metadata),
               updatedAt: new Date(),
             }),
           )
@@ -201,6 +208,7 @@ export async function addShopListItems(
           note: item.note?.trim() || null,
           productGroup: shopping ? normGroup(item.productGroup) : null,
           dealTerms: dealTerms ?? [],
+          metadata: mergeItemMetadata({}, item.metadata),
           addedByUserId: userId,
         })
         .returning({ id: shopListItems.id });
@@ -221,6 +229,7 @@ async function memberItems(userId: string, ids: number[]) {
           text: shopListItems.text,
           listId: shopListItems.listId,
           dealTerms: shopListItems.dealTerms,
+          metadata: shopListItems.metadata,
         })
         .from(shopListItems)
         .where(and(inArray(shopListItems.id, ids), inArray(shopListItems.listId, listIds)))
@@ -228,16 +237,23 @@ async function memberItems(userId: string, ids: number[]) {
   return { rows, notFound: ids.filter(id => !rows.some(r => r.id === id)) };
 }
 
-type ShopListItemAction = 'check' | 'uncheck' | 'remove' | 'move' | 'watch' | 'unwatch';
+type ShopListItemAction = 'check' | 'uncheck' | 'remove' | 'move' | 'watch' | 'unwatch' | 'details';
 
 /**
  * Checks off (bought / done), unchecks, removes or moves items by id. Moving needs `toList`; a moved item keeps its
  * text and quantity. `watch` switches deal alerts on, setting `dealTerms` when given (needed when the item has none);
- * `unwatch` switches them off and keeps the words. Ids not on any of the user's lists are returned in `notFound`.
+ * `unwatch` switches them off and keeps the words. `details` merges `metadata` (shop, url, location) into each item's;
+ * null / blank clears a key. Ids not on any of the user's lists are returned in `notFound`.
  */
 export async function updateShopListItems(
   userId: string,
-  input: { itemIds: number[]; action: ShopListItemAction; toList?: string | null; dealTerms?: string[] },
+  input: {
+    itemIds: number[];
+    action: ShopListItemAction;
+    toList?: string | null;
+    dealTerms?: string[];
+    metadata?: ShopListItemMetadataPatch;
+  },
 ): Promise<{ action: string; items: { id: number; text: string }[]; notFound: number[]; toList: string | null }> {
   const ids = [...new Set(input.itemIds)];
   if (!ids.length) throw new ShopListError('No item ids given.');
@@ -257,6 +273,17 @@ export async function updateShopListItems(
         .where(inArray(shopListItems.id, found));
     } else if (input.action === 'remove') {
       await db.delete(shopListItems).where(inArray(shopListItems.id, found));
+    } else if (input.action === 'details') {
+      const patch = input.metadata;
+      if (!patch || !Object.keys(patch).length) throw new ShopListError('Setting details needs metadata.');
+      await db.transaction(async tx => {
+        for (const r of rows) {
+          await tx
+            .update(shopListItems)
+            .set({ metadata: mergeItemMetadata(r.metadata, patch), updatedAt: new Date() })
+            .where(eq(shopListItems.id, r.id));
+        }
+      });
     } else if (input.action === 'watch' || input.action === 'unwatch') {
       const dealTerms = input.dealTerms === undefined ? undefined : normalizeDealTerms(input.dealTerms);
       if (input.action === 'watch' && !dealTerms?.length && rows.some(r => !r.dealTerms.length)) {
