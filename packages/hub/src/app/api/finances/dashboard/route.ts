@@ -77,18 +77,21 @@ export const GET = route({ query: DashboardQuerySchema, response: dashboardRespo
     getAccounts(user.id, budgetId),
     getCategories(user.id, budgetId),
     getTransactions(user.id, budgetId, {
+      netRefunds: true,
       type: TransactionTypes.Expense,
       fromDate: monthStart,
       toDate,
       limit: 2000,
     }),
     getTransactions(user.id, budgetId, {
+      netRefunds: true,
       type: TransactionTypes.Income,
       fromDate: monthStart,
       toDate,
       limit: 2000,
     }),
     getTransactions(user.id, budgetId, {
+      netRefunds: true,
       type: TransactionTypes.Transfer,
       fromDate: monthStart,
       toDate,
@@ -97,12 +100,14 @@ export const GET = route({ query: DashboardQuerySchema, response: dashboardRespo
     getTransactionListItems(user.id, budgetId, { limit: 5, fromDate: monthStart, toDate }),
     getAvailableBalanceBreakdown(user.id, budgetId),
     getTransactions(user.id, budgetId, {
+      netRefunds: true,
       type: TransactionTypes.Expense,
       fromDate: prevMonthStart,
       toDate: prevMonthEnd,
       limit: 2000,
     }),
     getTransactions(user.id, budgetId, {
+      netRefunds: true,
       type: TransactionTypes.Transfer,
       fromDate: prevMonthStart,
       toDate: prevMonthEnd,

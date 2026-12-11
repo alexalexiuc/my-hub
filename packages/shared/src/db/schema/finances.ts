@@ -10,6 +10,7 @@ import {
   text,
   timestamp,
   uniqueIndex,
+  type AnyPgColumn,
   uuid,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
@@ -288,6 +289,10 @@ export const financeTransactions = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
 
+    // Income only: the expense this money gives back (a friend's share, a shop refund). Reports subtract it from
+    // that expense (its category, payee and month) and leave it out of income. Null = plain income.
+    refundOfTransactionId: integer('refund_of_transaction_id').references((): AnyPgColumn => financeTransactions.id),
+
     // Set when the transaction was created via a CSV import batch.
     importBatchId: uuid('import_batch_id').references(() => financeImportBatches.id, { onDelete: 'set null' }),
 
@@ -298,6 +303,7 @@ export const financeTransactions = pgTable(
     index('idx_finance_txns_budget').on(table.budgetId),
     index('idx_finance_txns_account').on(table.accountId),
     index('idx_finance_txns_to_account').on(table.toAccountId),
+    index('idx_finance_txns_refund_of').on(table.refundOfTransactionId),
     index('idx_finance_txns_date').on(table.date),
     index('idx_finance_txns_category').on(table.categoryId),
     index('idx_finance_txns_payee').on(table.payeeId),

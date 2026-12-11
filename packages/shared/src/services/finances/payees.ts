@@ -15,6 +15,7 @@ import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
 import { financeAccounts, financeCategories, financePayees, financeTransactions } from '../../db/schema/finances';
 import { hasAccessToBudget } from './budgets';
+import { notRefundSql, spendingAmountSql } from './refunds';
 import type { FinancePayee } from '../../types';
 import { omitNullish } from '../../utils';
 import { TransactionTypes, type CategoryIcon } from '../../constants/finances';
@@ -262,8 +263,9 @@ export async function getPayeeSummary(userId: string, budgetId: number, payeeId:
       .select({
         txCount: sql<number>`count(*)::int`,
         expenseCount: sql<number>`count(*) filter (where ${financeTransactions.type} = ${TransactionTypes.Expense})::int`,
-        totalSpent: sql<string>`coalesce(sum(${financeTransactions.reportingAmount}) filter (where ${financeTransactions.type} = ${TransactionTypes.Expense}), 0)`,
-        totalIncome: sql<string>`coalesce(sum(${financeTransactions.reportingAmount}) filter (where ${financeTransactions.type} = ${TransactionTypes.Income}), 0)`,
+        // Refunds count against the expense they give back (refunds.ts), not as income from this payee.
+        totalSpent: sql<string>`coalesce(sum(${spendingAmountSql}) filter (where ${financeTransactions.type} = ${TransactionTypes.Expense}), 0)`,
+        totalIncome: sql<string>`coalesce(sum(${financeTransactions.reportingAmount}) filter (where ${financeTransactions.type} = ${TransactionTypes.Income} and ${notRefundSql}), 0)`,
         firstDate: sql<string | null>`min(${financeTransactions.date})`,
         lastDate: sql<string | null>`max(${financeTransactions.date})`,
       })

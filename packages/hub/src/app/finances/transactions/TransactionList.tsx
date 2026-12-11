@@ -63,6 +63,7 @@ export function TransactionList({
   emptyMessage = 'No transactions yet',
 }: TransactionListProps) {
   const [transactions, setTransactions] = useState<TransactionListItem[]>([]);
+  const [budgetCurrency, setBudgetCurrency] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [offset, setOffset] = useState(0);
@@ -97,6 +98,7 @@ export function TransactionList({
           },
           silentToast: true,
         });
+        setBudgetCurrency(result.currency);
         if (reset) {
           setTransactions(result.transactions);
           setOffset(result.transactions.length);
@@ -239,6 +241,7 @@ export function TransactionList({
                   <div className="shrink-0 text-right">
                     <TransactionAmount
                       transaction={tx}
+                      budgetCurrency={budgetCurrency}
                       className={cn('text-[13px] font-semibold tabular-nums leading-snug', amountColorClass)}
                     />
                     <div className="flex items-center justify-end gap-1.5 mt-0.5">
@@ -319,6 +322,7 @@ export function TransactionList({
               <div className="w-[120px] shrink-0 text-right">
                 <TransactionAmount
                   transaction={tx}
+                  budgetCurrency={budgetCurrency}
                   className={cn('text-[13px] font-semibold tabular-nums', amountColorClass)}
                 />
               </div>

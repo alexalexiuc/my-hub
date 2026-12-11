@@ -96,8 +96,20 @@ export const GET = route({ query: CategoryQuerySchema, response: categoriesRespo
   const [groups, categories, expenseTxns, transferTxns] = await Promise.all([
     getGroups(user.id, budgetId),
     getCategories(user.id, budgetId),
-    getTransactions(user.id, budgetId, { type: TransactionTypes.Expense, fromDate, toDate, limit: 2000 }),
-    getTransactions(user.id, budgetId, { type: TransactionTypes.Transfer, fromDate, toDate, limit: 2000 }),
+    getTransactions(user.id, budgetId, {
+      netRefunds: true,
+      type: TransactionTypes.Expense,
+      fromDate,
+      toDate,
+      limit: 2000,
+    }),
+    getTransactions(user.id, budgetId, {
+      netRefunds: true,
+      type: TransactionTypes.Transfer,
+      fromDate,
+      toDate,
+      limit: 2000,
+    }),
   ]);
 
   const spentByCategory = new Map<number, number>();
