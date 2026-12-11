@@ -87,7 +87,8 @@ is the gatherer, and its notification is the deal alerts.
   watch can look in the right group. Task lists keep no group.
 - **Same open text updates, not duplicates.** Adding "milk" when "Milk" is still open updates its quantity / note.
 - **Item details live in one open-ended `metadata` JSONB per item** (today `shop`, `url`, `location`, all optional),
-  so new keys need no migration; anything lists get sorted or filtered by (a due date) becomes a real column. `url` is an online product page (http/https only). `location` is kept as the user gave it (coordinates,
+  so new keys need no migration; anything lists get sorted or filtered by (a due date) becomes a real column. `url` is
+  an online product page (http/https only). `location` is kept as the user gave it (coordinates,
   `geo:` URI, Plus Code, a Google / Apple Maps / Waze / OSM link, or an address) and only turned into a map link when
   shown (`mapsUrlFor`). _Rejected:_ mandatory lat/lng columns, because map apps share short links and Plus Codes that
   can't be resolved offline. Patches merge: a key left out stays, `null` or "" clears it.
