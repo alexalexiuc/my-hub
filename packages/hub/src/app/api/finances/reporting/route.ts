@@ -218,6 +218,7 @@ export const GET = route({ query: QuerySchema, response: reportingResponseSchema
     await Promise.all([
       // Current period breakdown transactions (expense or income based on filter)
       getTransactionListItems(user.id, budgetId, {
+        netRefunds: true,
         ...filterOpts,
         type: summaryType ?? breakdownType,
         fromDate,
@@ -226,6 +227,7 @@ export const GET = route({ query: QuerySchema, response: reportingResponseSchema
       // Previous period breakdown transactions
       prevFromDate && prevToDate
         ? getTransactions(user.id, budgetId, {
+            netRefunds: true,
             ...filterOpts,
             type: summaryType ?? breakdownType,
             fromDate: prevFromDate,
@@ -236,6 +238,7 @@ export const GET = route({ query: QuerySchema, response: reportingResponseSchema
       // Income for summary context (only when no type filter or expense filter)
       !summaryType || summaryType === TransactionTypes.Expense
         ? getTransactions(user.id, budgetId, {
+            netRefunds: true,
             ...filterOpts,
             type: TransactionTypes.Income,
             fromDate,
@@ -246,6 +249,7 @@ export const GET = route({ query: QuerySchema, response: reportingResponseSchema
       // Previous income for comparison
       prevFromDate && prevToDate && (!summaryType || summaryType === TransactionTypes.Expense)
         ? getTransactions(user.id, budgetId, {
+            netRefunds: true,
             ...filterOpts,
             type: TransactionTypes.Income,
             fromDate: prevFromDate,
@@ -256,6 +260,7 @@ export const GET = route({ query: QuerySchema, response: reportingResponseSchema
       // Categorized transfers for the current period (counted as spending, like the dashboard)
       includeTransfers
         ? getTransactions(user.id, budgetId, {
+            netRefunds: true,
             ...filterOpts,
             type: TransactionTypes.Transfer,
             fromDate,
@@ -266,6 +271,7 @@ export const GET = route({ query: QuerySchema, response: reportingResponseSchema
       // Categorized transfers for the previous period
       includeTransfers && prevFromDate && prevToDate
         ? getTransactions(user.id, budgetId, {
+            netRefunds: true,
             ...filterOpts,
             type: TransactionTypes.Transfer,
             fromDate: prevFromDate,

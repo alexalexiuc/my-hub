@@ -17,6 +17,7 @@ import { MOBILE_TYPE_LABELS } from './transactionModal.utils';
 import { TRANSACTION_TYPE_COLORS } from '../../finances.utils';
 import { AmountCurrencySelect } from './AmountCurrencySelect';
 import { CurrencyFields } from './CurrencyFields';
+import { RefundOfField } from './RefundOfField';
 import type { TransactionCurrencyState } from './useTransactionCurrency';
 
 function MobileFieldRow({ label, children }: { label: string; children: React.ReactNode }) {
@@ -66,6 +67,8 @@ export type TransactionModalMobileProps = {
   onLabelsChange: (vals: string[]) => void;
   dropdownInputClass: string;
   currencyState: TransactionCurrencyState;
+  /** Income only: the expense this money refunds. */
+  refundOf: { value: number | null; onChange: (id: number | null) => void; date: string };
 };
 
 export function TransactionModalMobile({
@@ -106,6 +109,7 @@ export function TransactionModalMobile({
   onLabelsChange,
   dropdownInputClass,
   currencyState,
+  refundOf,
 }: TransactionModalMobileProps) {
   return (
     <div data-layout="mobile" className="flex flex-1 flex-col md:hidden">
@@ -253,6 +257,18 @@ export function TransactionModalMobile({
             </MobileFieldRow>
           )}
         />
+
+        {txType === TransactionTypes.Income && (
+          <RefundOfField
+            {...refundOf}
+            inputClassName={dropdownInputClass}
+            renderField={(label, field) => (
+              <MobileFieldRow key={label} label={label}>
+                {field}
+              </MobileFieldRow>
+            )}
+          />
+        )}
 
         <MobileFieldRow label="Date">
           <Input

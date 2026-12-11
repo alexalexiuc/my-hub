@@ -55,7 +55,12 @@ export const GET = route({
   const [payees, categories, txns] = await Promise.all([
     getPayees(user.id, budgetId),
     getCategories(user.id, budgetId),
-    getTransactions(user.id, budgetId, { type: TransactionTypes.Expense, fromDate, toDate }),
+    getTransactions(user.id, budgetId, {
+      netRefunds: true,
+      type: TransactionTypes.Expense,
+      fromDate,
+      toDate,
+    }),
   ]);
 
   const payeeMap = new Map(payees.map(p => [p.id, p]));

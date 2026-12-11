@@ -1,0 +1,3 @@
+ALTER TABLE "finance_transactions" ADD COLUMN "refund_of_transaction_id" integer;--> statement-breakpoint
+ALTER TABLE "finance_transactions" ADD CONSTRAINT "finance_transactions_refund_of_transaction_id_finance_transactions_id_fk" FOREIGN KEY ("refund_of_transaction_id") REFERENCES "public"."finance_transactions"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "idx_finance_txns_refund_of" ON "finance_transactions" USING btree ("refund_of_transaction_id");

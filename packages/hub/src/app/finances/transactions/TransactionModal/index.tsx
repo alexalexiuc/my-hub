@@ -57,6 +57,7 @@ export function TransactionModal({
   const [selAccId, setSelAccId] = useState<number | null>(null);
   const [selToAccId, setSelToAccId] = useState<number | null>(prefilledToAccountId ?? null);
   const [selPayeeId, setSelPayeeId] = useState<number | null>(null);
+  const [selRefundOfId, setSelRefundOfId] = useState<number | null>(null);
   const [extraPayees, setExtraPayees] = useState<{ id: number; name: string }[]>([]);
 
   const [keypadOpen, setKeypadOpen] = useState(!isEdit);
@@ -142,6 +143,7 @@ export function TransactionModal({
       setSelAccId(selectedTransaction.accountId);
       if (selectedTransaction.toAccountId != null) setSelToAccId(selectedTransaction.toAccountId);
       if (selectedTransaction.categoryId != null) setSelCatId(selectedTransaction.categoryId);
+      setSelRefundOfId(selectedTransaction.refundOfTransactionId);
     }
   }, [editId, isEdit, setValue, setFromAmount, hydrateCurrency]);
 
@@ -187,6 +189,8 @@ export function TransactionModal({
       payeeName: values.payee.trim(),
       notes: values.note.trim(),
       labels: values.labels,
+      // Only income can be a refund; always sent so switching type or clearing the picker unlinks it.
+      refundOfTransactionId: txType === TransactionTypes.Income ? selRefundOfId : null,
       ...currencyState.requestFields(),
     };
 
@@ -320,6 +324,7 @@ export function TransactionModal({
     onLabelsChange: handleLabelsChange,
     dropdownInputClass,
     currencyState,
+    refundOf: { value: selRefundOfId, onChange: setSelRefundOfId, date: watch('date') },
   } as const;
 
   return (

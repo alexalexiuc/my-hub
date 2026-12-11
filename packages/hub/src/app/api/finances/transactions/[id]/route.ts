@@ -44,6 +44,7 @@ export const transactionDetailSchema = z.object({
   notes: z.string().nullable(),
   labels: z.array(z.string()),
   isCorrection: z.boolean(),
+  refundOfTransactionId: z.number().int().nullable(),
 });
 
 export type TransactionDetail = z.infer<typeof transactionDetailSchema>;
@@ -61,6 +62,7 @@ const TransactionPatchSchema = transactionMoneyInputSchema.extend({
   payeeName: z.string().optional(),
   notes: z.string().optional(),
   labels: z.array(z.string()).optional(),
+  refundOfTransactionId: z.number().int().positive().nullable().optional(),
 });
 
 export const GET = route({ params: paramsSchema, response: transactionDetailSchema })(async ({ user, params }) => {
@@ -91,6 +93,7 @@ export const GET = route({ params: paramsSchema, response: transactionDetailSche
     notes: tx.notes ?? null,
     labels: (tx.labels as string[]) ?? [],
     isCorrection: tx.isCorrection,
+    refundOfTransactionId: tx.refundOfTransactionId ?? null,
   };
 });
 
@@ -128,6 +131,7 @@ export const PATCH = route({
     payeeId,
     notes: body.notes !== undefined ? body.notes.trim() || null : undefined,
     labels: body.labels,
+    refundOfTransactionId: body.refundOfTransactionId,
   });
 
   const transaction = await updateTransaction(user.id, budgetId, params.id, update);

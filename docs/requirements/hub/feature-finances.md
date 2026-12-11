@@ -47,6 +47,10 @@ mostly through the Finances MCP; the Hub is for looking, correcting and planning
   mix principal and interest. One helper decides what is a liability; money lent out is an asset.
 - **Balance corrections are their own transactions and are excluded from flows.** A correction fixes the
   balance without pretending to be income or spending.
+- **A refund is income linked to the expense it gives back** (a friend's share of a bill, a shop or school
+  refund). Reports subtract it from that expense, in the expense's category, payee and month, and do not count it as
+  income; the expense shows what came back. Income without a link stays income even when it has a category, so gifts,
+  allowances and sales are never mistaken for refunds. Balances and per-account flows keep the real movements.
 - **Budgets are shared by membership,** so a household works on one budget. The creator can never be
   removed.
 - **Receipts are itemized after logging** (a separate tool), and each write reports when an expense has no
@@ -72,6 +76,7 @@ mostly through the Finances MCP; the Hub is for looking, correcting and planning
 | R-04 | Every transaction write updates payee stats and the monthly plan.                                                | Otherwise the plan and payee totals drift from the ledger.                  |
 | R-05 | Duplicate detection warns, never blocks.                                                                         | Two identical coffees on one day are real; Claude asks instead of refusing. |
 | R-06 | Every figure the Hub explains ("How is this calculated?") lists the same rows the figure uses.                   | An explanation from a second source drifts and stops being true.            |
+| R-07 | Only income can be a refund, of a non-correction expense; an expense with refunds cannot be deleted or retyped.  | A refund must never end up linked to nothing or counted twice.              |
 
 ## Scenarios
 
