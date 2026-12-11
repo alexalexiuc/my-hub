@@ -9,11 +9,13 @@ import { AddItemForm } from './AddItemForm';
 import { DealWatchModal } from './DealWatchModal';
 import { ItemDetailsModal } from './ItemDetailsModal';
 import { ListItemRow } from './ListItemRow';
-import { groupOpenItems, type ProductGroup } from './lists.utils';
+import { groupOpenItems, lastDealLabel, type DealShop, type ProductGroup } from './lists.utils';
 
 type ListChecklistProps = {
   list: ShopListSummary;
   groups: ProductGroup[];
+  /** Shop names from the deals export, for where a watched item was last found. */
+  shops: DealShop[];
   /** Called after a change that moves the list's counts, so the picker stays right. */
   onChanged: () => void;
 };
@@ -22,7 +24,7 @@ type ListChecklistProps = {
 const REFRESH_MS = 20_000;
 
 /** One list as a checklist: add, open items by product group (shop-aisle order), and the checked ones below. */
-export function ListChecklist({ list, groups, onChanged }: ListChecklistProps) {
+export function ListChecklist({ list, groups, shops, onChanged }: ListChecklistProps) {
   const [items, setItems] = useState<ShopListItemView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
@@ -126,6 +128,7 @@ export function ListChecklist({ list, groups, onChanged }: ListChecklistProps) {
                 onRemove={() => update(item, 'remove')}
                 onDealWatch={isShopping ? () => setWatching(item) : undefined}
                 onDetails={() => setEditing(item)}
+                lastDeal={item.lastDeal ? lastDealLabel(item.lastDeal, shops) : undefined}
               />
             ))}
           </ul>

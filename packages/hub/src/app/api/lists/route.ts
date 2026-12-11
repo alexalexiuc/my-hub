@@ -4,18 +4,24 @@ import { currentDateString } from '@my-hub/shared/utils';
 import { hubEnvConfig } from '@/config/env';
 import { CreateListSchema } from './lists.schemas';
 
-/** Product groups in shop-aisle order, from the deals export; empty when the export isn't there. */
-async function productGroups(): Promise<{ id: string; label: string }[]> {
+type Named = { id: string; label: string };
+
+/**
+ * From the deals export: product groups in shop-aisle order and shop names (for an item's last deal); both empty when
+ * the export isn't there.
+ */
+async function dealsNames(): Promise<{ groups: Named[]; shops: Named[] }> {
   try {
-    return (await getDealsOverview(hubEnvConfig.DEALS_DIR, currentDateString(null))).groups;
+    const overview = await getDealsOverview(hubEnvConfig.DEALS_DIR, currentDateString(null));
+    return { groups: overview.groups, shops: overview.shops.map(s => ({ id: s.id, label: s.name })) };
   } catch {
-    return [];
+    return { groups: [], shops: [] };
   }
 }
 
 export const GET = route(async ({ user }) => {
-  const [lists, groups] = await Promise.all([getShopListsOverview(user.id), productGroups()]);
-  return { lists, groups };
+  const [lists, names] = await Promise.all([getShopListsOverview(user.id), dealsNames()]);
+  return { lists, ...names };
 });
 
 export const POST = route({ body: CreateListSchema })(async ({ user, body }) => {
