@@ -44,6 +44,9 @@ shopping list around training days. The Hub answers "how much is left today?" an
 - **Judged on a smoothed trend (EMA, α = 0.1 per day elapsed).** Daily weight swings 1–1.5 kg on water alone,
   more than a goal moves in a week. Decay per day, not per reading, so the trend doesn't depend on how often
   someone weighs in. Charts use a real time axis.
+- **A measurement can carry one photo (Hub only),** e.g. a progress picture with a weigh-in. The browser
+  re-encodes it to a JPEG of at most 1600 px (a few hundred KB, EXIF/GPS dropped); it is stored on the server's
+  disk (Docker volume, backed up nightly), not S3, until its size says otherwise. Not exposed over MCP.
 - **Training time is a band (morning / midday / evening), not a clock time.** What changes a plan is only
   which meals fall before and after the session. One band per user; per-day timing is deferred until it is
   shown to vary. When gym days are set but no band, Claude asks.

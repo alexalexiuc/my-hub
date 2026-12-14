@@ -69,3 +69,17 @@ export const MeasurementEntrySources = {
 
 export type MeasurementEntrySource = (typeof MeasurementEntrySources)[keyof typeof MeasurementEntrySources];
 export const measurementEntrySourceValues = Object.values(MeasurementEntrySources) as MeasurementEntrySource[];
+
+/**
+ * Measurement photos (one optional photo per measurement, e.g. a progress picture with a weigh-in). Stored on the
+ * Hub's disk under `MEASUREMENT_PHOTOS_ROOT/<userId>/<uuid>.<ext>`; the browser downscales before upload, so the
+ * size cap only stops oversized originals that skipped that step.
+ */
+export const MEASUREMENT_PHOTOS_ROOT_DEFAULT = '/app/data/measurement-photos';
+export const MEASUREMENT_PHOTO_MAX_MB = 10;
+export const MEASUREMENT_PHOTO_MIME_EXTENSIONS = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+} as const;
+export type MeasurementPhotoMime = keyof typeof MEASUREMENT_PHOTO_MIME_EXTENSIONS;

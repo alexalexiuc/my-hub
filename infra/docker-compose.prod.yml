@@ -235,6 +235,8 @@ services:
         condition: service_completed_successfully
     volumes:
       - travel_docs_data:/app/data/travel-documents
+      # Hub-only (upload + serve); backed up nightly with the other my-hub volumes.
+      - measurement_photos_data:/app/data/measurement-photos
     networks:
       - internal
       - proxy
@@ -266,6 +268,11 @@ volumes:
   notes_data:
     external: true
     name: my-hub_notes_data
+  # Measurement photos (progress pictures). External so `down -v` can never delete it; create once with
+  #   docker volume create my-hub_measurement_photos_data
+  measurement_photos_data:
+    external: true
+    name: my-hub_measurement_photos_data
   # Disposable: the downloaded embedding model (embeddings service).
   notes_model_cache:
 

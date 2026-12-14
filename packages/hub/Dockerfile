@@ -56,7 +56,8 @@ COPY --from=builder /app/packages/hub/.next/static ./packages/hub/.next/static
 COPY --from=builder /app/packages/hub/public ./packages/hub/public
 COPY --from=builder /app/packages/hub/scripts ./packages/hub/scripts
 
-RUN mkdir -p /app/data/travel-documents && chown nextjs:nodejs /app/data/travel-documents
+RUN mkdir -p /app/data/travel-documents /app/data/measurement-photos \
+  && chown nextjs:nodejs /app/data/travel-documents /app/data/measurement-photos
 
 USER nextjs
 EXPOSE 3000

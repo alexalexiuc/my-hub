@@ -237,6 +237,7 @@ services:
         condition: service_completed_successfully
     volumes:
       - travel_docs_data:/app/data/travel-documents
+      - measurement_photos_data:/app/data/measurement-photos
     networks:
       - internal-staging
       - proxy
@@ -255,6 +256,7 @@ services:
 
 volumes:
   travel_docs_data:
+  measurement_photos_data:
 
 networks:
   internal-staging:

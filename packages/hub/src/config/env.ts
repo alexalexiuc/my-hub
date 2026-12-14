@@ -1,5 +1,5 @@
 import 'server-only';
-import { DEALS_DIR_DEFAULT } from '@my-hub/shared/constants';
+import { DEALS_DIR_DEFAULT, MEASUREMENT_PHOTOS_ROOT_DEFAULT } from '@my-hub/shared/constants';
 import { getEnvVar } from '@my-hub/shared/utils';
 
 function parseEmails(raw: string): string[] {
@@ -87,5 +87,9 @@ export const hubEnvConfig = {
   /** Read-only deals export (index.json); the Lists page reads product group names and shop-aisle order from it. */
   get DEALS_DIR() {
     return getEnvVar('DEALS_DIR', DEALS_DIR_DEFAULT);
+  },
+  /** Directory the Hub keeps measurement photos in (a Docker volume in prod, backed up with the rest). */
+  get MEASUREMENT_PHOTOS_ROOT() {
+    return getEnvVar('MEASUREMENT_PHOTOS_ROOT', MEASUREMENT_PHOTOS_ROOT_DEFAULT);
   },
 };
