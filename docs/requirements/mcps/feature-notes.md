@@ -58,6 +58,12 @@ remember, search, browse, read, edit, merge, move and expire. The Hub has no not
   fact per call).
 - **The server sends instructions on connect** (Notes vs built-in memory, search before answering, no
   secrets), so the behaviour holds before any tool is loaded.
+- **Notes also hold Claude's ops memory, kept apart from personal notes.** Changes, decisions and gotchas about
+  servers and setups go in the `ops` category as `change` / `decision` / `gotcha` entries, so the user's own
+  notebook stays a notebook. Rejected: a separate store (a second search surface to keep in sync) and tags only
+  (mixed in with personal categories when browsing).
+- **The rollback lives in the entry text as `Undo: …`, not in a hidden field,** so search finds it ("how do I undo
+  X") and it survives hand edits. It points at a script or command rather than pasting it.
 
 ## Rules
 
@@ -69,6 +75,7 @@ remember, search, browse, read, edit, merge, move and expire. The Hub has no not
 | R-04 | Expired items stay in the file, hidden from search unless asked.             | History is kept; only current facts get in the way of answers.              |
 | R-05 | Notes are backed up daily to S3; the index is not.                           | The files are the only thing that can't be rebuilt.                         |
 | R-06 | A note's reference block is never indexed (no full-text, trigram or vector). | Text kept out of search on purpose would crowd the facts out of results.    |
+| R-07 | A `change` entry always carries an `Undo:` clause, on create and on edit.    | A change saved without its rollback is the one you can't revert later.      |
 
 ## Open questions
 

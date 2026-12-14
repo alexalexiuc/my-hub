@@ -12,6 +12,7 @@ import {
   createNoteText,
   fieldValue,
   formatExpired,
+  hasUndo,
   isEmptyNote,
   listEntries,
   oneLine,
@@ -25,6 +26,7 @@ import {
   setFrontmatterList,
   setFrontmatterScalar,
   setReference,
+  withUndo,
 } from './markdown';
 import { findExpiryCandidates, type ExpiryCandidate } from './expiry';
 import { findExactNote, findNameOwners } from './resolve';
@@ -67,6 +69,8 @@ export interface RememberInput {
   noteExpiresWhen?: string;
   /** Ids of the entries this fact was derived from (provenance). */
   basedOn?: string[];
+  /** How to roll the change back (a command or a script path). Appended as `Undo: …`; required for `change`. */
+  undo?: string;
 }
 
 export interface WriteOptions {
@@ -338,6 +342,9 @@ export class NotesService {
     const subject = oneLine(input.subject);
     if (!subject) throw new UserInputError('subject must not be empty');
     if (!input.text.trim()) throw new UserInputError('text must not be empty');
+    const type = input.type ?? DEFAULT_ENTRY_TYPE;
+    const text = withUndo(input.text, input.undo);
+    assertUndo(type, text);
     const date = input.date ?? utcToday();
     if (!isIsoDateStr(date)) throw new UserInputError(`date must be a real calendar date (YYYY-MM-DD), got "${date}".`);
 
@@ -396,8 +403,8 @@ export class NotesService {
         note,
         {
           date,
-          type: input.type ?? DEFAULT_ENTRY_TYPE,
-          text: input.text,
+          type,
+          text,
           basedOn: input.basedOn,
           expiresWhen: input.expiresWhen?.trim() || null,
         },
@@ -436,15 +443,27 @@ export class NotesService {
   async editEntry(
     path: string,
     entryId: string,
-    patch: { text?: string; type?: string; expiresWhen?: string | null },
+    patch: { text?: string; type?: string; expiresWhen?: string | null; undo?: string },
     opts: WriteOptions = {},
   ): Promise<EntryChangeResult> {
-    if (patch.text === undefined && patch.type === undefined && patch.expiresWhen === undefined)
-      throw new UserInputError('Pass text, type and/or expiresWhen.');
+    if (
+      patch.text === undefined &&
+      patch.type === undefined &&
+      patch.expiresWhen === undefined &&
+      patch.undo === undefined
+    )
+      throw new UserInputError('Pass text, type, expiresWhen and/or undo.');
     const expiresWhen = patch.expiresWhen === undefined ? undefined : patch.expiresWhen?.trim() || null;
     await this.mutate(path, `~entry ^${entryId}`, opts, note => {
-      if (!replaceEntry(note, entryId, omitUndefined({ text: patch.text, type: patch.type, expiresWhen })))
-        throw new UserInputError(`No entry ^${entryId} in ${path}.`);
+      const target = listEntries(note).find(e => e.key === entryId);
+      if (!target) throw new UserInputError(`No entry ^${entryId} in ${path}.`);
+      const type = patch.type ?? target.type;
+      // `undo` replaces an existing Undo: clause rather than adding a second one.
+      const base = patch.text ?? target.text;
+      const text = patch.undo === undefined ? base : withUndo(base.replace(/\s*\bundo:.*$/i, ''), patch.undo);
+      assertUndo(type, text);
+      const changed = text !== target.text ? text : undefined;
+      replaceEntry(note, entryId, omitUndefined({ text: changed, type: patch.type, expiresWhen }));
     });
     return this.withDependents(path, [entryId]);
   }
@@ -944,3 +963,12 @@ export class NotesService {
 
 export { ENTRY_TYPES };
 export type { ExpiryCandidate };
+
+/** A `change` entry must say how to roll it back, so the rollback is never lost. */
+function assertUndo(type: string, text: string): void {
+  if (type === 'change' && !hasUndo(text))
+    throw new UserInputError(
+      'A "change" entry needs a rollback: pass `undo` (the command, script path or steps that revert it), or ' +
+        '"none: <why>" when it cannot be undone.',
+    );
+}

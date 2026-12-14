@@ -55,6 +55,39 @@ describe.skipIf(!url)('NotesService (integration, FakeProvider)', () => {
     ]);
   });
 
+  it('requires a rollback on change entries and stores it as an Undo: clause', async () => {
+    await expect(
+      remember('Backup timer', 'Moved restic to 03:00', { type: 'change', category: 'ops' }),
+    ).rejects.toThrow(/needs a rollback/);
+    const r = await remember('Backup timer', 'Moved restic to 03:00', {
+      type: 'change',
+      category: 'ops',
+      undo: 'scripts/backup-timer.sh revert',
+    });
+    expect(r.path).toBe('ops/backup-timer.md');
+    const { content: created } = await svc().read(r.path);
+    const [entry] = created.match(/^- .*$/m) ?? [];
+    expect(entry).toContain('[change] Moved restic to 03:00 Undo: scripts/backup-timer.sh revert');
+
+    // A text that already says Undo: is accepted as is; other types need none.
+    await remember('Backup timer', 'Retention 7 daily. Undo: restic forget policy back to 14', { type: 'change' });
+    await remember('Backup timer', 'Chose restic over borg for S3 support', { type: 'decision' });
+
+    // Editing keeps the rule: a change cannot lose its Undo:, and `undo` replaces the old clause.
+    await expect(svc().editEntry(r.path, r.entryId, { text: 'Moved restic to 04:00' })).rejects.toThrow(
+      /needs a rollback/,
+    );
+    await svc().editEntry(r.path, r.entryId, { undo: 'systemctl --user revert backup.timer' });
+    const { content } = await svc().read(r.path);
+    expect(content).toContain('Moved restic to 03:00 Undo: systemctl --user revert backup.timer');
+    expect(content).not.toContain('backup-timer.sh revert');
+
+    // Turning a plain fact into a change needs a rollback too.
+    const f = await remember('Router', 'Set DHCP lease to 24h', { category: 'ops' });
+    await expect(svc().editEntry(f.path, f.entryId, { type: 'change' })).rejects.toThrow(/needs a rollback/);
+    await svc().editEntry(f.path, f.entryId, { type: 'change', undo: 'set lease back to 12h in the router UI' });
+  });
+
   it('creates a note on first remember and appends on the second', async () => {
     const first = await remember('Carpet cleaning', 'CleanPro, 069xxxxxx', {
       aliases: ['covoare', 'химчистка ковров'],
@@ -167,7 +200,7 @@ describe.skipIf(!url)('NotesService (integration, FakeProvider)', () => {
     });
     expect(await svc().entries(r.path)).toHaveLength(1);
     await expect(svc().deleteEntry(r.path, second.entryId)).rejects.toThrow(/No entry/);
-    await expect(svc().editEntry(r.path, r.entryId, {})).rejects.toThrow(/Pass text, type and\/or expiresWhen/);
+    await expect(svc().editEntry(r.path, r.entryId, {})).rejects.toThrow(/Pass text, type, expiresWhen and\/or undo/);
   });
 
   it('deletes a note together with its last entry', async () => {

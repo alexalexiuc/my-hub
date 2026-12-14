@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DEFAULT_ENTRY_TYPE, ENTRY_TYPES } from '@my-hub/notes';
+import { DEFAULT_ENTRY_TYPE, ENTRY_TYPES, OPS_CATEGORY } from '@my-hub/notes';
 import { currentDateString, isIsoDateStr, omitUndefined } from '@my-hub/shared/utils';
 import { yyyyMmDdSchema } from '../../shared/schemas';
 import { toolResponse } from '../../shared/toolsUtils';
@@ -30,7 +30,21 @@ const includeExpiredSchema = z
   .optional()
   .describe('Also return expired (archived) notes and entries. Default false: they are hidden.');
 
-const ENTRY_TYPE_HELP = 'note (anything general) | idea | fact | verdict (was it good?) | contact | price | how-to.';
+const ENTRY_TYPE_HELP =
+  'note (anything general) | idea | fact | verdict (was it good?) | contact | price | how-to. ' +
+  `Ops memory (servers, home automation, software setups; category "${OPS_CATEGORY}"): change (something done to a ` +
+  'system; needs `undo`) | decision (what was chosen and why, what was rejected) | gotcha (a trap or caveat to ' +
+  'remember next time).';
+
+const undoSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(500)
+  .describe(
+    'How to roll this back: the command, the script path (e.g. "scripts/foo.sh revert") or short steps; ' +
+      '"none: <why>" when it cannot be undone. Required for type "change"; appended to the text as "Undo: ...".',
+  );
 
 // ---- notes_search -------------------------------------------------------------
 
@@ -113,7 +127,8 @@ export const RememberSchema = z.object({
     .describe(
       'Folder for a NEW note. Reuse an existing category (notes_browse returns them with counts); create a new ' +
         'one only when none fits. Lowercase, one word, e.g. ideas, personal, work, reference, services, home, car, ' +
-        'garden. Default "misc".',
+        `garden. Default "misc". Ops memory (changes, decisions, gotchas about servers and setups) goes in ` +
+        `"${OPS_CATEGORY}", never mixed into the user's personal categories.`,
     ),
   tags: z.array(z.string().trim().min(1)).max(10).optional().describe('Note-level tags.'),
   aliases: z
@@ -145,6 +160,7 @@ export const RememberSchema = z.object({
       'Ids of the entries this fact was derived from (a total from a salary entry, a choice from a comparison). ' +
         'When one of them is later corrected or deleted, this entry is returned as affected so it can be fixed too.',
     ),
+  undo: undoSchema.optional(),
 });
 
 export const rememberTool: ToolHandler<typeof RememberSchema.shape> = async (input, { userId, timezone }) => {
@@ -163,17 +179,20 @@ export const EditEntrySchema = z.object({
     .nullable()
     .optional()
     .describe('Set the entry\'s expiry condition (e.g. "offer ends 2026-12-15"); null clears it.'),
+  undo: undoSchema.optional().describe('Set or replace the entry\'s "Undo: ..." rollback clause.'),
 });
 
-// The service throws a UserInputError (a tool error) when neither text nor type is given.
+// The service throws a UserInputError (a tool error) when nothing to change is given.
 export const editEntryTool: ToolHandler<typeof EditEntrySchema.shape> = async (
-  { path, entryId, text, type, expiresWhen },
+  { path, entryId, text, type, expiresWhen, undo },
   { userId, timezone },
 ) =>
   toolResponse(
     await (
       await notesFor(userId)
-    ).editEntry(path, entryId, omitUndefined({ text, type, expiresWhen }), { today: currentDateString(timezone) }),
+    ).editEntry(path, entryId, omitUndefined({ text, type, expiresWhen, undo }), {
+      today: currentDateString(timezone),
+    }),
   );
 
 export const DeleteEntrySchema = z.object({ path: pathSchema, entryId: entryIdSchema });
