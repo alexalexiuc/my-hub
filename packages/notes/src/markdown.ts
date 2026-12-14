@@ -17,8 +17,8 @@ export const ENTRY_TYPES = [
 export type EntryType = (typeof ENTRY_TYPES)[number];
 /** The type the tools use when none fits better. */
 export const DEFAULT_ENTRY_TYPE: EntryType = 'note';
-/** The category that holds system / ops memory (changes, decisions, gotchas), apart from personal notes. */
-export const OPS_CATEGORY = 'ops';
+/** The category that holds system memory (servers, setups: changes, decisions, gotchas), apart from personal notes. */
+export const SYSTEM_CATEGORY = 'system';
 
 /** Marks the rollback part of an entry's text. A `change` entry must contain it. */
 const UNDO_RE = /\bundo:/i;

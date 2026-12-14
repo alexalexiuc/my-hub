@@ -57,14 +57,14 @@ describe.skipIf(!url)('NotesService (integration, FakeProvider)', () => {
 
   it('requires a rollback on change entries and stores it as an Undo: clause', async () => {
     await expect(
-      remember('Backup timer', 'Moved restic to 03:00', { type: 'change', category: 'ops' }),
+      remember('Backup timer', 'Moved restic to 03:00', { type: 'change', category: 'system' }),
     ).rejects.toThrow(/needs a rollback/);
     const r = await remember('Backup timer', 'Moved restic to 03:00', {
       type: 'change',
-      category: 'ops',
+      category: 'system',
       undo: 'scripts/backup-timer.sh revert',
     });
-    expect(r.path).toBe('ops/backup-timer.md');
+    expect(r.path).toBe('system/backup-timer.md');
     const { content: created } = await svc().read(r.path);
     const [entry] = created.match(/^- .*$/m) ?? [];
     expect(entry).toContain('[change] Moved restic to 03:00 Undo: scripts/backup-timer.sh revert');
@@ -83,7 +83,7 @@ describe.skipIf(!url)('NotesService (integration, FakeProvider)', () => {
     expect(content).not.toContain('backup-timer.sh revert');
 
     // Turning a plain fact into a change needs a rollback too.
-    const f = await remember('Router', 'Set DHCP lease to 24h', { category: 'ops' });
+    const f = await remember('Router', 'Set DHCP lease to 24h', { category: 'system' });
     await expect(svc().editEntry(f.path, f.entryId, { type: 'change' })).rejects.toThrow(/needs a rollback/);
     await svc().editEntry(f.path, f.entryId, { type: 'change', undo: 'set lease back to 12h in the router UI' });
   });

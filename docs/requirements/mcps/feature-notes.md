@@ -58,8 +58,8 @@ remember, search, browse, read, edit, merge, move and expire. The Hub has no not
   fact per call).
 - **The server sends instructions on connect** (Notes vs built-in memory, search before answering, no
   secrets), so the behaviour holds before any tool is loaded.
-- **Notes also hold Claude's ops memory, kept apart from personal notes.** Changes, decisions and gotchas about
-  servers and setups go in the `ops` category as `change` / `decision` / `gotcha` entries, so the user's own
+- **Notes also hold Claude's system memory, kept apart from personal notes.** Changes, decisions and gotchas about
+  servers and setups go in the `system` category as `change` / `decision` / `gotcha` entries, so the user's own
   notebook stays a notebook. Rejected: a separate store (a second search surface to keep in sync) and tags only
   (mixed in with personal categories when browsing).
 - **The rollback lives in the entry text as `Undo: …`, not in a hidden field,** so search finds it ("how do I undo

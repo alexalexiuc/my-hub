@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DEFAULT_ENTRY_TYPE, ENTRY_TYPES, OPS_CATEGORY } from '@my-hub/notes';
+import { DEFAULT_ENTRY_TYPE, ENTRY_TYPES, SYSTEM_CATEGORY } from '@my-hub/notes';
 import { currentDateString, isIsoDateStr, omitUndefined } from '@my-hub/shared/utils';
 import { yyyyMmDdSchema } from '../../shared/schemas';
 import { toolResponse } from '../../shared/toolsUtils';
@@ -32,7 +32,7 @@ const includeExpiredSchema = z
 
 const ENTRY_TYPE_HELP =
   'note (anything general) | idea | fact | verdict (was it good?) | contact | price | how-to. ' +
-  `Ops memory (servers, home automation, software setups; category "${OPS_CATEGORY}"): change (something done to a ` +
+  `System memory (servers, home automation, software setups; category "${SYSTEM_CATEGORY}"): change (something done to a ` +
   'system; needs `undo`) | decision (what was chosen and why, what was rejected) | gotcha (a trap or caveat to ' +
   'remember next time).';
 
@@ -127,8 +127,8 @@ export const RememberSchema = z.object({
     .describe(
       'Folder for a NEW note. Reuse an existing category (notes_browse returns them with counts); create a new ' +
         'one only when none fits. Lowercase, one word, e.g. ideas, personal, work, reference, services, home, car, ' +
-        `garden. Default "misc". Ops memory (changes, decisions, gotchas about servers and setups) goes in ` +
-        `"${OPS_CATEGORY}", never mixed into the user's personal categories.`,
+        `garden. Default "misc". System memory (changes, decisions, gotchas about servers and setups) goes in ` +
+        `"${SYSTEM_CATEGORY}", never mixed into the user's personal categories.`,
     ),
   tags: z.array(z.string().trim().min(1)).max(10).optional().describe('Note-level tags.'),
   aliases: z
