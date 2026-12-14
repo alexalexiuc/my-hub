@@ -5,10 +5,13 @@
  *   logMeasurement       — inserts a single body measurement row
  *   logMeasurementsBatch — inserts multiple measurements sharing one createdAt timestamp
  *   getMeasurements      — fetches measurements with type/date/entrySource filters
+ *   getMeasurementById   — one measurement the user owns, or null
  *   getLatestMeasurementsPerType — latest value per measurement type for a user
  *   updateMeasurement    — patches type/value/date/notes on one measurement
  *   deleteMeasurement    — deletes a single measurement by id + userId
  *   deleteAllUserMeasurements — bulk delete all measurements for a user
+ *   setMeasurementPhoto  — attaches (or replaces) the photo of one measurement
+ *   clearMeasurementPhoto — detaches the photo of one measurement
  *   MeasurementInputError — an out-of-range value, or a date that isn't a real, non-future day
  */
 import { and, desc, eq, between } from 'drizzle-orm';
@@ -166,6 +169,9 @@ export async function getMeasurements(
       value: bodyMeasurements.value,
       notes: bodyMeasurements.notes,
       entrySource: bodyMeasurements.entrySource,
+      photoPath: bodyMeasurements.photoPath,
+      photoMimeType: bodyMeasurements.photoMimeType,
+      photoByteSize: bodyMeasurements.photoByteSize,
       createdAt: bodyMeasurements.createdAt,
     })
     .from(bodyMeasurements)
@@ -174,6 +180,15 @@ export async function getMeasurements(
     .limit(limit);
 
   return rows.map(withTypeMetadata);
+}
+
+/** One measurement the user owns, or null. */
+export async function getMeasurementById(id: number, userId: string): Promise<BodyMeasurement | null> {
+  const [row] = await db
+    .select()
+    .from(bodyMeasurements)
+    .where(and(eq(bodyMeasurements.id, id), eq(bodyMeasurements.userId, userId)));
+  return row ? { ...row, value: roundMeasurementValue(row.value) } : null;
 }
 
 /** Returns the latest measurement value for each type the user has recorded */
@@ -187,6 +202,9 @@ export async function getLatestMeasurementsPerType(userId: string): Promise<Meas
       value: bodyMeasurements.value,
       notes: bodyMeasurements.notes,
       entrySource: bodyMeasurements.entrySource,
+      photoPath: bodyMeasurements.photoPath,
+      photoMimeType: bodyMeasurements.photoMimeType,
+      photoByteSize: bodyMeasurements.photoByteSize,
       createdAt: bodyMeasurements.createdAt,
     })
     .from(bodyMeasurements)
@@ -260,4 +278,57 @@ export async function deleteMeasurement(id: number, userId: string): Promise<Bod
     .where(and(eq(bodyMeasurements.id, id), eq(bodyMeasurements.userId, userId)))
     .returning();
   return row ?? null;
+}
+
+export interface MeasurementPhotoInfo {
+  photoPath: string;
+  photoMimeType: string;
+  photoByteSize: number;
+}
+
+/**
+ * Attaches a stored photo to a measurement the user owns, replacing any earlier one. Returns the measurement and
+ * the replaced photo's path (for the caller to delete the old file), or null when no such measurement belongs to
+ * the user. The file itself lives on the Hub's disk; this only records where.
+ */
+export async function setMeasurementPhoto(
+  id: number,
+  userId: string,
+  photo: MeasurementPhotoInfo,
+): Promise<{ measurement: BodyMeasurement; previousPhotoPath: string | null } | null> {
+  return db.transaction(async tx => {
+    const [current] = await tx
+      .select({ photoPath: bodyMeasurements.photoPath })
+      .from(bodyMeasurements)
+      .where(and(eq(bodyMeasurements.id, id), eq(bodyMeasurements.userId, userId)))
+      .for('update');
+    if (!current) return null;
+    const [row] = await tx
+      .update(bodyMeasurements)
+      .set(photo)
+      .where(and(eq(bodyMeasurements.id, id), eq(bodyMeasurements.userId, userId)))
+      .returning();
+    if (!row) return null;
+    return { measurement: { ...row, value: roundMeasurementValue(row.value) }, previousPhotoPath: current.photoPath };
+  });
+}
+
+/**
+ * Detaches the photo from a measurement the user owns. Returns the removed photo's path (null when it had none),
+ * or undefined when no such measurement belongs to the user.
+ */
+export async function clearMeasurementPhoto(id: number, userId: string): Promise<string | null | undefined> {
+  return db.transaction(async tx => {
+    const [current] = await tx
+      .select({ photoPath: bodyMeasurements.photoPath })
+      .from(bodyMeasurements)
+      .where(and(eq(bodyMeasurements.id, id), eq(bodyMeasurements.userId, userId)))
+      .for('update');
+    if (!current) return undefined;
+    await tx
+      .update(bodyMeasurements)
+      .set({ photoPath: null, photoMimeType: null, photoByteSize: null })
+      .where(and(eq(bodyMeasurements.id, id), eq(bodyMeasurements.userId, userId)));
+    return current.photoPath;
+  });
 }

@@ -1,13 +1,15 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { MeasurementType } from '@my-hub/shared/types';
 import type { MeasurementWithType } from '@my-hub/shared/services';
 import { apiFetch } from '@/lib/utils';
+import { toast } from 'sonner';
 import { Modal, Input, SearchableSelect } from '@/components';
 import { dateToString } from '@my-hub/shared/utils';
 import { FieldCard } from './ui';
 import { validateMeasurementForm } from './measurement-form.utils';
+import { downscalePhoto, measurementPhotoUrl } from './measurement-photo.utils';
 
 type MeasurementModalProps = {
   measurementTypes: MeasurementType[];
@@ -36,28 +38,72 @@ export function MeasurementModal({
     notes: measurement?.notes ?? '',
   });
 
+  // Photo: `undefined` = leave the stored one as it is, a Blob = upload it, null = remove the stored one.
+  const [photo, setPhoto] = useState<Blob | null | undefined>(undefined);
+  const [preparingPhoto, setPreparingPhoto] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [newPhotoUrl, setNewPhotoUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!(photo instanceof Blob)) return setNewPhotoUrl(null);
+    const url = URL.createObjectURL(photo);
+    setNewPhotoUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [photo]);
+  const storedPhotoUrl = measurement ? measurementPhotoUrl(measurement) : null;
+  const previewUrl = photo === undefined ? storedPhotoUrl : newPhotoUrl;
+
+  async function handlePhotoPicked(file: File | undefined) {
+    if (!file) return;
+    setPreparingPhoto(true);
+    try {
+      setPhoto(await downscalePhoto(file));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not read that photo');
+    } finally {
+      setPreparingPhoto(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  }
+
   const selectedType = measurementTypes.find(t => t.key === form.typeKey);
   const errors = validateMeasurementForm(form, today);
-  const invalid = !form.typeKey || !form.value || !!errors.value || !!errors.date;
+  const invalid = !form.typeKey || !form.value || !!errors.value || !!errors.date || preparingPhoto;
 
   const typeOptions = measurementTypes.map(t => ({
     id: t.key,
     value: `${t.label} (${t.unit})`,
   }));
 
+  async function savePhoto(measurementId: number) {
+    const endpoint = `/api/calories/measurements/${measurementId}/photo`;
+    if (photo instanceof Blob) {
+      const body = new FormData();
+      body.append('photo', photo, 'photo.jpg');
+      await apiFetch(endpoint, { method: 'POST', body });
+    } else if (photo === null && storedPhotoUrl) {
+      await apiFetch(endpoint, { method: 'DELETE' });
+    }
+  }
+
   async function handleSubmit() {
     if (invalid || saving) return;
     setSaving(true);
     try {
-      await apiFetch(isEdit ? `/api/calories/measurements/${measurement.id}` : '/api/calories/measurements', {
-        method: isEdit ? 'PATCH' : 'POST',
-        body: {
-          typeKey: form.typeKey,
-          value: Number(form.value),
-          date: form.date,
-          notes: form.notes || (isEdit ? null : undefined),
+      const saved = await apiFetch<{ measurement: { id: number } }>(
+        isEdit ? `/api/calories/measurements/${measurement.id}` : '/api/calories/measurements',
+        {
+          method: isEdit ? 'PATCH' : 'POST',
+          body: {
+            typeKey: form.typeKey,
+            value: Number(form.value),
+            date: form.date,
+            notes: form.notes || (isEdit ? null : undefined),
+          },
         },
-      });
+      );
+      // The measurement is saved by now: a failed photo step (apiFetch shows its error) must not keep the modal
+      // open, or saving again would log the measurement twice.
+      await savePhoto(saved.measurement.id).catch(() => undefined);
       onSaved();
     } finally {
       setSaving(false);
@@ -128,6 +174,39 @@ export function MeasurementModal({
             />
           </FieldCard>
         </div>
+
+        <FieldCard label="Photo">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={e => void handlePhotoPicked(e.target.files?.[0])}
+          />
+          <div className="flex items-center gap-3 py-1">
+            {previewUrl && (
+              // eslint-disable-next-line @next/next/no-img-element -- private, session-authenticated API image
+              <img src={previewUrl} alt="Measurement photo" className="h-16 w-16 rounded-md object-cover" />
+            )}
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={preparingPhoto}
+              className="text-[13px] font-medium text-[var(--accent)] hover:underline disabled:opacity-50"
+            >
+              {preparingPhoto ? 'Preparing…' : previewUrl ? 'Replace' : 'Add photo'}
+            </button>
+            {previewUrl && (
+              <button
+                type="button"
+                onClick={() => setPhoto(storedPhotoUrl ? null : undefined)}
+                className="text-[13px] font-medium text-[var(--muted)] hover:text-[var(--red)]"
+              >
+                Remove
+              </button>
+            )}
+          </div>
+        </FieldCard>
       </form>
     </Modal>
   );

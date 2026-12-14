@@ -1,4 +1,4 @@
-import { pgTable, serial, text, timestamp, real, uuid, index } from 'drizzle-orm/pg-core';
+import { pgTable, serial, text, timestamp, real, uuid, index, integer } from 'drizzle-orm/pg-core';
 import type { MeasurementTypeKey, MeasurementEntrySource } from '../../constants/measurements';
 export {
   MeasurementTypes,
@@ -25,6 +25,10 @@ export const bodyMeasurements = pgTable(
     value: real('value').notNull(),
     notes: text('notes'),
     entrySource: text('entry_source').notNull().default('hub').$type<MeasurementEntrySource>(),
+    /** Optional photo: path relative to the Hub's MEASUREMENT_PHOTOS_ROOT (`<userId>/<uuid>.<ext>`). */
+    photoPath: text('photo_path'),
+    photoMimeType: text('photo_mime_type'),
+    photoByteSize: integer('photo_byte_size'),
     createdAt: timestamp('created_at').notNull().defaultNow(),
   },
   table => [

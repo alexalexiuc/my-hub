@@ -27,6 +27,7 @@ import {
   deleteAllUserShopListData,
 } from '@my-hub/shared/services';
 import { deleteAllUserNotes } from '@/lib/notes';
+import { removeAllUserMeasurementPhotos } from '@/lib/measurement-photos';
 
 /**
  * DELETE all data for the authenticated user across every feature.
@@ -92,6 +93,8 @@ export const POST = route(async ({ user }) => {
     deleteAllUserVacationData(user.id),
     deleteAllUserPerkData(user.id),
   ]);
+  // The rows are gone, so their files are orphans now.
+  await removeAllUserMeasurementPhotos(user.id);
 
   return {
     results: {
