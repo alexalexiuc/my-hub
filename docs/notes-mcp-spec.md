@@ -109,7 +109,7 @@ Rules:
 - Entry line: `- YYYY-MM-DD [type] text #optional-tags [basedOn:: id, id] [expires:: condition] [expired:: YYYY-MM-DD reason] ^id`
   (the three Dataview-style fields are optional, written in that order, and not part of the indexed text).
 - Note-level expiry in the frontmatter: `expires: <condition>` and, once archived, `expired: YYYY-MM-DD reason`.
-- `type` ∈ `note | idea | fact | verdict | contact | price | how-to` (fixed list for now, see §13; `note` is the default).
+- `type` ∈ `note | idea | fact | verdict | contact | price | how-to | change | decision | gotcha` (fixed list for now, see §13; `note` is the default). `change`, `decision` and `gotcha` are system memory (category `system`); a `change` entry must carry an `Undo: …` clause (the `undo` tool input appends it; the service rejects a `change` without one, on create and on edit).
 - `^id` = short stable random ID (Obsidian block-ref style), unique within the file, so entries can be edited/deleted precisely.
 - Free-form text between frontmatter and entries (e.g. a short description) is allowed and should be preserved and indexed, but Claude only appends or edits single entry lines. It never rewrites a whole file.
 - Reference block (text kept with the note but not indexed: rules, instructions, templates, background): an Obsidian callout whose first line is `> [!reference]` (optionally

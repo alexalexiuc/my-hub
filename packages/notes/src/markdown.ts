@@ -2,10 +2,37 @@ import { randomInt } from 'node:crypto';
 import { isIsoDateStr } from '@my-hub/shared/utils';
 
 /** Entry kinds the MCP tools accept. Hand-edited files may use others; the parser keeps them as-is. */
-export const ENTRY_TYPES = ['note', 'idea', 'fact', 'verdict', 'contact', 'price', 'how-to'] as const;
+export const ENTRY_TYPES = [
+  'note',
+  'idea',
+  'fact',
+  'verdict',
+  'contact',
+  'price',
+  'how-to',
+  'change',
+  'decision',
+  'gotcha',
+] as const;
 export type EntryType = (typeof ENTRY_TYPES)[number];
 /** The type the tools use when none fits better. */
 export const DEFAULT_ENTRY_TYPE: EntryType = 'note';
+/** The category that holds system memory (servers, setups: changes, decisions, gotchas), apart from personal notes. */
+export const SYSTEM_CATEGORY = 'system';
+
+/** Marks the rollback part of an entry's text. A `change` entry must contain it. */
+const UNDO_RE = /\bundo:/i;
+
+/** Whether the entry text already carries an `Undo:` clause. */
+export function hasUndo(text: string): boolean {
+  return UNDO_RE.test(text);
+}
+
+/** Appends `Undo: <undo>` to an entry text (both collapsed to one line); returns the text as-is without `undo`. */
+export function withUndo(text: string, undo: string | undefined): string {
+  const how = undo === undefined ? '' : oneLine(undo);
+  return how ? `${oneLine(text)} Undo: ${how}` : text;
+}
 
 const ENTRY_RE = /^- (\d{4}-\d{2}-\d{2}) \[([^\]\s]+)\] (.*?)(?: \^([a-z0-9]{2,16}))?\s*$/;
 const TAG_RE = /(?:^|\s)#([\p{L}\p{N}_-]+)/gu;

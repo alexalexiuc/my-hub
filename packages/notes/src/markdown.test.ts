@@ -3,6 +3,7 @@ import {
   appendEntry,
   bodyText,
   createNoteText,
+  hasUndo,
   listEntries,
   newEntryId,
   oneLine,
@@ -10,6 +11,7 @@ import {
   isEmptyNote,
   readFrontmatter,
   readReference,
+  withUndo,
   removeEntry,
   replaceEntry,
   serializeNote,
@@ -341,5 +343,18 @@ describe('reference block', () => {
     expect(isEmptyNote(note)).toBe(false);
     setReference(note, null);
     expect(isEmptyNote(note)).toBe(true);
+  });
+});
+
+describe('undo clause', () => {
+  it('appends a one-line Undo: clause and detects it', () => {
+    expect(withUndo('Moved restic to 03:00', '  scripts/x.sh\n revert ')).toBe(
+      'Moved restic to 03:00 Undo: scripts/x.sh revert',
+    );
+    expect(withUndo('Plain text', undefined)).toBe('Plain text');
+    expect(withUndo('Plain text', '   ')).toBe('Plain text');
+    expect(hasUndo('did X. undo: Y')).toBe(true);
+    expect(hasUndo('redo: Y')).toBe(false);
+    expect(hasUndo('no rollback here')).toBe(false);
   });
 });
