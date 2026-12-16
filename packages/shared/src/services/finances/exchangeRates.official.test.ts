@@ -20,9 +20,8 @@ function selectReturning(rows: unknown[]) {
   return chain;
 }
 
-const onConflictDoUpdate = vi.fn().mockResolvedValue([]);
 const onConflictDoNothing = vi.fn().mockResolvedValue([]);
-const values = vi.fn(() => ({ onConflictDoUpdate, onConflictDoNothing }));
+const values = vi.fn(() => ({ onConflictDoNothing }));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -31,8 +30,8 @@ beforeEach(() => {
 });
 
 describe('getExchangeRateQuote with an official source', () => {
-  it('replaces a cached fallback-API row for an MDL pair with the BNM rate', async () => {
-    (db as any).select.mockReturnValue(selectReturning([{ rate: 19.8637, source: 'currency-api' }]));
+  it('fetches a day that is not cached from BNM and stores it as bnm', async () => {
+    (db as any).select.mockReturnValue(selectReturning([]));
     vi.mocked(fetchOfficialRate).mockResolvedValue({ rate: 20.104, source: 'bnm' });
 
     await expect(getExchangeRateQuote('EUR', 'MDL', '2026-12-16')).resolves.toEqual({
@@ -40,28 +39,18 @@ describe('getExchangeRateQuote with an official source', () => {
       rateDate: '2026-12-16',
     });
     expect(values).toHaveBeenCalledWith(expect.objectContaining({ rate: 20.104, source: 'bnm' }));
-    expect(onConflictDoUpdate).toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('uses a cached BNM row without asking anyone', async () => {
-    (db as any).select.mockReturnValue(selectReturning([{ rate: 20.1876, source: 'bnm' }]));
+  it('uses a cached row as it is, whatever its source, without asking anyone', async () => {
+    (db as any).select.mockReturnValue(selectReturning([{ rate: 19.8637 }]));
 
     await expect(getExchangeRateQuote('EUR', 'MDL', '2026-12-13')).resolves.toEqual({
-      rate: 20.1876,
+      rate: 19.8637,
       rateDate: '2026-12-13',
     });
     expect(fetchOfficialRate).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
-  });
-
-  it('keeps the cached fallback row when BNM has no rate', async () => {
-    (db as any).select.mockReturnValue(selectReturning([{ rate: 19.9, source: 'currency-api' }]));
-    vi.mocked(fetchOfficialRate).mockResolvedValue(null);
-
-    await expect(getExchangeRateQuote('EUR', 'MDL', '2026-12-10')).resolves.toEqual({
-      rate: 19.9,
-      rateDate: '2026-12-10',
-    });
     expect(db.insert).not.toHaveBeenCalled();
   });
 

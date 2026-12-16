@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchOfficialRate, hasOfficialSource, parseBnmXml } from './officialRates';
+import { fetchOfficialRate, parseBnmXml } from './officialRates';
 
 function bnmXml(date: string, valutes: [code: string, nominal: number, value: string][]): string {
   const [y, m, d] = date.split('-');
@@ -44,15 +44,6 @@ describe('parseBnmXml', () => {
     expect(parseBnmXml('')).toBeNull();
     expect(parseBnmXml('<ValCurs Date="16.12.2026"></ValCurs>')).toBeNull();
     expect(parseBnmXml('<html>Not found</html>')).toBeNull();
-  });
-});
-
-describe('hasOfficialSource', () => {
-  it('covers pairs with MDL on either side only', () => {
-    expect(hasOfficialSource('EUR', 'MDL')).toBe(true);
-    expect(hasOfficialSource('MDL', 'USD')).toBe(true);
-    expect(hasOfficialSource('EUR', 'USD')).toBe(false);
-    expect(hasOfficialSource('MDL', 'MDL')).toBe(false);
   });
 });
 

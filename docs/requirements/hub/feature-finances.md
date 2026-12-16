@@ -47,9 +47,7 @@ mostly through the Finances MCP; the Hub is for looking, correcting and planning
   Moldova's daily rate (BNM): the free market-rate API was about 1.2% off it, so every EUR balance and net worth in MDL
   was wrong against the bank's own figures. Any other pair, or a day the official source can't answer, falls back to
   the free API. A source only serves pairs that include its own currency: central banks fix rates at different times,
-  so a cross rate built from one bank's sheet (EUR→USD from BNM) is not that pair's official rate. Each cached rate
-  records its source, and a cached fallback rate for a pair with an official source is replaced the next time it is
-  looked up. Amounts already frozen on transactions are not recomputed.
+  so a cross rate built from one bank's sheet (EUR→USD from BNM) is not that pair's official rate. Each cached rate records its source and is never refetched; rates cached before the official source existed stay marked as the fallback API's, and correcting them is a one-off backfill, not something the lookup does.
 - **Loan balances come from the amortization schedule** (interest-bearing loans), because transaction sums
   mix principal and interest. One helper decides what is a liability; money lent out is an asset.
 - **Balance corrections are their own transactions and are excluded from flows.** A correction fixes the

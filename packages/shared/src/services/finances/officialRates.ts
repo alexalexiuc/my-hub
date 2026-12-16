@@ -1,7 +1,6 @@
 /**
  * Official (central bank) exchange rate sources, one per home currency.
  * - parseBnmXml(xml) — parses the National Bank of Moldova daily XML into { date, ratesToHome } (MDL per 1 unit)
- * - hasOfficialSource(from, to) — whether any official source covers the pair
  * - fetchOfficialRate(from, to, date) — the pair's official rate for the date ({ rate, source }), or null
  * Types: OfficialRateSource, OfficialRate
  */
@@ -75,11 +74,6 @@ const OFFICIAL_RATE_SOURCES: Partial<Record<SupportedCurrency, OfficialRateSourc
 function officialSourcesFor(from: SupportedCurrency, to: SupportedCurrency): OfficialRateSource[] {
   if (from === to) return [];
   return [OFFICIAL_RATE_SOURCES[to], OFFICIAL_RATE_SOURCES[from]].filter((s): s is OfficialRateSource => !!s);
-}
-
-/** Whether the `from`→`to` pair has an official source (so a rate from any other provider is second best). */
-export function hasOfficialSource(from: SupportedCurrency, to: SupportedCurrency): boolean {
-  return officialSourcesFor(from, to).length > 0;
 }
 
 // One request per source and date serves every pair; failures and unpublished dates are not cached.
