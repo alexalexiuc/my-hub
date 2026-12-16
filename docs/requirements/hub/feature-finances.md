@@ -43,6 +43,13 @@ mostly through the Finances MCP; the Hub is for looking, correcting and planning
   received amount is refused, never guessed.
 - **A missing exchange rate is an error, never 1.0.** A silent 1:1 EUR→MDL turns a 50 EUR purchase into
   50 MDL.
+- **Each currency can have an official rate source, which wins for its pairs.** MDL pairs use the National Bank of
+  Moldova's daily rate (BNM): the free market-rate API was about 1.2% off it, so every EUR balance and net worth in MDL
+  was wrong against the bank's own figures. Any other pair, or a day the official source can't answer, falls back to
+  the free API. A source only serves pairs that include its own currency: central banks fix rates at different times,
+  so a cross rate built from one bank's sheet (EUR→USD from BNM) is not that pair's official rate. Each cached rate
+  records its source, and a cached fallback rate for a pair with an official source is replaced the next time it is
+  looked up. Amounts already frozen on transactions are not recomputed.
 - **Loan balances come from the amortization schedule** (interest-bearing loans), because transaction sums
   mix principal and interest. One helper decides what is a liability; money lent out is an asset.
 - **Balance corrections are their own transactions and are excluded from flows.** A correction fixes the
