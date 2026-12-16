@@ -29,6 +29,8 @@ Exports: `pnpm inventory packages/shared/src/services/finances --docs`. Spec: `d
 - Rates: `getExchangeRateQuote` is the **strict** lookup for anything stored (exact row or API fetch, else nearest
   cached within 7 days, else throws `ExchangeRateUnavailableError` — never 1.0). `getExchangeRate` is legacy,
   lenient, display-only.
+- Rate sources: a pair with an official source (`officialRates.ts`, MDL → BNM) uses it first, then the free API.
+  `finance_currency_rates.source` records which one; a cached row is never refetched or overwritten. Add a currency's central bank there, never a cross rate.
 - Columns: money/rates use `numericCasted` (`numeric(18,4|8)`) in `schema/finances.ts` — the one exception to the
   `real()` rule.
 

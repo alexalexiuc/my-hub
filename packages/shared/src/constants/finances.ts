@@ -30,6 +30,15 @@ export const FxRateSources = {
 } as const;
 export type FxRateSource = (typeof FxRateSources)[keyof typeof FxRateSources];
 
+/** Who published a cached daily exchange rate (`finance_currency_rates.source`). */
+export const ExchangeRateProviders = {
+  /** National Bank of Moldova official rate — the source for every pair with MDL. */
+  Bnm: 'bnm',
+  /** Free market-rate API (@fawazahmed0/currency-api) — the fallback, and the source of rows stored before official sources. */
+  CurrencyApi: 'currency-api',
+} as const;
+export type ExchangeRateProvider = (typeof ExchangeRateProviders)[keyof typeof ExchangeRateProviders];
+
 export const LentDirections = {
   Gave: 'gave',
   Received: 'received',

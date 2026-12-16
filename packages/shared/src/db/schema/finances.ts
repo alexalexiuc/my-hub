@@ -16,7 +16,7 @@ import {
 import { sql } from 'drizzle-orm';
 import { users } from './users';
 import { numericCasted } from './numeric-casted';
-import { DEFAULT_CADENCE_TOLERANCE_PCT } from '../../constants/finances';
+import { DEFAULT_CADENCE_TOLERANCE_PCT, ExchangeRateProviders } from '../../constants/finances';
 import type {
   AccountType,
   TransactionType,
@@ -27,6 +27,7 @@ import type {
   PortfolioSupplyLineType,
   PortfolioNoteKind,
   TickerPriceSource,
+  ExchangeRateProvider,
 } from '../../constants/finances';
 import type { TransactionDetails } from '../../types/transaction-details';
 import type { AccountDetails } from '../../types/account-details';
@@ -323,7 +324,8 @@ export const financeTransactions = pgTable(
 );
 
 // ─── Currency rates cache ─────────────────────────────────────────────────
-// Cache-first: same (from, to, date) triple is never fetched twice.
+// Cache-first: same (from, to, date) triple is fetched once; a row from the fallback API is replaced
+// by the official rate when the pair has an official source (see officialRates.ts).
 
 export const financeCurrencyRates = pgTable(
   'finance_currency_rates',
@@ -332,6 +334,8 @@ export const financeCurrencyRates = pgTable(
     toCurrency: text('to_currency').$type<SupportedCurrency>().notNull(),
     date: date('date').notNull(), // YYYY-MM-DD
     rate: numericCasted('rate', { precision: 18, scale: 8 }).notNull(),
+    // Rows from before official sources existed default to the fallback API, which is where they came from.
+    source: text('source').$type<ExchangeRateProvider>().notNull().default(ExchangeRateProviders.CurrencyApi),
     fetchedAt: timestamp('fetched_at').notNull().defaultNow(),
   },
   table => [primaryKey({ columns: [table.fromCurrency, table.toCurrency, table.date] })],
