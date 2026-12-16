@@ -9,13 +9,13 @@ import { FunnelIcon } from '@/components/icons';
 import { SmartDatePicker } from '../SmartDatePicker';
 import { TransactionFilters } from '../transactions/TransactionFilters';
 import type { ExtraFilterValues } from '../transactions/TransactionFilters';
-import { SpendingTrendChart } from '../DashboardCharts';
 import { CategoryBarChart, PayeeBarChart, SummaryDelta } from './ReportingCharts';
 import { CashflowBarChart } from '../CashflowBarChart';
 import { AccountCashflowCard } from './AccountCashflowCard';
 import { SavingsDebtCard } from './SavingsDebtCard';
 import { CategoryGroupCard } from './CategoryGroupCard';
 import { SummaryCard } from './SummaryCard';
+import { SpendingTrendCard } from './SpendingTrendCard';
 import { ComparisonTable } from './ComparisonTable';
 import type { ReportingData } from '@/app/api/finances/reporting/route';
 import type { TransactionType } from '@my-hub/shared/constants';
@@ -74,6 +74,16 @@ export default function ReportingPage() {
     }
   }
 
+  const filterQuery = {
+    type: typeFilter === 'all' ? undefined : typeFilter,
+    accountId: extra.accountId || undefined,
+    categoryId: extra.categoryId || undefined,
+    label: extra.label || undefined,
+    amountGte: debouncedAmountGte || undefined,
+    amountLte: debouncedAmountLte || undefined,
+    search: debouncedSearch || undefined,
+  };
+
   useEffect(() => {
     setLoading(true);
     apiFetch<ReportingData>('/api/finances/reporting', {
@@ -83,13 +93,7 @@ export default function ReportingPage() {
         month: dateMode === 'month' ? month : undefined,
         fromDate: dateMode === 'range' ? fromDate : undefined,
         toDate: dateMode === 'range' ? toDate : undefined,
-        type: typeFilter === 'all' ? undefined : typeFilter,
-        accountId: extra.accountId || undefined,
-        categoryId: extra.categoryId || undefined,
-        label: extra.label || undefined,
-        amountGte: debouncedAmountGte || undefined,
-        amountLte: debouncedAmountLte || undefined,
-        search: debouncedSearch || undefined,
+        ...filterQuery,
       },
     })
       .then(setData)
@@ -235,31 +239,14 @@ export default function ReportingPage() {
 
           {/* Spending trend (month mode) or Cashflow chart (range/all mode) */}
           {dateMode === 'month' && data.dailySpending && data.dailySpending.length > 0 && (
-            <Card className="p-[14px]">
-              <div className="mb-2 flex justify-between">
-                <SectionLabel className="mb-0">Spending Trend</SectionLabel>
-                <div className="flex items-center gap-2 text-[9px] text-[var(--muted)]">
-                  <span className="flex items-center gap-1">
-                    <span className="inline-block h-[2px] w-4 bg-[var(--accent)]" />
-                    {periodLabel}
-                  </span>
-                  {prevLabel && (
-                    <span className="flex items-center gap-1">
-                      <span className="inline-block h-[2px] w-4 border-t border-dashed border-[var(--subtle)]" />
-                      {prevLabel}
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div className="h-[200px]">
-                <SpendingTrendChart
-                  dailySpending={data.dailySpending}
-                  currency={data.currency}
-                  monthLabel={periodLabel}
-                  prevLabel={prevLabel ?? undefined}
-                />
-              </div>
-            </Card>
+            <SpendingTrendCard
+              dailySpending={data.dailySpending}
+              currency={data.currency}
+              month={month}
+              periodLabel={periodLabel}
+              prevLabel={prevLabel}
+              filterQuery={filterQuery}
+            />
           )}
 
           {dateMode !== 'month' && data.cashflowByMonth && data.cashflowByMonth.length > 0 && (
