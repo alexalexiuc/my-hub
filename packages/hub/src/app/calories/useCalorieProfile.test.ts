@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiFetch, ApiError } from '@/lib/utils';
 import { useCalorieProfile } from './useCalorieProfile';
 import { NOT_SIGNED_IN } from './ui';
+import { currentDateString } from '@my-hub/shared/utils';
+import { caloriesToday, setCaloriesTimezone } from './caloriesToday';
 
 vi.mock('@/lib/utils', async () => {
   const actual = await vi.importActual<typeof import('@/lib/utils')>('@/lib/utils');
@@ -10,7 +12,11 @@ vi.mock('@/lib/utils', async () => {
 });
 
 const fetchMock = vi.mocked(apiFetch);
-const DATA = { profile: { goalMaxCalories: 2300 }, measurements: [{ typeKey: 'weight', value: 80 }] };
+const DATA = {
+  profile: { goalMaxCalories: 2300 },
+  measurements: [{ typeKey: 'weight', value: 80 }],
+  timezone: null,
+};
 
 describe('useCalorieProfile', () => {
   beforeEach(() => {
@@ -27,6 +33,15 @@ describe('useCalorieProfile', () => {
     expect(result.current.profile).toEqual(DATA.profile);
     expect(result.current.measurements).toEqual(DATA.measurements);
     expect(result.current.error).toBeNull();
+  });
+
+  it('records the profile timezone, so every calories surface shares its today', async () => {
+    fetchMock.mockResolvedValueOnce({ ...DATA, timezone: '+14' });
+    const { result } = renderHook(() => useCalorieProfile());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(caloriesToday()).toBe(currentDateString('+14'));
+    setCaloriesTimezone(null);
   });
 
   it('reports a failed first load, as "Not signed in" for a 401', async () => {

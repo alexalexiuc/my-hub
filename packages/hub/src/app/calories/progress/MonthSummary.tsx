@@ -1,10 +1,10 @@
 'use client';
 
 import type { CalorieProfile } from '@my-hub/shared/types';
-import { dateToString, summariseTargetAdherence } from '@my-hub/shared/utils';
-import { currentMonthStr } from '../calendar/calendar.utils';
+import { summariseTargetAdherence } from '@my-hub/shared/utils';
 import { useCalendarDays } from '../calendar/useCalendarDays';
 import { AdherenceTiles } from './AdherenceTiles';
+import { useCaloriesToday } from '../caloriesToday';
 
 type MonthSummaryProps = {
   profile: CalorieProfile | null;
@@ -15,10 +15,11 @@ type MonthSummaryProps = {
  * calendar modal; the page itself always answers "how is this month going".
  */
 export function MonthSummary({ profile }: MonthSummaryProps) {
-  const { days } = useCalendarDays({ month: currentMonthStr() });
+  const today = useCaloriesToday();
+  const { days } = useCalendarDays({ month: today.slice(0, 7) });
   const monthDays = days ?? [];
 
-  const summary = summariseTargetAdherence(monthDays, dateToString(new Date()), profile?.goalProtein ?? null);
+  const summary = summariseTargetAdherence(monthDays, today, profile?.goalProtein ?? null);
   const baseTarget = monthDays.find(d => !d.isGymDay && d.target !== null)?.target ?? null;
 
   return <AdherenceTiles summary={summary} baseTarget={baseTarget} />;

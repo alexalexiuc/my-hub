@@ -5,7 +5,7 @@ import { ComposedChart, Line, XAxis, YAxis, ResponsiveContainer, Tooltip as Rech
 import type { TooltipContentProps, TooltipPayloadEntry } from 'recharts';
 import { Card, ConfirmModal, ProgressBar } from '@/components';
 import { GoalTypes } from '@my-hub/shared/constants';
-import { dateToString, formatSigned, isAheadOfGoal, resolveGoalAnchor, shiftDateStr } from '@my-hub/shared/utils';
+import { formatSigned, isAheadOfGoal, resolveGoalAnchor, shiftDateStr } from '@my-hub/shared/utils';
 import {
   buildGoalProgressView,
   formatAxisDate,
@@ -17,6 +17,7 @@ import {
 } from './calories.utils';
 import { DEFAULT_GOAL_RANGE, WEIGHT_RANGE_OPTIONS, type WeightRangeKey } from './constants';
 import { RangeChips } from './ui';
+import { caloriesToday } from './caloriesToday';
 
 type GoalProgressCardProps = {
   weightHistory: WeightPoint[];
@@ -105,9 +106,9 @@ export function GoalProgressCard({
   const [confirmingReset, setConfirmingReset] = useState(false);
 
   const view = useMemo(() => {
-    // Local dates, like every other calories surface: the UTC date ends the window a day early
-    // for the first hours after local midnight in any positive-offset timezone.
-    const today = dateToString(new Date());
+    // The profile timezone's today, like every other calories surface: a UTC or browser date ends the
+    // window a day early (or late) around midnight when the zones differ.
+    const today = caloriesToday();
     const days = WEIGHT_RANGE_OPTIONS.find(o => o.key === range)?.days ?? null;
     // "All" starts where the goal line does — the baseline, else the first weigh-in. A year-0 start
     // squeezed every point against the right edge and reported ~739,000 days without weigh-ins.

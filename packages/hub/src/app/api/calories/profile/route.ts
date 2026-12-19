@@ -7,7 +7,9 @@ export const GET = route(async ({ user }) => {
     getCalorieProfile(user.id),
     getLatestMeasurementsPerType(user.id),
   ]);
-  return { profile: profile ?? null, measurements };
+  // The profile timezone, so the calories pages share the server's "today" rather than the
+  // browser's, which disagrees around midnight whenever the device and the profile differ.
+  return { profile: profile ?? null, measurements, timezone: user.timezone };
 });
 
 export const PUT = route({ body: ProfileUpdateSchema })(async ({ user, body }) => {

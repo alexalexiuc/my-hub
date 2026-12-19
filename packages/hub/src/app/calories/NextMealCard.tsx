@@ -7,12 +7,13 @@ import { apiFetch, cn } from '@/lib/utils';
 import { Button, Card } from '@/components';
 import { AnimatedCheckIcon, UtensilsOutlineIcon } from '@/components/icons';
 import { TodayPlanResponseSchema } from '@/app/api/calories/menu/menu.schemas';
-import { dateToString, mealOrder } from '@my-hub/shared/utils';
+import { mealOrder } from '@my-hub/shared/utils';
 import type { GymTime } from '@my-hub/shared/constants';
 import type { MealLog } from '@my-hub/shared/types';
 import { MEAL_LABEL } from './constants';
 import { setMealLogged } from './menu/menu.utils';
 import { mealEvents } from './mealEvents';
+import { caloriesToday } from './caloriesToday';
 
 type PlannedMeal = z.infer<typeof TodayPlanResponseSchema>['meals'][number];
 
@@ -127,8 +128,9 @@ export function NextMealCard({ date, loggedMeals, remainingKcal }: NextMealCardP
     setAnimKey(k => k + 1);
   }
 
-  const isToday = date === dateToString(new Date());
+  const isToday = date === caloriesToday();
   const dayWord = isToday ? 'today' : 'that day';
+  const more = displayRemaining > 1 ? `${displayRemaining - 1} more planned ${dayWord}` : null;
   const heading = meal
     ? isToday
       ? 'Next planned meal'
@@ -157,17 +159,22 @@ export function NextMealCard({ date, loggedMeals, remainingKcal }: NextMealCardP
                 {MEAL_LABEL[meal.mealType]}
               </p>
               <p className="text-sm text-[var(--text)] leading-snug">{meal.description}</p>
-              {meal.kcal != null && (
+              {(meal.kcal != null || more) && (
                 <p className="text-[10px] text-[var(--subtle)] mt-0.5">
-                  {meal.kcal} kcal
-                  {!frozen && remainingKcal !== null && (
-                    <span className={cn(meal.kcal > remainingKcal && 'text-[var(--red)]')}>
-                      {meal.kcal <= remainingKcal
-                        ? ` · fits, ${remainingKcal - meal.kcal} left after`
-                        : ` · ${meal.kcal - remainingKcal} over what's left`}
-                    </span>
+                  {meal.kcal != null && (
+                    <>
+                      {meal.kcal} kcal
+                      {!frozen && remainingKcal !== null && (
+                        <span className={cn(meal.kcal > remainingKcal && 'text-[var(--red)]')}>
+                          {meal.kcal <= remainingKcal
+                            ? ` · fits, ${remainingKcal - meal.kcal} left after`
+                            : ` · ${meal.kcal - remainingKcal} over what's left`}
+                        </span>
+                      )}
+                    </>
                   )}
-                  {displayRemaining > 1 && ` · ${displayRemaining - 1} more planned ${dayWord}`}
+                  {meal.kcal != null && more && ' · '}
+                  {more}
                 </p>
               )}
             </div>

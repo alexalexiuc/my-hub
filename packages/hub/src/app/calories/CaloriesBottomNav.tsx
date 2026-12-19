@@ -6,7 +6,7 @@ import type { BottomNavItem } from '@/components';
 import { MealModal } from './MealModal';
 import { mealEvents } from './mealEvents';
 import { useCaloriesSelectedDate } from './selectedDate';
-import { dateToString } from '@my-hub/shared/utils';
+import { caloriesToday } from './caloriesToday';
 
 const LEFT_ITEMS: BottomNavItem[] = [
   { id: 'today', icon: '◉', label: 'Today', path: '/calories', exact: true },
@@ -32,7 +32,7 @@ export function CaloriesBottomNav() {
     <>
       {showAddMeal && (
         <MealModal
-          date={selectedDate ?? dateToString(new Date())}
+          date={selectedDate ?? caloriesToday()}
           onClose={() => setShowAddMeal(false)}
           onSaved={() => {
             setShowAddMeal(false);

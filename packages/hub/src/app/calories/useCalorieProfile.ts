@@ -6,8 +6,14 @@ import type { MeasurementWithType } from '@my-hub/shared/services';
 import { apiFetch, ApiError } from '@/lib/utils';
 import { useRefetchOnVisible } from '@/hooks/useRefetchOnVisible';
 import { NOT_SIGNED_IN } from './ui';
+import { setCaloriesTimezone } from './caloriesToday';
 
-type ProfileResponse = { profile: CalorieProfile | null; measurements: MeasurementWithType[] };
+type ProfileResponse = {
+  profile: CalorieProfile | null;
+  measurements: MeasurementWithType[];
+  /** The profile timezone — what "today" means on every calories surface (`useCaloriesToday`). */
+  timezone: string | null;
+};
 
 const NO_MEASUREMENTS: MeasurementWithType[] = [];
 
@@ -46,6 +52,7 @@ export function useCalorieProfile({ skip = false, silent = false }: UseCaloriePr
       try {
         const fresh = await apiFetch<ProfileResponse>('/api/calories/profile', { silentToast: background || silent });
         if (id !== requestId.current) return;
+        setCaloriesTimezone(fresh.timezone);
         hasData.current = true;
         setData(fresh);
         setError(null);

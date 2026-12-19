@@ -52,6 +52,24 @@ describe('NextMealCard', () => {
     expect(screen.queryByText(/today/i)).toBeNull();
   });
 
+  // The count sat inside the kcal line, so a dish planned without calories hid it as well.
+  it('still says how many meals are left when the next one has no calories', async () => {
+    vi.mocked(apiFetch).mockResolvedValue({
+      ...PLAN,
+      meals: [{ ...planned('breakfast', 'Oats'), kcal: null }, planned('lunch', 'Rice bowl')],
+    });
+    render(<NextMealCard date={today} loggedMeals={[]} remainingKcal={1200} />);
+
+    const line = await screen.findByText('1 more planned today');
+    expect(line.textContent).toBe('1 more planned today');
+    expect(screen.queryByText(/kcal/)).toBeNull();
+  });
+
+  it('joins the kcal and the count on one line when both are known', async () => {
+    render(<NextMealCard date={today} loggedMeals={[]} remainingKcal={null} />);
+    expect(await screen.findByText('500 kcal · 1 more planned today')).toBeTruthy();
+  });
+
   it('says a past day whose plan is all logged is done for that day', async () => {
     render(
       <NextMealCard

@@ -8,7 +8,7 @@ import type { RecentMealSuggestion } from '@my-hub/shared/services';
 import { apiFetch } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import { Modal, Input } from '@/components';
-import { dateToString, mealOrder } from '@my-hub/shared/utils';
+import { mealOrder } from '@my-hub/shared/utils';
 import { formatDateLabel } from './calories.utils';
 import type { GymTime } from '@my-hub/shared/constants';
 import { MEAL_LABEL } from './constants';
@@ -25,6 +25,7 @@ import {
 } from './meals-form.schema';
 import { FieldCard } from './ui';
 import { RecentMealChips } from './RecentMealChips';
+import { caloriesToday } from './caloriesToday';
 
 type MealModalProps = {
   date: string;
@@ -84,9 +85,7 @@ export function MealModal({ date, meal, gymTime, onClose, onSaved }: MealModalPr
 
   return (
     <Modal
-      title={
-        isEdit ? 'Edit Meal' : date === dateToString(new Date()) ? 'Add Meal' : `Add Meal · ${formatDateLabel(date)}`
-      }
+      title={isEdit ? 'Edit Meal' : date === caloriesToday() ? 'Add Meal' : `Add Meal · ${formatDateLabel(date)}`}
       onClose={onClose}
       formId={formId}
       submitLabel={isEdit ? 'Save' : 'Add'}

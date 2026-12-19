@@ -3,7 +3,6 @@
 import { FeatureTheme } from '@/components';
 import { useState } from 'react';
 import {
-  dateToString,
   calculateMacroKcal,
   dayCalorieTargets,
   latestWeightKg,
@@ -23,6 +22,7 @@ import { useCalendarDays } from './calendar/useCalendarDays';
 import { useCalorieProfile } from './useCalorieProfile';
 import { useMealsForDate } from './useMealsForDate';
 import { measurementTypeDefinitions } from '@my-hub/shared/constants';
+import { useCaloriesToday } from './caloriesToday';
 
 function MacroBar({
   label,
@@ -50,7 +50,7 @@ function MacroBar({
       {goal !== null && goal > 0 ? (
         <p className="text-sm font-semibold">
           {reached ? (
-            <span className="text-[var(--green)]">✓</span>
+            <span className="text-[var(--green)]">✓ {value}g</span>
           ) : (
             <>
               <span className={exceeded ? 'text-[var(--red)]' : undefined}>{value}</span>
@@ -80,7 +80,7 @@ export function CaloriesWidget() {
     error: profileError,
     reload: reloadProfile,
   } = useCalorieProfile();
-  const today = dateToString(new Date());
+  const today = useCaloriesToday();
   const { meals, error: mealsError } = useMealsForDate(today);
   const [showAddMeal, setShowAddMeal] = useState(false);
   const [showAddWeight, setShowAddWeight] = useState(false);

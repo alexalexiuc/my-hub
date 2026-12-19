@@ -160,6 +160,25 @@ function offsetToMinutes(offsetStr: string): number | null {
   return sign * (hours * 60 + mins);
 }
 
+// Formatters per IANA zone: building an Intl.DateTimeFormat costs far more than using one, and these
+// run on every render of the calories pages (and per row in date-labelled lists).
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+const hourFormatters = new Map<string, Intl.DateTimeFormat>();
+
+/** The cached formatter for `timezone`, built on first use; an invalid zone throws and is not cached. */
+function cachedFormatter(
+  cache: Map<string, Intl.DateTimeFormat>,
+  timezone: string,
+  build: () => Intl.DateTimeFormat,
+): Intl.DateTimeFormat {
+  let formatter = cache.get(timezone);
+  if (!formatter) {
+    formatter = build();
+    cache.set(timezone, formatter);
+  }
+  return formatter;
+}
+
 /**
  * Returns today's date as a YYYY-MM-DD string.
  *
@@ -183,8 +202,13 @@ export function localDateString(timezone?: string | null, now: Date = new Date()
       }
     } else {
       try {
-        // 'en-CA' locale reliably formats dates as YYYY-MM-DD (ISO 8601)
-        return new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(now);
+        return cachedFormatter(
+          dateFormatters,
+          timezone,
+          () =>
+            // 'en-CA' locale reliably formats dates as YYYY-MM-DD (ISO 8601)
+            new Intl.DateTimeFormat('en-CA', { timeZone: timezone }),
+        ).format(now);
       } catch {
         // Invalid IANA timezone — fall through to local time
       }
@@ -213,11 +237,11 @@ export function localHour(timezone?: string | null): number {
       }
     } else {
       try {
-        const parts = new Intl.DateTimeFormat('en-US', {
-          hour: 'numeric',
-          hour12: false,
-          timeZone: timezone,
-        }).formatToParts(new Date());
+        const parts = cachedFormatter(
+          hourFormatters,
+          timezone,
+          () => new Intl.DateTimeFormat('en-US', { hour: 'numeric', hour12: false, timeZone: timezone }),
+        ).formatToParts(new Date());
         const h = parts.find(p => p.type === 'hour');
         if (h) return parseInt(h.value, 10) % 24;
       } catch {

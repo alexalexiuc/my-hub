@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { apiFetch } from '@/lib/utils';
 import type { MeasurementWithType } from '@my-hub/shared/services';
-import { buildWeightTrend, dateToString, shiftDateStr, trendOn } from '@my-hub/shared/utils';
+import { buildWeightTrend, shiftDateStr, trendOn } from '@my-hub/shared/utils';
 import { measurementTypeDefinitions } from '@my-hub/shared/constants';
 import { useRefetchOnVisible } from '@/hooks/useRefetchOnVisible';
 import { GoalProgressCard } from '../GoalProgressCard';
@@ -16,6 +16,7 @@ import { mealEvents } from '../mealEvents';
 import { loadErrorMessage, useCalorieProfile } from '../useCalorieProfile';
 import { MonthSummary } from './MonthSummary';
 import { MonthCalendarModal } from './MonthCalendarModal';
+import { useCaloriesToday } from '../caloriesToday';
 
 /**
  * How the plan is going: this month against the daily target, the last seven days, then weight
@@ -45,7 +46,9 @@ export default function ProgressPage() {
   const loadWeights = useCallback(async (background = false) => {
     try {
       const data = await apiFetch<{ measurements: MeasurementWithType[] }>('/api/calories/measurements', {
-        query: { type: 'weight', limit: 2000 },
+        // The route's maximum — over 13 years of daily weigh-ins. Rows come newest first, so a lower
+        // cap silently cut the oldest readings, and with them the trend's warm-up and the "All" range.
+        query: { type: 'weight', limit: 5000 },
         silentToast: background,
       });
       setWeightHistory(data.measurements);
@@ -74,11 +77,11 @@ export default function ProgressPage() {
     await loadWeights(true);
   });
 
+  const today = useCaloriesToday();
   const error = profileError ?? (weightHistory === null ? weightError : null);
   if (error) return <PageError error={error} />;
   if (profileLoading || weightHistory === null) return <PageLoading />;
 
-  const today = dateToString(new Date());
   const weightSamples = weightHistory.map(m => ({ date: m.date, value: m.value }));
   const trendDays = WEIGHT_RANGE_OPTIONS.find(o => o.key === trendRange)?.days ?? null;
   const trendFrom = trendDays === null ? null : shiftDateStr(today, -trendDays);

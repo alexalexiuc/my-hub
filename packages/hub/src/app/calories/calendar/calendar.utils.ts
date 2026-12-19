@@ -1,10 +1,3 @@
-import { dateToString } from '@my-hub/shared/utils';
-
-/** The current calendar month as YYYY-MM. */
-export function currentMonthStr(): string {
-  return dateToString(new Date()).slice(0, 7);
-}
-
 /**
  * Where a day sits relative to today — a single value rather than an `isPast`/`isToday` pair of
  * booleans, so "both true" can't be passed in by mistake. Callers derive it once from comparing

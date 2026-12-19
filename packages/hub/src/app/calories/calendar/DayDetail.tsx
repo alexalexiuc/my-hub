@@ -7,7 +7,7 @@ import { Card } from '@/components';
 import type { CalorieProfile, MealLog } from '@my-hub/shared/types';
 import type { MealType, GymTime } from '@my-hub/shared/constants';
 import { DayTargetStatuses } from '@my-hub/shared/constants';
-import { dateToString, dayTargetStatus, mealOrder } from '@my-hub/shared/utils';
+import { dayTargetStatus, mealOrder } from '@my-hub/shared/utils';
 import { dayStatusColor, formatDateLabel } from '../calories.utils';
 import { targetPct } from '../menu/menu.utils';
 import { TargetBar } from '../menu/TargetBar';
@@ -18,6 +18,7 @@ import { mealEvents } from '../mealEvents';
 import { copyMeals } from '../copyMeals';
 import type { WeeklyMenuMeal } from '../menu/types';
 import type { CalendarDay } from './types';
+import { useCaloriesToday } from '../caloriesToday';
 
 type PlannedMeal = WeeklyMenuMeal & { logged: boolean };
 
@@ -46,7 +47,7 @@ const STATUS_LABEL: Record<string, string> = {
  * same here as there.
  */
 export function DayDetail({ date, summary, profile }: DayDetailProps) {
-  const today = dateToString(new Date());
+  const today = useCaloriesToday();
   const isFuture = date > today;
   const isToday = date === today;
   // Everything one load brings, set together — or where that load stands.

@@ -161,6 +161,11 @@ export const GetMenusResponseSchema = z.object({
 export const GetMenuResponseSchema = z.object({
   menu: WeeklyMenuSchema.nullable(),
   loggedDays: z.record(z.string(), z.string()), // `{ [dayOfWeek:mealType]: '2020-01-01' }` for meals that have been logged
+  /**
+   * The menu's week day by day (0=Mon … 6=Sun), from `getDayTargetsForRange`: the frozen range for
+   * days already over, the live one otherwise — the numbers the calendar shows for the same dates.
+   */
+  dayTargets: z.array(DayTargetSchema).length(7),
 });
 
 /**

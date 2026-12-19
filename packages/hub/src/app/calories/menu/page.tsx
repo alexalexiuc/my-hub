@@ -6,7 +6,7 @@ import { Button } from '@/components';
 import { PlusOutlineIcon } from '@/components/icons';
 import { GetMenuResponseSchema, GetMenusResponseSchema } from '@/app/api/calories/menu/menu.schemas';
 import type { GymTime } from '@my-hub/shared/constants';
-import { dateToString, formatWeekRangeStr, weekStartStr } from '@my-hub/shared/utils';
+import { formatWeekRangeStr, weekStartStr } from '@my-hub/shared/utils';
 import { useRefetchOnVisible } from '@/hooks/useRefetchOnVisible';
 import { WeekNavigator } from './WeekNavigator';
 import { EmptyState } from './EmptyState';
@@ -15,6 +15,7 @@ import { CreateMenuModal } from './CreateMenuModal';
 import { toLoggedMeals, nextMenuWeekStart, initialMenuWeek, latestMenu } from './menu.utils';
 import type { DayTarget, LoggedMeals } from './menu.utils';
 import type { WeeklyMenu, WeeklyMenuSummary } from './types';
+import { caloriesToday } from '../caloriesToday';
 
 export default function WeeklyMenuPage() {
   const [menus, setMenus] = useState<WeeklyMenuSummary[]>([]);
@@ -22,6 +23,8 @@ export default function WeeklyMenuPage() {
   const [loggedMeals, setLoggedMeals] = useState<LoggedMeals>({});
   const [gymDays, setGymDays] = useState<number[]>([]);
   const [dayTargets, setDayTargets] = useState<DayTarget[]>([]);
+  /** The selected menu's own week of ranges; `dayTargets` stand in until they load. */
+  const [menuTargets, setMenuTargets] = useState<DayTarget[] | null>(null);
   const [gymTime, setGymTime] = useState<GymTime | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -31,10 +34,10 @@ export default function WeeklyMenuPage() {
   /** The menu the create modal offers to copy: the one on screen, else the latest one before that week. */
   const [copySource, setCopySource] = useState<WeeklyMenu | null>(null);
 
-  // The user's today in their profile timezone, as the server sends it with every list load (the
-  // browser's date until the first one lands). Refreshed on tab focus, so a page left open
+  // The user's today in their profile timezone, as the server sends it with every list load (until
+  // then `caloriesToday()`, the browser's date if no profile has loaded). Refreshed on tab focus, so a page left open
   // overnight moves on to the new day — and on a Monday, to the new week.
-  const [today, setToday] = useState(() => dateToString());
+  const [today, setToday] = useState(() => caloriesToday());
   const currentWeekStart = weekStartStr(today);
   /** The week on screen — with or without a menu. The first load moves it to `initialMenuWeek`. */
   const [selectedWeek, setSelectedWeek] = useState(currentWeekStart);
@@ -61,6 +64,7 @@ export default function WeeklyMenuPage() {
     if (!summary) {
       setSelectedMenu(null);
       setLoggedMeals({});
+      setMenuTargets(null);
       return;
     }
     try {
@@ -71,6 +75,7 @@ export default function WeeklyMenuPage() {
       if (token !== navToken.current) return;
       setSelectedMenu(detail.menu);
       setLoggedMeals(toLoggedMeals(detail.loggedDays));
+      setMenuTargets(detail.dayTargets);
     } catch {
       if (!silent && token === navToken.current) setError('Failed to load menu details');
     }
@@ -139,7 +144,11 @@ export default function WeeklyMenuPage() {
     // logged meals included, and clearing them showed those days as unlogged until a reload. A menu
     // for another week starts with none: the ticks on screen are the old week's (keyed by day and
     // meal), and would show on the new one until the read landed, or for good if it failed.
-    if (createdMenu.weekStart !== selectedWeek) setLoggedMeals({});
+    // Same for the ranges: a re-plan's week keeps its own, another week's must not show under it.
+    if (createdMenu.weekStart !== selectedWeek) {
+      setLoggedMeals({});
+      setMenuTargets(null);
+    }
     void showWeek(createdMenu.weekStart, next, true);
   }
 
@@ -277,7 +286,7 @@ export default function WeeklyMenuPage() {
               menu={shownMenu}
               loggedMeals={loggedMeals}
               gymDays={gymDays}
-              dayTargets={dayTargets}
+              dayTargets={menuTargets ?? dayTargets}
               gymTime={gymTime}
               onMetaUpdated={meta => {
                 setSelectedMenu(prev => (prev ? { ...prev, ...meta } : prev));

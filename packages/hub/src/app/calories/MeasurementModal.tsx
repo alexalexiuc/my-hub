@@ -5,9 +5,9 @@ import type { MeasurementType } from '@my-hub/shared/types';
 import type { MeasurementWithType } from '@my-hub/shared/services';
 import { apiFetch } from '@/lib/utils';
 import { Modal, Input, SearchableSelect } from '@/components';
-import { dateToString } from '@my-hub/shared/utils';
 import { FieldCard } from './ui';
 import { validateMeasurementForm } from './measurement-form.utils';
+import { useCaloriesToday } from './caloriesToday';
 
 type MeasurementModalProps = {
   measurementTypes: MeasurementType[];
@@ -26,7 +26,7 @@ export function MeasurementModal({
   onSaved,
 }: MeasurementModalProps) {
   const isEdit = !!measurement;
-  const today = dateToString(new Date());
+  const today = useCaloriesToday();
   const [saving, setSaving] = useState(false);
   const formId = useId();
   const [form, setForm] = useState({

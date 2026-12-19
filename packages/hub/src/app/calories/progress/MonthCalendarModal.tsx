@@ -4,14 +4,14 @@ import { useMemo, useState } from 'react';
 import { Modal } from '@/components';
 import { ChevronLeftOutlineIcon } from '@/components/icons';
 import type { CalorieProfile } from '@my-hub/shared/types';
-import { buildMonthGridDays, dateToString, formatMonthStr, shiftMonthStr } from '@my-hub/shared/utils';
-import { currentMonthStr } from '../calendar/calendar.utils';
+import { buildMonthGridDays, formatMonthStr, shiftMonthStr } from '@my-hub/shared/utils';
 import { MonthGrid } from '../calendar/MonthGrid';
 import { DayDetail } from '../calendar/DayDetail';
 import { useCalendarDays } from '../calendar/useCalendarDays';
 import { formatDateLabel } from '../calories.utils';
 import { PeriodNav } from '../ui';
 import { MonthLegend } from './MonthLegend';
+import { useCaloriesToday } from '../caloriesToday';
 
 type MonthCalendarModalProps = {
   profile: CalorieProfile | null;
@@ -23,8 +23,8 @@ type MonthCalendarModalProps = {
  * with a back link to the month, instead of stacking a second modal on top of this one.
  */
 export function MonthCalendarModal({ profile, onClose }: MonthCalendarModalProps) {
-  const thisMonth = currentMonthStr();
-  const today = dateToString(new Date());
+  const today = useCaloriesToday();
+  const thisMonth = today.slice(0, 7);
   const [month, setMonth] = useState(thisMonth);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const { days: summaries } = useCalendarDays({ month });

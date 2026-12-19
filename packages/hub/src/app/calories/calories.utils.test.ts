@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setCaloriesTimezone } from './caloriesToday';
 import {
   averageWeeklyWeights,
   buildGoalProgressView,
@@ -24,6 +25,11 @@ import { dateToString, shiftDateStr } from '@my-hub/shared/utils';
 import { MealTypes } from '@my-hub/shared/constants';
 
 describe('formatDateLabel', () => {
+  afterEach(() => {
+    setCaloriesTimezone(null);
+    vi.useRealTimers();
+  });
+
   it('names today and yesterday rather than printing their dates', () => {
     const now = new Date();
     const yesterday = new Date(now);
@@ -31,6 +37,21 @@ describe('formatDateLabel', () => {
 
     expect(formatDateLabel(dateToString(now))).toBe('Today');
     expect(formatDateLabel(dateToString(yesterday))).toBe('Yesterday');
+  });
+
+  it('judges today and yesterday by the given day — across a month boundary too', () => {
+    expect(formatDateLabel('2026-12-01', '2026-12-01')).toBe('Today');
+    expect(formatDateLabel('2026-11-30', '2026-12-01')).toBe('Yesterday');
+    expect(formatDateLabel('2026-11-29', '2026-12-01')).toBe('Sun, Nov 29');
+  });
+
+  // The browser's date disagreed with the server's around midnight whenever the device and the
+  // profile sat in different timezones, so a meal logged "today" was labelled with a date.
+  it("defaults to the profile timezone's today, not the browser's", () => {
+    vi.useFakeTimers({ now: new Date(Date.UTC(2026, 11, 19, 22, 0)) });
+    setCaloriesTimezone('+14');
+    expect(formatDateLabel('2026-12-20')).toBe('Today');
+    expect(formatDateLabel('2026-12-19')).toBe('Yesterday');
   });
 
   // A fixed date in the past, deliberately far from now: a date near today would start matching

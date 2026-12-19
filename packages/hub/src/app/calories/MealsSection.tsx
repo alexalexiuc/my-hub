@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type { MealLog } from '@my-hub/shared/types';
 import { apiFetch, ApiError } from '@/lib/utils';
-import { dateToString, mealOrder, shiftDateStr } from '@my-hub/shared/utils';
+import { mealOrder, shiftDateStr } from '@my-hub/shared/utils';
 import { Button, Card, ConfirmModal, SwipeRow } from '@/components';
 import { PencilIcon, PlusOutlineIcon, TrashOutlineIcon } from '@/components/icons';
 import type { GymTime } from '@my-hub/shared/constants';
@@ -11,6 +11,7 @@ import { MACRO_COLORS, MEAL_LABEL } from './constants';
 import { formatDateInSentence, groupByMealType, sumMealTotals } from './calories.utils';
 import { MealModal } from './MealModal';
 import { copyMeals } from './copyMeals';
+import { useCaloriesToday } from './caloriesToday';
 
 type MealsSectionProps = {
   meals: MealLog[];
@@ -35,7 +36,7 @@ export function MealsSection({
   showAdd = false,
   compact = false,
 }: MealsSectionProps) {
-  const today = dateToString(new Date());
+  const today = useCaloriesToday();
   const [editingMeal, setEditingMeal] = useState<MealLog | null>(null);
   const [deletingMeal, setDeletingMeal] = useState<MealLog | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
