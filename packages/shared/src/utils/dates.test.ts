@@ -1,5 +1,6 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  localHour,
   isValidDate,
   currentDateString,
   dateStringDaysAgo,
@@ -516,5 +517,14 @@ describe('weekStartStr', () => {
 describe('formatDayHeadingLong', () => {
   it('spells the weekday and month out in full', () => {
     expect(formatDayHeadingLong('2026-10-22')).toBe('Thursday 22 October');
+  });
+});
+
+describe('localHour', () => {
+  it('reads the hour at a given moment, in an IANA zone or a fixed offset', () => {
+    const at = new Date('2026-12-19T22:30:00Z');
+    expect(localHour('Europe/Chisinau', at)).toBe(0);
+    expect(localHour('+2', at)).toBe(0);
+    expect(localHour('-5', at)).toBe(17);
   });
 });

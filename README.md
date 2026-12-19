@@ -101,6 +101,7 @@ This starts both the MCP server (`:3001`) and the hub dashboard (`:3000`) in wat
 | -------------------------------- | --------------------------------------------------------------- |
 | `calories_log_meal`              | Log a meal; supports multi-item entries in one call             |
 | `calories_get_meals`             | Retrieve individual meal entries (with `meal_id`s for deletion) |
+| `calories_update_meal`           | Correct a logged meal's numbers, description, type or time      |
 | `calories_delete_meal`           | Delete a meal by `meal_id`                                      |
 | `calories_get_profile`           | Read the profile, calculated targets, and latest measurements   |
 | `calories_update_profile`        | Set demographics, activity level, and weight goal               |

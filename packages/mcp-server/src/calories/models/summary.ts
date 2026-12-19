@@ -1,3 +1,5 @@
+import { roundTo } from '@my-hub/shared/utils';
+
 export function getWeekBounds(dateStr: string): { start: string; end: string } {
   const date = new Date(dateStr + 'T00:00:00Z');
   const day = date.getUTCDay(); // 0=Sun
@@ -12,6 +14,7 @@ export function getWeekBounds(dateStr: string): { start: string; end: string } {
   };
 }
 
+/** A list of meals' calories and macros added up; macros are floats, so they are rounded to 0.1 g. */
 export function sumMeals(
   meals: {
     calories: number;
@@ -22,8 +25,8 @@ export function sumMeals(
 ) {
   return {
     calories: meals.reduce((s, m) => s + m.calories, 0),
-    proteinG: meals.reduce((s, m) => s + (m.proteinG ?? 0), 0),
-    carbsG: meals.reduce((s, m) => s + (m.carbsG ?? 0), 0),
-    fatG: meals.reduce((s, m) => s + (m.fatG ?? 0), 0),
+    proteinG: roundTo(meals.reduce((s, m) => s + (m.proteinG ?? 0), 0)),
+    carbsG: roundTo(meals.reduce((s, m) => s + (m.carbsG ?? 0), 0)),
+    fatG: roundTo(meals.reduce((s, m) => s + (m.fatG ?? 0), 0)),
   };
 }

@@ -29,6 +29,8 @@ export interface DailySummary extends DayTargetFields {
   maxCalories: number | null;
   /** `dayTarget` minus what was eaten. */
   remainingCalories: number | null;
+  /** `dayMin` minus what was eaten; zero or below once the floor is reached. */
+  remainingToMin: number | null;
   overBudget: boolean | null;
   goalMet: boolean | null;
 }
@@ -64,14 +66,24 @@ export function isDayGoalMet(
   return !isFinished || day.dayMin === null || calories >= day.dayMin;
 }
 
+/** What is left of a date's calorie range after `consumed` kcal; null without a ceiling / floor. */
+export function calorieRemaining(day: Pick<DayTargetFields, 'dayTarget' | 'dayMin'>, consumed: number) {
+  const remainingCalories = day.dayTarget !== null ? day.dayTarget - consumed : null;
+  return {
+    /** Counts down from the ceiling (`dayTarget`). */
+    remainingCalories,
+    /** Counts down from the floor (`dayMin`); zero or below once it is reached. */
+    remainingToMin: day.dayMin !== null ? day.dayMin - consumed : null,
+    overBudget: remainingCalories !== null ? remainingCalories < 0 : null,
+  };
+}
+
 /**
- * Fetches all data needed for a daily summary and computes totals, this date's targets (gym-day
- * bonus included), remaining calories, and goal status. Used by both the calories://today
- * resource and the calories_get_daily_summary tool to avoid duplication.
- *
- * @param today - YYYY-MM-DD in the user's timezone; `date` from it onwards is still in progress.
+ * Reads one date's meals and the targets to judge them by: the profile's, and the date's own range
+ * (gym-day bonus included, frozen for a finished day). Shared by the daily summary and the
+ * `remaining` block the meal-writing tools return.
  */
-export async function buildDailySummary(userId: string, date: string, today: string): Promise<DailySummary> {
+export async function loadDay(userId: string, date: string) {
   const [profileRow, dayRows, latestMeasurements] = await Promise.all([
     getCalorieProfile(userId),
     getMealsForDate(userId, date),
@@ -82,13 +94,32 @@ export async function buildDailySummary(userId: string, date: string, today: str
   const dayRange = await getDayTargets(userId, date, { profile: profileRow, weightKg });
 
   const profile = profileRow ? rowToProfile(profileRow) : {};
-  const targets = profileToTargets(profile, weightKg ?? undefined);
   const day = toDayTargetFields(dayRange);
-
   const meals = dayRows.map(rowToMealEntry);
   const totals = sumMeals(meals);
-  const remaining = day.dayTarget !== null ? day.dayTarget - totals.calories : null;
+  return {
+    profileRow,
+    profile,
+    targets: profileToTargets(profile, weightKg ?? undefined),
+    day,
+    meals,
+    totals,
+    ...calorieRemaining(day, totals.calories),
+  };
+}
 
+/**
+ * Fetches all data needed for a daily summary and computes totals, this date's targets (gym-day
+ * bonus included), remaining calories, and goal status. Used by both the calories://today
+ * resource and the calories_get_daily_summary tool to avoid duplication.
+ *
+ * @param today - YYYY-MM-DD in the user's timezone; `date` from it onwards is still in progress.
+ */
+export async function buildDailySummary(userId: string, date: string, today: string): Promise<DailySummary> {
+  const { profile, targets, day, meals, totals, remainingCalories, remainingToMin, overBudget } = await loadDay(
+    userId,
+    date,
+  );
   const goalType = 'goalType' in profile ? profile.goalType : null;
   const goalMet = isDayGoalMet(
     goalType,
@@ -112,8 +143,9 @@ export async function buildDailySummary(userId: string, date: string, today: str
     minCalories: targets.minCalories,
     maxCalories: targets.maxCalories,
     ...day,
-    remainingCalories: remaining,
-    overBudget: remaining !== null ? remaining < 0 : null,
+    remainingCalories,
+    remainingToMin,
+    overBudget,
     goalMet,
   };
 }

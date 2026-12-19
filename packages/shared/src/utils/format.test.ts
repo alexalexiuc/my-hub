@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCompact, formatMoney, formatNumber, formatSigned } from './format';
+import { formatCompact, formatMoney, formatNumber, formatSigned, roundTo } from './format';
 
 // Intl separates the amount and the symbol with a no-break space.
 const nbsp = ' ';
@@ -87,5 +87,19 @@ describe('formatMoney', () => {
     expect(formatMoney(-5, 'EUR', { signed: true })).toBe(`-5,00${nbsp}€`);
     expect(formatMoney(0, 'EUR', { signed: true })).toBe(`+0,00${nbsp}€`);
     expect(formatMoney(-0, 'EUR', { signed: true })).toBe(`+0,00${nbsp}€`);
+  });
+});
+
+describe('roundTo', () => {
+  it('strips float noise from a sum, to one decimal by default', () => {
+    expect(roundTo(5.099999999999994)).toBe(5.1);
+    expect(roundTo(-27.400000000000006)).toBe(-27.4);
+    expect(roundTo(0.1 + 0.2)).toBe(0.3);
+  });
+
+  it('rounds half away from zero, at any count of decimals', () => {
+    expect(roundTo(1.005, 2)).toBe(1.01);
+    expect(roundTo(-2.45)).toBe(-2.5);
+    expect(roundTo(2.5, 0)).toBe(3);
   });
 });

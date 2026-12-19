@@ -224,8 +224,10 @@ export function localDateString(timezone?: string | null, now: Date = new Date()
  * 1. UTC offset string ("+2", "-5", "+5:30").
  * 2. IANA timezone identifier.
  * 3. Environment local hour.
+ *
+ * @param now - The moment to read the hour at; defaults to the current time.
  */
-export function localHour(timezone?: string | null): number {
+export function localHour(timezone?: string | null, now: Date = new Date()): number {
   if (timezone) {
     if (isOffsetString(timezone)) {
       const offsetMinutes = offsetToMinutes(timezone);
@@ -233,7 +235,7 @@ export function localHour(timezone?: string | null): number {
         // Standard technique: shift the UTC epoch by the offset, then read UTC hours.
         // getUTCHours() on (Date.now() + offsetMs) equals the local hour in the target
         // fixed-offset timezone.
-        return new Date(Date.now() + offsetMinutes * 60000).getUTCHours();
+        return new Date(now.getTime() + offsetMinutes * 60000).getUTCHours();
       }
     } else {
       try {
@@ -241,7 +243,7 @@ export function localHour(timezone?: string | null): number {
           hourFormatters,
           timezone,
           () => new Intl.DateTimeFormat('en-US', { hour: 'numeric', hour12: false, timeZone: timezone }),
-        ).formatToParts(new Date());
+        ).formatToParts(now);
         const h = parts.find(p => p.type === 'hour');
         if (h) return parseInt(h.value, 10) % 24;
       } catch {
@@ -249,7 +251,7 @@ export function localHour(timezone?: string | null): number {
       }
     }
   }
-  return new Date().getHours();
+  return now.getHours();
 }
 
 /**

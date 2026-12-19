@@ -35,6 +35,8 @@ export interface MealEntry {
   carbsG: number | null;
   fatG: number | null;
   notes: string | null;
+  /** When it was eaten (ISO); orders the day's meals. Defaults to when it was logged. */
+  eatenAt: string;
   createdAt: string;
 }
 
