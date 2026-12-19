@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { PERIODS, parsePeriodParam } from './ReportView';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PERIODS, currentMonthStart, currentWeekStart, parsePeriodParam } from './ReportView';
+import { setCaloriesTimezone } from '../caloriesToday';
 
 describe('parsePeriodParam', () => {
   it('reads a well-formed date as UTC midnight', () => {
@@ -60,5 +61,27 @@ describe('PERIODS', () => {
       param: 'monthStart',
       endpoint: expect.stringContaining('monthly-preview'),
     });
+  });
+});
+
+describe('current period', () => {
+  afterEach(() => {
+    setCaloriesTimezone(null);
+    vi.useRealTimers();
+  });
+
+  // 22:00 UTC on Sunday Dec 6 is already Monday Dec 7 at UTC+14: a new week there, while the
+  // browser's date can still read last week.
+  it("starts this week by the profile timezone's today, not the browser's", () => {
+    vi.useFakeTimers({ now: new Date(Date.UTC(2026, 11, 6, 22, 0)) });
+    setCaloriesTimezone('+14');
+    expect(currentWeekStart().toISOString()).toBe('2026-12-07T00:00:00.000Z');
+  });
+
+  // 22:00 UTC on Nov 30 is already Dec 1 at UTC+14.
+  it("starts this month by the profile timezone's today, not the browser's", () => {
+    vi.useFakeTimers({ now: new Date(Date.UTC(2026, 10, 30, 22, 0)) });
+    setCaloriesTimezone('+14');
+    expect(currentMonthStart().toISOString()).toBe('2026-12-01T00:00:00.000Z');
   });
 });

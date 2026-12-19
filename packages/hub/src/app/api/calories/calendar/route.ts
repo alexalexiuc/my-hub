@@ -1,10 +1,8 @@
 import { route } from '@/lib/api/route';
 import { getDailySummariesForRange, getDayTargetsForRange, getMenuStatusForRange } from '@my-hub/shared/services';
 import { monthEndStr, shiftDateStr } from '@my-hub/shared/utils';
+import { CALORIES_MAX_RANGE_DAYS } from '@my-hub/shared/constants';
 import { CalendarQuerySchema, CalendarResponseSchema } from './calendar.schemas';
-
-/** Longest explicit range served — a quarter. Longer views page by month. */
-const MAX_RANGE_DAYS = 92;
 
 /**
  * GET /api/calories/calendar?month=YYYY-MM  (or ?dateFrom=YYYY-MM-DD&dateTo=YYYY-MM-DD)
@@ -16,7 +14,7 @@ export const GET = route({ query: CalendarQuerySchema, response: CalendarRespons
   // The schema guarantees one of the two forms; a range is clipped rather than refused.
   const start = query.month ? `${query.month}-01` : query.dateFrom!;
   const requestedEnd = query.month ? monthEndStr(query.month) : query.dateTo!;
-  const cap = shiftDateStr(start, MAX_RANGE_DAYS - 1);
+  const cap = shiftDateStr(start, CALORIES_MAX_RANGE_DAYS - 1);
   const end = requestedEnd < cap ? requestedEnd : cap;
 
   const [summaries, dayTargets, menuStatuses] = await Promise.all([

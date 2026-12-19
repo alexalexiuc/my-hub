@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import { CalorieInputLimits, MealTypesValues } from '@my-hub/shared/constants';
-import { pastOrTodayDateSchema } from '@/lib/schemas/common';
+import { CALORIES_MAX_RANGE_DAYS, CalorieInputLimits, MealTypesValues } from '@my-hub/shared/constants';
+import { daysBetweenDateStr } from '@my-hub/shared/utils';
+import { isoDateSchema, pastOrTodayDateSchema } from '@/lib/schemas/common';
 
 const { mealKcal, mealMacroG, descriptionLength, notesLength } = CalorieInputLimits;
 
@@ -42,3 +43,31 @@ export const MealUpdateSchema = z.object({
   fat: MealMacroSchema.nullish(),
   notes: MealNotesSchema.nullish(),
 });
+
+/** Most meals one list request returns; a day holds a handful, the Hub asks for 100. */
+export const MEAL_LIST_MAX_LIMIT = 500;
+
+/**
+ * Query for GET /api/calories/meals: one day (`date`), or a `dateFrom`–`dateTo` range. Both are
+ * capped, so a typo can't pull the whole meal history in one request.
+ */
+export const MealQuerySchema = z
+  .object({
+    date: isoDateSchema.optional(),
+    dateFrom: isoDateSchema.optional(),
+    dateTo: isoDateSchema.optional(),
+    mealType: z.enum(MealTypesValues).optional(),
+    limit: z.coerce.number().int().positive().max(MEAL_LIST_MAX_LIMIT).optional(),
+  })
+  .superRefine(({ dateFrom, dateTo }, ctx) => {
+    if (!dateFrom || !dateTo) return;
+    const days = daysBetweenDateStr(dateFrom, dateTo);
+    if (days < 0) ctx.addIssue({ code: 'custom', path: ['dateTo'], message: 'dateTo must not be before dateFrom' });
+    else if (days >= CALORIES_MAX_RANGE_DAYS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['dateTo'],
+        message: `A range covers at most ${CALORIES_MAX_RANGE_DAYS} days`,
+      });
+    }
+  });

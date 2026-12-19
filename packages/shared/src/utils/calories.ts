@@ -7,7 +7,7 @@
  * - firstPlannableDay(weekStart, today) — the first day of a menu week that hasn't passed (0 = Monday … 7 = all past)
  * - dayTargetKcal(baseTarget, isGymDay, gymDayBonus) — one day's calorie target, including the gym-day bonus
  * - dayCalorieTargets(profile, weightKg, date) — the whole per-day rule: ceiling, floor, gym-day flag and bonus
- * - weekdayCalorieTargets(profile, weightKg, dayOfWeek) — the same rule for a day of the week (weekly menus)
+ * - weekdayCalorieTargets(profile, weightKg, dayOfWeek) — the same rule for a day of the week (calories_plan_week)
  * - signedWeeklyRateKg(goalType, rateKg) — the weekly weight-change target signed by the goal direction
  * - goalDirection(goalType) — which way the goal wants the scale to move (-1, 0, 1), independent of the rate
  * - isTowardGoal(delta, direction, maintainToleranceKg) — whether a weight change moves the way the goal wants

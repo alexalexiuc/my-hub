@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET } from './route';
 
-const { mockGetAuthUser, mockGetWeeklyMenu, mockGetLoggedDays, mockGetDayTargetsForRange } = vi.hoisted(() => ({
+const { mockGetAuthUser, mockGetWeeklyMenu, mockGetLoggedDays, mockGetWeekDayTargets } = vi.hoisted(() => ({
   mockGetAuthUser: vi.fn(),
   mockGetWeeklyMenu: vi.fn(),
   mockGetLoggedDays: vi.fn(),
-  mockGetDayTargetsForRange: vi.fn(),
+  mockGetWeekDayTargets: vi.fn(),
 }));
 
 vi.mock('@/lib/auth-user', () => ({ getAuthUser: mockGetAuthUser }));
@@ -13,7 +13,7 @@ vi.mock('@my-hub/shared/services', () => ({
   findUserById: vi.fn(),
   getWeeklyMenu: mockGetWeeklyMenu,
   getLoggedDays: mockGetLoggedDays,
-  getDayTargetsForRange: mockGetDayTargetsForRange,
+  getWeekDayTargets: mockGetWeekDayTargets,
   deleteWeeklyMenu: vi.fn(),
   updateWeeklyMenuMeal: vi.fn(),
 }));
@@ -35,15 +35,14 @@ const MENU = {
   userId: 'u1',
 };
 
-/** A week of ranges keyed by date, as `getDayTargetsForRange` returns them — Monday's frozen lower. */
+/** A week of ranges, Monday to Sunday, as `getWeekDayTargets` returns them — Monday's frozen lower. */
 function weekTargets() {
-  const dates = ['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29'];
-  return new Map(
-    dates.map((date, i) => [
-      date,
-      { target: i === 0 ? 1800 : 2200, min: i === 0 ? 1500 : 1900, isGymDay: i === 2, gymDayBonus: 250 },
-    ]),
-  );
+  return Array.from({ length: 7 }, (_, i) => ({
+    target: i === 0 ? 1800 : 2200,
+    min: i === 0 ? 1500 : 1900,
+    isGymDay: i === 2,
+    gymDayBonus: 250,
+  }));
 }
 
 const get = (menuId: string) =>
@@ -55,7 +54,7 @@ describe('GET /api/calories/menu/[menuId]', () => {
     mockGetAuthUser.mockResolvedValue({ id: 'u1', name: 'U', email: 'u@test.local', timezone: '+2' });
     mockGetWeeklyMenu.mockResolvedValue(MENU);
     mockGetLoggedDays.mockResolvedValue({ '0:lunch': '2026-11-23' });
-    mockGetDayTargetsForRange.mockResolvedValue(weekTargets());
+    mockGetWeekDayTargets.mockResolvedValue(weekTargets());
   });
 
   // A past week used to be judged against today's live targets, while the calendar and Progress
@@ -64,7 +63,7 @@ describe('GET /api/calories/menu/[menuId]', () => {
     const response = await get('menu-1');
 
     expect(response.status).toBe(200);
-    expect(mockGetDayTargetsForRange).toHaveBeenCalledWith('u1', '2026-11-23', '2026-11-29');
+    expect(mockGetWeekDayTargets).toHaveBeenCalledWith('u1', '2026-11-23');
     const body = await response.json();
     expect(body.dayTargets).toHaveLength(7);
     expect(body.dayTargets[0]).toEqual({ target: 1800, min: 1500, isGymDay: false, gymDayBonus: 250 });
@@ -78,6 +77,6 @@ describe('GET /api/calories/menu/[menuId]', () => {
     const response = await get('someone-elses');
 
     expect(response.status).toBe(404);
-    expect(mockGetDayTargetsForRange).not.toHaveBeenCalled();
+    expect(mockGetWeekDayTargets).not.toHaveBeenCalled();
   });
 });

@@ -22,8 +22,7 @@ export default function WeeklyMenuPage() {
   const [selectedMenu, setSelectedMenu] = useState<WeeklyMenu | null>(null);
   const [loggedMeals, setLoggedMeals] = useState<LoggedMeals>({});
   const [gymDays, setGymDays] = useState<number[]>([]);
-  const [dayTargets, setDayTargets] = useState<DayTarget[]>([]);
-  /** The selected menu's own week of ranges; `dayTargets` stand in until they load. */
+  /** The selected menu's own week of ranges — loaded with it, or returned when it is created. */
   const [menuTargets, setMenuTargets] = useState<DayTarget[] | null>(null);
   const [gymTime, setGymTime] = useState<GymTime | null>(null);
   const [loading, setLoading] = useState(true);
@@ -82,7 +81,7 @@ export default function WeeklyMenuPage() {
   }, []);
 
   /**
-   * Fetches the menu list and targets, then shows the week the page opens on (`initialMenuWeek`).
+   * Fetches the menu list, then shows the week the page opens on (`initialMenuWeek`).
    * Given `refreshWeek`, it's a background refresh instead: no loading screen, no error shown, and
    * it stays on that week — unless the user moved to another week while it ran.
    */
@@ -99,7 +98,6 @@ export default function WeeklyMenuPage() {
         setError(null);
         setMenus(data.menus);
         setGymDays(data.gymDays);
-        setDayTargets(data.dayTargets);
         setGymTime(data.gymTime);
         setToday(data.today);
         if (silent && navToken.current !== startToken) return;
@@ -133,22 +131,21 @@ export default function WeeklyMenuPage() {
     }
   }
 
-  function handleCreated(createdMenu: WeeklyMenu) {
+  function handleCreated(createdMenu: WeeklyMenu, createdTargets: DayTarget[] | null) {
     const { meals: _meals, ...summary } = createdMenu;
     const next = [summary, ...menus.filter(m => m.weekStart !== createdMenu.weekStart)].sort((a, b) =>
       a.weekStart.localeCompare(b.weekStart),
     );
     setMenus(next);
     setSelectedMenu(createdMenu);
+    setMenuTargets(createdTargets);
     // Re-read the week rather than clearing its ticks: a re-plan keeps the days that have passed,
-    // logged meals included, and clearing them showed those days as unlogged until a reload. A menu
-    // for another week starts with none: the ticks on screen are the old week's (keyed by day and
-    // meal), and would show on the new one until the read landed, or for good if it failed.
-    // Same for the ranges: a re-plan's week keeps its own, another week's must not show under it.
-    if (createdMenu.weekStart !== selectedWeek) {
-      setLoggedMeals({});
-      setMenuTargets(null);
-    }
+    // logged meals included, and clearing them showed those days as unlogged until a reload. Always,
+    // not only when `menus` had the week: the list can be stale (a menu Claude saved meanwhile), and
+    // the read also fills in ranges the create answer couldn't send. A menu for another week starts
+    // with none: the ticks on screen are the old week's (keyed by day and meal), and would show on
+    // the new one until the read landed, or for good if it failed.
+    if (createdMenu.weekStart !== selectedWeek) setLoggedMeals({});
     void showWeek(createdMenu.weekStart, next, true);
   }
 
@@ -214,7 +211,7 @@ export default function WeeklyMenuPage() {
       {createWeek !== null && (
         <CreateMenuModal
           onClose={() => setCreateWeek(null)}
-          onCreated={menu => void handleCreated(menu)}
+          onCreated={handleCreated}
           gymDays={gymDays}
           defaultWeekStart={createWeek}
           existingWeekStarts={menus.map(m => m.weekStart)}
@@ -286,7 +283,7 @@ export default function WeeklyMenuPage() {
               menu={shownMenu}
               loggedMeals={loggedMeals}
               gymDays={gymDays}
-              dayTargets={menuTargets ?? dayTargets}
+              dayTargets={menuTargets ?? []}
               gymTime={gymTime}
               onMetaUpdated={meta => {
                 setSelectedMenu(prev => (prev ? { ...prev, ...meta } : prev));

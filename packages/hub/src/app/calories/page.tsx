@@ -144,7 +144,9 @@ export default function TodayPage() {
               </Button>
             </div>
           )}
-          {dayMeals && <NextMealCard date={selectedDate} loggedMeals={dayMeals} remainingKcal={remainingKcal} />}
+          {/* Mounted at once, not after the meals, so its plan loads alongside them; keyed on the day
+              so it starts empty on each one. */}
+          <NextMealCard key={selectedDate} date={selectedDate} loggedMeals={dayMeals} remainingKcal={remainingKcal} />
           {mealsError ? (
             <p className="rounded-xl border border-[var(--red)] bg-[var(--red-d)] px-4 py-3 text-sm text-[var(--red)]">
               Couldn&apos;t load this day&apos;s meals: {mealsError}

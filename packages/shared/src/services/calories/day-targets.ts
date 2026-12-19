@@ -13,6 +13,7 @@
  * Exports:
  *   getDayTargetsForRange           — each date's range, frozen ones as stored
  *   getDayTargets                   — the same for one date
+ *   getWeekDayTargets               — a menu week's ranges, Monday to Sunday, as an array
  *   freezeDayTargets                — store the current range of every finished, unfrozen day
  *   queryLatestWeightKg             — the latest weigh-in, one-row query
  *   deleteAllUserCalorieDayTargets  — bulk delete for account wipes
@@ -102,6 +103,21 @@ export async function getDayTargets(
 ): Promise<DayCalorieTargets> {
   const days = await getDayTargetsForRange(userId, date, date, inputs);
   return days.get(date)!;
+}
+
+/**
+ * A weekly menu's week of ranges, Monday to Sunday (index 0–6, the menu's `dayOfWeek`): frozen for
+ * days already over, live for the rest — what the calendar shows for the same dates.
+ *
+ * @param weekStart - The week's Monday, YYYY-MM-DD.
+ */
+export async function getWeekDayTargets(
+  userId: string,
+  weekStart: string,
+  inputs?: DayTargetInputs,
+): Promise<DayCalorieTargets[]> {
+  const days = await getDayTargetsForRange(userId, weekStart, shiftDateStr(weekStart, 6), inputs);
+  return [...days.values()];
 }
 
 /**

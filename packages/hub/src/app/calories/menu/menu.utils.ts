@@ -145,7 +145,7 @@ function judgePlan(
 
 /**
  * Judges a week's plan, day by day and as a whole. Each day is held against its own range, as
- * `GET /api/calories/menu` resolved it with the shared `weekdayCalorieTargets` — the bonus is
+ * the menu detail or create answer sent it (`getWeekDayTargets`, frozen once a day is over) — the bonus is
  * never re-applied here — and the verdict comes from `dayTargetStatus`, so a planned day reads on
  * target / under / over by the rule Today and Progress use for eaten days. The week sums only the
  * days that have meals: a menu created mid-week plans the remaining days, and holding those

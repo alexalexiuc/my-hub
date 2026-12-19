@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '@/lib/utils';
 import {
   addDays,
-  dateToString,
   shiftMonthStart,
   toUTCDateStr,
   utcMidnight,
@@ -15,16 +14,17 @@ import {
 } from '@my-hub/shared/utils';
 import { isoDateSchema } from '@/lib/schemas/common';
 import { PeriodNav } from '../ui';
+import { caloriesToday } from '../caloriesToday';
 
 export type ReportPeriod = 'weekly' | 'monthly';
 
 /**
  * The Monday of the user's current week, and the first of their current month, as UTC-midnight
- * dates (what the report endpoints take). Judged by the user's local date like the menu and the
+ * dates (what the report endpoints take). Judged by the profile timezone's today like the menu and the
  * calendar: a UTC "today" was still last week for the first hours of a Monday east of UTC.
  */
-export const currentWeekStart = () => utcMidnight(weekStartStr(dateToString()));
-export const currentMonthStart = () => utcMidnight(`${dateToString().slice(0, 7)}-01`);
+export const currentWeekStart = () => utcMidnight(weekStartStr(caloriesToday()));
+export const currentMonthStart = () => utcMidnight(`${caloriesToday().slice(0, 7)}-01`);
 
 /**
  * What differs between the weekly and monthly views. Everything else about them is identical, so

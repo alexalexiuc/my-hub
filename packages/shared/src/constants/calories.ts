@@ -119,3 +119,9 @@ export const GYM_TIME_LABELS: Record<GymTime, string> = {
   midday: 'Midday',
   evening: 'Evening',
 };
+
+/**
+ * Longest date range one calories list request serves, in days — a quarter. The Hub's calendar
+ * clips a longer range to it and the meals list refuses one; longer views page by month.
+ */
+export const CALORIES_MAX_RANGE_DAYS = 92;
