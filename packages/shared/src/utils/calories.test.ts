@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  dayMacroTargets,
+  gymDayExtraCarbsG,
   calculateBMR,
   calculateCalorieTargets,
   calculateMacroKcal,
@@ -451,5 +453,30 @@ describe('defaultMealTypeForHour', () => {
     expect(defaultMealTypeForHour(16)).toBe('snack');
     expect(defaultMealTypeForHour(19)).toBe('dinner');
     expect(defaultMealTypeForHour(23)).toBe('snack');
+  });
+});
+
+describe('dayMacroTargets', () => {
+  const goals = { goalProtein: 150, goalCarbs: 340, goalFat: 80 };
+
+  it('adds the whole gym-day bonus to carbs, at 4 kcal/g, and leaves protein and fat alone', () => {
+    expect(gymDayExtraCarbsG(300)).toBe(75);
+    expect(dayMacroTargets(goals, { isGymDay: true, gymDayBonus: 300 })).toEqual({ protein: 150, carbs: 415, fat: 80 });
+  });
+
+  it.each([
+    ['a rest day', { isGymDay: false, gymDayBonus: 300 }],
+    ['an unknown day', null],
+  ])('keeps the profile goals on %s', (_, day) => {
+    expect(dayMacroTargets(goals, day)).toEqual({ protein: 150, carbs: 340, fat: 80 });
+  });
+
+  it('invents no carbs goal the profile does not set', () => {
+    expect(dayMacroTargets({ goalProtein: 150 }, { isGymDay: true, gymDayBonus: 300 })).toEqual({
+      protein: 150,
+      carbs: null,
+      fat: null,
+    });
+    expect(dayMacroTargets(null, null)).toEqual({ protein: null, carbs: null, fat: null });
   });
 });

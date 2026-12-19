@@ -88,6 +88,16 @@ describe('calories_log_meal', () => {
     expect(remaining.remainingToMin).toBe(-15);
   });
 
+  it("adds a gym day's calorie bonus to the carbs goal only", async () => {
+    vi.mocked(getDayTargets).mockResolvedValue({ target: 3100, min: 3000, isGymDay: true, gymDayBonus: 300 });
+
+    const result = await logMealTool({ description: 'Snack', calories: 100 }, ctx);
+    const { macros } = (parseToolPayload(result) as { remaining: { macros: Record<string, number> } }).remaining;
+
+    expect([macros.goalProteinG, macros.goalCarbsG, macros.goalFatG]).toEqual([150, 415, 80]);
+    expect(macros.remainingCarbsG).toBe(47.6);
+  });
+
   it('dates a meal eaten earlier by eatenAt, and picks its meal type from that hour', async () => {
     // Yesterday's lunch, logged in the evening: dated and typed by when it was eaten, not by now.
     await logMealTool({ description: 'Kebab', calories: 700, eatenAt: '2026-12-18T13:15:00+02:00' }, ctx);

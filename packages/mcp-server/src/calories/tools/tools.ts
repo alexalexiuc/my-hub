@@ -50,6 +50,7 @@ const caloriesTools = [
       "The remaining block reports the meal's date against its own range: isGymDay, dayTarget / dayMin " +
       '(gym-day bonus included), remainingCalories counted down from dayTarget (the ceiling) and ' +
       'remainingToMin counted down from dayMin (the floor; zero or below once it is reached). ' +
+      "Its macro goals are the date's: on a gym day the calorie bonus is added to carbs (bonus ÷ 4 g), not to protein or fat. " +
       'To correct a logged entry use calories_update_meal, not delete and log again.',
     inputSchema: LogMealSchema.shape,
     annotations: { idempotentHint: false, destructiveHint: false },
@@ -91,7 +92,7 @@ const caloriesTools = [
     description:
       "Read the user's health profile and daily targets: age, sex, height, activity level, goal " +
       '(type, weekly rate, baseline and goal weight), calorie bounds, macro targets, gym days, ' +
-      'gym-day calorie bonus and training time band, plus the calculated BMR/TDEE-derived targets ' +
+      'gym-day calorie bonus (added to carbs on gym days) and training time band, plus the calculated BMR/TDEE-derived targets ' +
       '(tdee, goalCalories, minCalories, maxCalories) and the latest reading of every body measurement ' +
       '(weight, height, waist, …). ' +
       "Call this before anything that depends on the user's calorie budget, body stats or goal settings — " +
@@ -132,6 +133,7 @@ const caloriesTools = [
       'remainingCalories counts down from dayTarget, remainingToMin from dayMin (zero or below once the floor ' +
       'is reached). goalCalories / minCalories / maxCalories are the ' +
       'profile-level values before the bonus — judge the day by dayTarget / dayMin, not by those. ' +
+      "macroTargets are the date's macro goals: the profile's, with a gym day's bonus added to carbs. " +
       'Use this tool for a single date. For multi-day trends use calories_get_history.',
     inputSchema: GetDailySummarySchema.shape,
     annotations: { readOnlyHint: true },
@@ -215,6 +217,7 @@ const caloriesTools = [
       'evening training makes dinner the recovery meal and lunch the fuel. Add explicit pre_workout / post_workout ' +
       'meals only where they earn their place — do not add four extra slots a week for the sake of it. ' +
       'If gymDays are set but gymTime is null, ask the user when they train rather than guessing. ' +
+      "A gym day's extra calories go to carbs: its carbs target is macros.carbs + gymDayExtraCarbsG; protein and fat stay the same. " +
       'In the SAME call, also provide prepNotes (batch-cooking / "cook once, eat twice" guidance) and a shoppingList ' +
       "(the same ingredients aggregated across the week with quantities — per-meal amounts stay on each meal's " +
       'ingredients field) so the whole week is planned in one go. ' +

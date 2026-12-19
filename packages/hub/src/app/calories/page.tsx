@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { MeasurementTypes, measurementTypeDefinitions } from '@my-hub/shared/constants';
-import { dayCalorieTargets, latestWeightKg, shiftDateStr } from '@my-hub/shared/utils';
+import { dayCalorieTargets, dayMacroTargets, latestWeightKg, shiftDateStr } from '@my-hub/shared/utils';
 import { Button, DatePicker } from '@/components';
 import { mealEvents } from './mealEvents';
 import { MealsSection } from './MealsSection';
@@ -96,7 +96,9 @@ export default function TodayPage() {
     // range, so its goal stays unknown (null) rather than one that would then jump.
     (selectedDate >= today ? dayCalorieTargets(profile, latestWeightKg(latestMeasurements), selectedDate) : null);
   const remainingKcal = totals && range?.target != null ? range.target - totals.kcal : null;
-  const goalProtein = profile?.goalProtein ?? null;
+  // Protein stays the profile's every day; a gym day's bonus goes to carbs (`dayMacroTargets`).
+  const macroGoals = dayMacroTargets(profile, range);
+  const goalProtein = macroGoals.protein;
   const isToday = selectedDate === today;
   const weighedToday = latestMeasurements.some(m => m.typeKey === MeasurementTypes.Weight && m.date === today);
 
@@ -183,8 +185,8 @@ export default function TodayPage() {
               fat={totals.fat}
               kcal={totals.kcal}
               goalProtein={goalProtein}
-              goalCarbs={profile?.goalCarbs ?? null}
-              goalFat={profile?.goalFat ?? null}
+              goalCarbs={macroGoals.carbs}
+              goalFat={macroGoals.fat}
             />
           )}
         </div>

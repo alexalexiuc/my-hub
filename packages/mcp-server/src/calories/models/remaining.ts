@@ -8,17 +8,20 @@ function left(goal: number | null, consumed: number): number | null {
 
 /**
  * What is left of one date's budget after its meals: calories against that date's own range (gym-day
- * bonus included, frozen for a finished day) and macros against the profile goals. Returned by the
- * tools that write a meal, so one call both logs and reports.
+ * bonus included, frozen for a finished day) and macros against the profile goals, a gym day's bonus
+ * added to carbs (`dayMacroTargets`). Returned by the tools that write a meal, so one call both logs
+ * and reports.
  */
 export async function buildDayRemaining(userId: string, date: string) {
-  const { profileRow, targets, day, totals, remainingCalories, remainingToMin, overBudget } = await loadDay(
-    userId,
-    date,
-  );
-  const goalProtein = profileRow?.goalProtein ?? null;
-  const goalCarbs = profileRow?.goalCarbs ?? null;
-  const goalFat = profileRow?.goalFat ?? null;
+  const {
+    targets,
+    day,
+    totals,
+    remainingCalories,
+    remainingToMin,
+    overBudget,
+    macroTargets: goals,
+  } = await loadDay(userId, date);
 
   return {
     caloriesConsumed: totals.calories,
@@ -33,15 +36,15 @@ export async function buildDayRemaining(userId: string, date: string) {
       proteinG: totals.proteinG,
       carbsG: totals.carbsG,
       fatG: totals.fatG,
-      goalProteinG: goalProtein,
-      goalCarbsG: goalCarbs,
-      goalFatG: goalFat,
-      remainingProteinG: left(goalProtein, totals.proteinG),
-      remainingCarbsG: left(goalCarbs, totals.carbsG),
-      remainingFatG: left(goalFat, totals.fatG),
-      overProtein: goalProtein !== null ? totals.proteinG > goalProtein : null,
-      overCarbs: goalCarbs !== null ? totals.carbsG > goalCarbs : null,
-      overFat: goalFat !== null ? totals.fatG > goalFat : null,
+      goalProteinG: goals.protein,
+      goalCarbsG: goals.carbs,
+      goalFatG: goals.fat,
+      remainingProteinG: left(goals.protein, totals.proteinG),
+      remainingCarbsG: left(goals.carbs, totals.carbsG),
+      remainingFatG: left(goals.fat, totals.fatG),
+      overProtein: goals.protein !== null ? totals.proteinG > goals.protein : null,
+      overCarbs: goals.carbs !== null ? totals.carbsG > goals.carbs : null,
+      overFat: goals.fat !== null ? totals.fatG > goals.fat : null,
     },
   };
 }

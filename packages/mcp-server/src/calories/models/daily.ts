@@ -10,7 +10,7 @@ import { rowToMealEntry } from './meals';
 import { sumMeals } from './summary';
 import { toDayTargetFields, type DayTargetFields } from './targets';
 import { GoalTypes } from '@my-hub/shared/constants';
-import { latestWeightKg } from '@my-hub/shared/utils';
+import { dayMacroTargets, latestWeightKg, type DayMacroTargets } from '@my-hub/shared/utils';
 import type { GoalType } from '@my-hub/shared/constants';
 
 export interface DailySummary extends DayTargetFields {
@@ -33,6 +33,8 @@ export interface DailySummary extends DayTargetFields {
   remainingToMin: number | null;
   overBudget: boolean | null;
   goalMet: boolean | null;
+  /** This date's macro goals in grams: the profile's, a gym day's bonus added to carbs. */
+  macroTargets: DayMacroTargets;
 }
 
 /**
@@ -98,13 +100,14 @@ export async function loadDay(userId: string, date: string) {
   const meals = dayRows.map(rowToMealEntry);
   const totals = sumMeals(meals);
   return {
-    profileRow,
     profile,
     targets: profileToTargets(profile, weightKg ?? undefined),
     day,
     meals,
     totals,
     ...calorieRemaining(day, totals.calories),
+    /** The date's macro goals, a gym day's bonus added to carbs. */
+    macroTargets: dayMacroTargets(profileRow, dayRange),
   };
 }
 
@@ -116,10 +119,8 @@ export async function loadDay(userId: string, date: string) {
  * @param today - YYYY-MM-DD in the user's timezone; `date` from it onwards is still in progress.
  */
 export async function buildDailySummary(userId: string, date: string, today: string): Promise<DailySummary> {
-  const { profile, targets, day, meals, totals, remainingCalories, remainingToMin, overBudget } = await loadDay(
-    userId,
-    date,
-  );
+  const { profile, targets, day, meals, totals, remainingCalories, remainingToMin, overBudget, macroTargets } =
+    await loadDay(userId, date);
   const goalType = 'goalType' in profile ? profile.goalType : null;
   const goalMet = isDayGoalMet(
     goalType,
@@ -147,5 +148,6 @@ export async function buildDailySummary(userId: string, date: string, today: str
     remainingToMin,
     overBudget,
     goalMet,
+    macroTargets,
   };
 }

@@ -5,6 +5,7 @@ import { useState } from 'react';
 import {
   calculateMacroKcal,
   dayCalorieTargets,
+  dayMacroTargets,
   latestWeightKg,
   shiftDateStr,
   summariseTargetAdherence,
@@ -102,11 +103,9 @@ export function CaloriesWidget() {
 
   const { kcal: todayKcal, protein, carbs, fat } = sumMealTotals(meals ?? []);
   // Same resolver as the Today tab and the weekly menu, gym-day bonus included.
-  const { target: cap, min: minCalories } = dayCalorieTargets(profile, latestWeightKg(measurements), today);
-  const macroGoals =
-    profile?.goalProtein != null || profile?.goalCarbs != null || profile?.goalFat != null
-      ? { protein: profile.goalProtein ?? 0, carbs: profile.goalCarbs ?? 0, fat: profile.goalFat ?? 0 }
-      : null;
+  const todayRange = dayCalorieTargets(profile, latestWeightKg(measurements), today);
+  const { target: cap, min: minCalories } = todayRange;
+  const macroGoals = dayMacroTargets(profile, todayRange);
 
   const totalMacroKcal = calculateMacroKcal(protein, carbs, fat);
   const sharePct = (kcal: number) => (totalMacroKcal > 0 ? Math.round((kcal / totalMacroKcal) * 100) : 0);
@@ -232,7 +231,7 @@ export function CaloriesWidget() {
                 label="Carbs"
                 macro="carbs"
                 value={carbs}
-                goal={macroGoals?.carbs ?? null}
+                goal={macroGoals.carbs}
                 sharePct={sharePct(carbs * 4)}
                 color={MACRO_COLORS.carbs}
               />
@@ -240,7 +239,7 @@ export function CaloriesWidget() {
                 label="Protein"
                 macro="protein"
                 value={protein}
-                goal={macroGoals?.protein ?? null}
+                goal={macroGoals.protein}
                 sharePct={sharePct(protein * 4)}
                 color={MACRO_COLORS.protein}
               />
@@ -248,7 +247,7 @@ export function CaloriesWidget() {
                 label="Fat"
                 macro="fat"
                 value={fat}
-                goal={macroGoals?.fat ?? null}
+                goal={macroGoals.fat}
                 sharePct={sharePct(fat * 9)}
                 color={MACRO_COLORS.fat}
               />
