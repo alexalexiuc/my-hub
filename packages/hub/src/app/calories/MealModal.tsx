@@ -25,7 +25,7 @@ import {
 } from './meals-form.schema';
 import { FieldCard } from './ui';
 import { RecentMealChips } from './RecentMealChips';
-import { caloriesToday } from './caloriesToday';
+import { useCaloriesToday } from './caloriesToday';
 
 type MealModalProps = {
   date: string;
@@ -38,6 +38,7 @@ type MealModalProps = {
 
 export function MealModal({ date, meal, gymTime, onClose, onSaved }: MealModalProps) {
   const isEdit = !!meal;
+  const today = useCaloriesToday();
   // Editing a meal that had calories: a cleared field means "clear it", not "work it out from the macros".
   const keepsBlankKcal = isEdit && meal.kcal != null;
 
@@ -85,7 +86,7 @@ export function MealModal({ date, meal, gymTime, onClose, onSaved }: MealModalPr
 
   return (
     <Modal
-      title={isEdit ? 'Edit Meal' : date === caloriesToday() ? 'Add Meal' : `Add Meal · ${formatDateLabel(date)}`}
+      title={isEdit ? 'Edit Meal' : date === today ? 'Add Meal' : `Add Meal · ${formatDateLabel(date, today)}`}
       onClose={onClose}
       formId={formId}
       submitLabel={isEdit ? 'Save' : 'Add'}

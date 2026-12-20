@@ -71,6 +71,19 @@ describe('GET /api/calories/menu/[menuId]', () => {
     expect(body.loggedDays).toEqual({ '0:lunch': '2026-11-23' });
   });
 
+  // A failed range read used to 500 the whole request, hiding a menu that had loaded.
+  it('still sends the menu when its ranges cannot be read, with null targets', async () => {
+    mockGetWeekDayTargets.mockRejectedValue(new Error('connection reset'));
+
+    const response = await get('menu-1');
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.menu.menuId).toBe('menu-1');
+    expect(body.loggedDays).toEqual({ '0:lunch': '2026-11-23' });
+    expect(body.dayTargets).toBeNull();
+  });
+
   it('answers 404 for a menu that is not the user’s, without resolving any targets', async () => {
     mockGetWeeklyMenu.mockResolvedValue(null);
 

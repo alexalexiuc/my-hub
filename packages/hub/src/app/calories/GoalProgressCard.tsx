@@ -17,7 +17,7 @@ import {
 } from './calories.utils';
 import { DEFAULT_GOAL_RANGE, WEIGHT_RANGE_OPTIONS, type WeightRangeKey } from './constants';
 import { RangeChips } from './ui';
-import { caloriesToday } from './caloriesToday';
+import { useCaloriesToday } from './caloriesToday';
 
 type GoalProgressCardProps = {
   weightHistory: WeightPoint[];
@@ -102,13 +102,13 @@ export function GoalProgressCard({
   onResetBaseline,
   canReset,
 }: GoalProgressCardProps) {
+  const today = useCaloriesToday();
   const [range, setRange] = useState<WeightRangeKey>(DEFAULT_GOAL_RANGE);
   const [confirmingReset, setConfirmingReset] = useState(false);
 
   const view = useMemo(() => {
     // The profile timezone's today, like every other calories surface: a UTC or browser date ends the
     // window a day early (or late) around midnight when the zones differ.
-    const today = caloriesToday();
     const days = WEIGHT_RANGE_OPTIONS.find(o => o.key === range)?.days ?? null;
     // "All" starts where the goal line does — the baseline, else the first weigh-in. A year-0 start
     // squeezed every point against the right edge and reported ~739,000 days without weigh-ins.
@@ -124,7 +124,7 @@ export function GoalProgressCard({
       windowStart,
       today,
     });
-  }, [weightHistory, goalType, goalWeeklyRateKg, goalTargetWeightKg, goalStartDate, goalStartWeightKg, range]);
+  }, [weightHistory, goalType, goalWeeklyRateKg, goalTargetWeightKg, goalStartDate, goalStartWeightKg, range, today]);
 
   if (!goalType) return null;
 
@@ -280,8 +280,8 @@ export function GoalProgressCard({
             : `Goal started ${formatMonthDay(view.anchor.date)} at ${fmtKg(view.anchor.weightKg)}.`}
           {/* The plan's own date is shown alongside, because the gap between the two is the point:
               it says how much the achieved rate is costing in time. */}
-          {view.etaAtActualRate && ` At this rate you reach it ${formatEtaDate(view.etaAtActualRate)}`}
-          {view.etaAtActualRate && view.etaAtGoalRate && ` (plan: ${formatEtaDate(view.etaAtGoalRate)})`}
+          {view.etaAtActualRate && ` At this rate you reach it ${formatEtaDate(view.etaAtActualRate, today)}`}
+          {view.etaAtActualRate && view.etaAtGoalRate && ` (plan: ${formatEtaDate(view.etaAtGoalRate, today)})`}
           {view.etaAtActualRate && '.'}
           {!view.etaAtActualRate && view.journey && ' Not currently moving towards the goal weight.'}
           {/*

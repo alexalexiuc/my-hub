@@ -133,7 +133,7 @@ export function DayDetail({ date, summary, profile }: DayDetailProps) {
   const orderedPlanned = [...plannedMeals].sort((a, b) => orderIndex(a.mealType) - orderIndex(b.mealType));
 
   return (
-    <section className="flex flex-col gap-3" aria-label={`Details for ${formatDateLabel(date)}`}>
+    <section className="flex flex-col gap-3" aria-label={`Details for ${formatDateLabel(date, today)}`}>
       <Card compact className="flex flex-col gap-3 p-4">
         <div className="flex items-start justify-between gap-3">
           <div>

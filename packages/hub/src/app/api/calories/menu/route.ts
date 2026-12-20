@@ -1,7 +1,8 @@
 import { route, created } from '@/lib/api/route';
-import { createWeeklyMenu, getWeeklyMenus, getCalorieProfile, getWeekDayTargets } from '@my-hub/shared/services';
-import { currentDateString, logger } from '@my-hub/shared/utils';
+import { createWeeklyMenu, getWeeklyMenus, getCalorieProfile } from '@my-hub/shared/services';
+import { currentDateString } from '@my-hub/shared/utils';
 import { CreateMenuSchema, CreateMenuResponseSchema, GetMenusResponseSchema } from './menu.schemas';
+import { readMenuWeekTargets } from './week-targets';
 
 export const GET = route({ response: GetMenusResponseSchema })(async ({ user }) => {
   const [menus, profile] = await Promise.all([getWeeklyMenus(user.id), getCalorieProfile(user.id)]);
@@ -38,14 +39,7 @@ export const POST = route({ body: CreateMenuSchema, response: CreateMenuResponse
       })),
       shoppingList: body.shoppingList,
     }),
-    getWeekDayTargets(user.id, body.weekStart).catch((error: unknown) => {
-      logger.error('Failed to read the day targets of a new menu week', {
-        userId: user.id,
-        weekStart: body.weekStart,
-        error: error instanceof Error ? error.message : error,
-      });
-      return null;
-    }),
+    readMenuWeekTargets(user.id, body.weekStart),
   ]);
   return created({ menu, dayTargets });
 });

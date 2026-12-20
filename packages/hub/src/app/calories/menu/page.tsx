@@ -15,7 +15,7 @@ import { CreateMenuModal } from './CreateMenuModal';
 import { toLoggedMeals, nextMenuWeekStart, initialMenuWeek, latestMenu } from './menu.utils';
 import type { DayTarget, LoggedMeals } from './menu.utils';
 import type { WeeklyMenu, WeeklyMenuSummary } from './types';
-import { caloriesToday } from '../caloriesToday';
+import { useCaloriesToday } from '../caloriesToday';
 
 export default function WeeklyMenuPage() {
   const [menus, setMenus] = useState<WeeklyMenuSummary[]>([]);
@@ -34,9 +34,12 @@ export default function WeeklyMenuPage() {
   const [copySource, setCopySource] = useState<WeeklyMenu | null>(null);
 
   // The user's today in their profile timezone, as the server sends it with every list load (until
-  // then `caloriesToday()`, the browser's date if no profile has loaded). Refreshed on tab focus, so a page left open
-  // overnight moves on to the new day — and on a Monday, to the new week.
-  const [today, setToday] = useState(() => caloriesToday());
+  // then the shared store's, the browser's date if no profile has loaded). Refreshed on tab focus, so a page left
+  // open overnight moves on to the new day — and on a Monday, to the new week. Read through the hook, not
+  // `caloriesToday()`, so the first render matches the server-rendered HTML.
+  const storeToday = useCaloriesToday();
+  const [serverToday, setServerToday] = useState<string | null>(null);
+  const today = serverToday ?? storeToday;
   const currentWeekStart = weekStartStr(today);
   /** The week on screen — with or without a menu. The first load moves it to `initialMenuWeek`. */
   const [selectedWeek, setSelectedWeek] = useState(currentWeekStart);
@@ -53,6 +56,7 @@ export default function WeeklyMenuPage() {
   /**
    * Shows a week: loads its menu when one is saved, or the empty week otherwise. `silent` (a
    * background refresh) fails quietly — no toast, no banner for a fetch the user didn't start.
+   * Resolves false only when the load failed and this week is still the one on screen.
    */
   const showWeek = useCallback(async (weekStart: string, menuList: WeeklyMenuSummary[], silent = false) => {
     const token = ++navToken.current;
@@ -64,19 +68,22 @@ export default function WeeklyMenuPage() {
       setSelectedMenu(null);
       setLoggedMeals({});
       setMenuTargets(null);
-      return;
+      return true;
     }
     try {
       const detail = await apiFetch(`/api/calories/menu/${summary.menuId}`, {
         responseSchema: GetMenuResponseSchema,
         silentToast: silent,
       });
-      if (token !== navToken.current) return;
+      if (token !== navToken.current) return true;
       setSelectedMenu(detail.menu);
       setLoggedMeals(toLoggedMeals(detail.loggedDays));
       setMenuTargets(detail.dayTargets);
+      return true;
     } catch {
-      if (!silent && token === navToken.current) setError('Failed to load menu details');
+      if (token !== navToken.current) return true;
+      if (!silent) setError('Failed to load menu details');
+      return false;
     }
   }, []);
 
@@ -99,7 +106,7 @@ export default function WeeklyMenuPage() {
         setMenus(data.menus);
         setGymDays(data.gymDays);
         setGymTime(data.gymTime);
-        setToday(data.today);
+        setServerToday(data.today);
         if (silent && navToken.current !== startToken) return;
         await showWeek(refreshWeek ?? initialMenuWeek(data.menus, weekStartStr(data.today)), data.menus, silent);
       } catch (e) {
@@ -146,7 +153,11 @@ export default function WeeklyMenuPage() {
     // with none: the ticks on screen are the old week's (keyed by day and meal), and would show on
     // the new one until the read landed, or for good if it failed.
     if (createdMenu.weekStart !== selectedWeek) setLoggedMeals({});
-    void showWeek(createdMenu.weekStart, next, true);
+    // Tried twice: when the create answer had no ranges, this read is the only way the new menu gets
+    // its targets and verdicts before a reload.
+    void showWeek(createdMenu.weekStart, next, true).then(loaded => {
+      if (!loaded) void showWeek(createdMenu.weekStart, next, true);
+    });
   }
 
   // Bumped by every openCreate, so a copy source fetched for an earlier opening can't replace this one's.

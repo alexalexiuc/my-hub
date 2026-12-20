@@ -13,7 +13,7 @@ import type { MealLog } from '@my-hub/shared/types';
 import { MEAL_LABEL } from './constants';
 import { setMealLogged } from './menu/menu.utils';
 import { mealEvents } from './mealEvents';
-import { caloriesToday } from './caloriesToday';
+import { useCaloriesToday } from './caloriesToday';
 
 type PlannedMeal = z.infer<typeof TodayPlanResponseSchema>['meals'][number];
 
@@ -45,6 +45,7 @@ const CHECK_HOLD_MS = 600;
  * left can't land on the next one, and nothing of the old day lingers while the new one loads.
  */
 export function NextMealCard({ date, loggedMeals, remainingKcal }: NextMealCardProps) {
+  const today = useCaloriesToday();
   const [meals, setMeals] = useState<PlannedMeal[]>([]);
   const [menuId, setMenuId] = useState<string | null>(null);
   const [gymTime, setGymTime] = useState<GymTime | null>(null);
@@ -120,7 +121,7 @@ export function NextMealCard({ date, loggedMeals, remainingKcal }: NextMealCardP
     setAnimKey(k => k + 1);
   }
 
-  const isToday = date === caloriesToday();
+  const isToday = date === today;
   const dayWord = isToday ? 'today' : 'that day';
   const more = displayRemaining > 1 ? `${displayRemaining - 1} more planned ${dayWord}` : null;
   const heading = meal

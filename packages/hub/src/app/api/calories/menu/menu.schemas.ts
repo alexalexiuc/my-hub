@@ -169,7 +169,8 @@ export const GetMenusResponseSchema = z.object({
 export const GetMenuResponseSchema = z.object({
   menu: WeeklyMenuSchema.nullable(),
   loggedDays: z.record(z.string(), z.string()), // `{ [dayOfWeek:mealType]: '2020-01-01' }` for meals that have been logged
-  dayTargets: WeekTargetsSchema,
+  /** Null when the ranges couldn't be read: the menu still shows, without on/over/under verdicts. */
+  dayTargets: WeekTargetsSchema.nullable(),
 });
 
 /**

@@ -96,8 +96,11 @@ export default function TodayPage() {
     // range, so its goal stays unknown (null) rather than one that would then jump.
     (selectedDate >= today ? dayCalorieTargets(profile, latestWeightKg(latestMeasurements), selectedDate) : null);
   const remainingKcal = totals && range?.target != null ? range.target - totals.kcal : null;
-  // Protein stays the profile's every day; a gym day's bonus goes to carbs (`dayMacroTargets`).
-  const macroGoals = dayMacroTargets(profile, range);
+  // Protein stays the profile's every day; a gym day's bonus goes to carbs (`dayMacroTargets`). So
+  // while a past day's range loads, whether it was a gym day is unknown, and so is its carbs goal:
+  // null, like the kcal goal, rather than the plain profile value that would then jump.
+  const dayMacros = dayMacroTargets(profile, range);
+  const macroGoals = range ? dayMacros : { ...dayMacros, carbs: null };
   const goalProtein = macroGoals.protein;
   const isToday = selectedDate === today;
   const weighedToday = latestMeasurements.some(m => m.typeKey === MeasurementTypes.Weight && m.date === today);

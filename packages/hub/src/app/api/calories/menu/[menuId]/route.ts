@@ -1,12 +1,7 @@
 import { route, routeHttpError } from '@/lib/api/route';
-import {
-  getWeeklyMenu,
-  deleteWeeklyMenu,
-  getLoggedDays,
-  getWeekDayTargets,
-  updateWeeklyMenuMeal,
-} from '@my-hub/shared/services';
+import { getWeeklyMenu, deleteWeeklyMenu, getLoggedDays, updateWeeklyMenuMeal } from '@my-hub/shared/services';
 import { GetMenuResponseSchema, MenuMealResponseSchema, MenuMealWriteSchema, MenuParamsSchema } from '../menu.schemas';
+import { readMenuWeekTargets } from '../week-targets';
 
 export const GET = route({ params: MenuParamsSchema, response: GetMenuResponseSchema })(async ({ user, params }) => {
   const [menu, loggedDays] = await Promise.all([
@@ -16,7 +11,8 @@ export const GET = route({ params: MenuParamsSchema, response: GetMenuResponseSc
   if (!menu) return routeHttpError(404, { error: 'Menu not found' });
 
   // Judged like Today, Progress and the calendar: a past week against the ranges it was lived against.
-  const dayTargets = await getWeekDayTargets(user.id, menu.weekStart);
+  // Null when they can't be read: the menu still shows, without its targets.
+  const dayTargets = await readMenuWeekTargets(user.id, menu.weekStart);
 
   return { menu, loggedDays, dayTargets };
 });

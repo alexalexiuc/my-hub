@@ -8,6 +8,7 @@ import { Card, ConfirmModal } from '@/components';
 import { ChevronDownOutlineIcon, PlusOutlineIcon, PencilIcon, TrashOutlineIcon } from '@/components/icons';
 import { MeasurementModal } from './MeasurementModal';
 import { formatDateLabel } from './calories.utils';
+import { useCaloriesToday } from './caloriesToday';
 
 type MeasurementsSectionProps = {
   latestMeasurements: MeasurementWithType[];
@@ -16,6 +17,7 @@ type MeasurementsSectionProps = {
 };
 
 export function MeasurementsSection({ latestMeasurements, measurementTypes, onChanged }: MeasurementsSectionProps) {
+  const today = useCaloriesToday();
   const [modal, setModal] = useState<'add' | MeasurementWithType | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
@@ -106,7 +108,7 @@ export function MeasurementsSection({ latestMeasurements, measurementTypes, onCh
                     {m.value}
                     <span className="ml-1 text-sm font-normal text-[var(--muted)]">{m.typeUnit}</span>
                   </p>
-                  <p className="mt-0.5 text-xs text-[var(--subtle)]">{formatDateLabel(m.date)}</p>
+                  <p className="mt-0.5 text-xs text-[var(--subtle)]">{formatDateLabel(m.date, today)}</p>
                   {m.entrySource !== 'hub' && (
                     <span className="mt-1 inline-block rounded-sm border border-[var(--border)] px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-[var(--muted)]">
                       {m.entrySource}
