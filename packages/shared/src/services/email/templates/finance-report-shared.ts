@@ -6,6 +6,11 @@
 
 const FINANCE_REPORT_MINUS = '−';
 
+/** Escapes text for HTML element content and quoted attribute values. */
+export function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
 export function fmtFinance(n: number, currency: string): string {
   const sign = n < 0 ? FINANCE_REPORT_MINUS : '';
   return `${sign}${Math.round(Math.abs(n)).toLocaleString('en-US')} ${currency}`;

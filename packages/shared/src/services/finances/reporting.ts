@@ -4,6 +4,9 @@
  * comparison, category spending, savings/debt flows) uses the transaction's frozen reportingAmount, so it is
  * in the budget's default currency and never moves with exchange rates. Per-account figures (getAccountsCashflow,
  * getAccountFlows, getMonthlyAccountFlows) stay in each account's own currency (transfers in use toAmount).
+ * Refunds (refunds.ts): budget progress, cashflow, spending, payees, aggregates, comparison and category spending
+ * subtract linked refunds from their expense (its category/payee/account/month) and leave them out of income.
+ * Per-account flows and balances keep the raw movements.
  * Net worth converts current balances at today's rate and reports that rate and its date per account.
  * - getBudgetProgress(userId, budgetId, month?) — category spending vs monthly target
  * - getCashflowSummary(userId, budgetId, dateFrom, dateTo) — income vs expenses by period
@@ -35,6 +38,7 @@ import { getAccountDetails } from '../../types';
 import { hasAccessToBudget, getBudgetByIdSystem } from './budgets';
 import { convertBalanceToDefaultCurrency, getLedgerBalances } from './accounts';
 import { transferToAmountSql } from './transaction-money';
+import { notRefundSql, spendingAmountSql } from './refunds';
 import { getLoanBalanceSnapshotForAccount, getLoanSummaryForAccount, type LoanSummary } from './loan-amortization';
 import {
   currentDateString,
@@ -95,7 +99,7 @@ export async function getBudgetProgress(
   const spendingRows = await db
     .select({
       categoryId: financeTransactions.categoryId,
-      total: sql<string>`sum(${financeTransactions.reportingAmount})`,
+      total: sql<string>`sum(${spendingAmountSql})`,
     })
     .from(financeTransactions)
     .where(
@@ -103,6 +107,7 @@ export async function getBudgetProgress(
         eq(financeTransactions.budgetId, budgetId),
         eq(financeTransactions.type, TransactionTypes.Expense),
         eq(financeTransactions.isCorrection, false),
+        notRefundSql,
         gte(financeTransactions.date, dateFrom),
         lte(financeTransactions.date, dateTo),
       ),
@@ -184,13 +189,14 @@ export async function getCashflowSummary(
     .select({
       type: financeTransactions.type,
       month: sql<string>`to_char(${financeTransactions.date}::date, 'YYYY-MM')`,
-      total: sql<string>`sum(${financeTransactions.reportingAmount})`,
+      total: sql<string>`sum(${spendingAmountSql})`,
     })
     .from(financeTransactions)
     .where(
       and(
         eq(financeTransactions.budgetId, budgetId),
         eq(financeTransactions.isCorrection, false),
+        notRefundSql,
         gte(financeTransactions.date, dateFrom),
         lte(financeTransactions.date, dateTo),
         sql`${financeTransactions.type} in (${TransactionTypes.Expense}, ${TransactionTypes.Income})`,
@@ -749,7 +755,7 @@ export async function getCategorySpending(
       name: financeCategories.name,
       color: financeCategories.color,
       icon: financeCategories.icon,
-      total: sql<string>`sum(${financeTransactions.reportingAmount})`,
+      total: sql<string>`sum(${spendingAmountSql})`,
       transactionCount: sql<number>`count(*)::int`,
     })
     .from(financeTransactions)
@@ -759,6 +765,7 @@ export async function getCategorySpending(
         eq(financeTransactions.budgetId, budgetId),
         eq(financeTransactions.type, TransactionTypes.Expense),
         eq(financeTransactions.isCorrection, false),
+        notRefundSql,
         gte(financeTransactions.date, dateFrom),
         lte(financeTransactions.date, dateTo),
       ),
@@ -986,6 +993,7 @@ export async function getSpendingByPayee(
     eq(financeTransactions.budgetId, budgetId),
     eq(financeTransactions.type, TransactionTypes.Expense),
     eq(financeTransactions.isCorrection, false),
+    notRefundSql,
     gte(financeTransactions.date, dateFrom),
     lte(financeTransactions.date, dateTo),
     sql`${financeTransactions.payeeId} is not null`,
@@ -1000,13 +1008,13 @@ export async function getSpendingByPayee(
       payeeId: financeTransactions.payeeId,
       name: financePayees.name,
       count: sql<number>`count(*)::int`,
-      total: sql<string>`sum(${financeTransactions.reportingAmount})`,
+      total: sql<string>`sum(${spendingAmountSql})`,
     })
     .from(financeTransactions)
     .leftJoin(financePayees, eq(financePayees.id, financeTransactions.payeeId))
     .where(and(...conditions))
     .groupBy(financeTransactions.payeeId, financePayees.name)
-    .orderBy(sql`sum(${financeTransactions.reportingAmount}) desc`)
+    .orderBy(sql`sum(${spendingAmountSql}) desc`)
     .limit(limit);
 
   return {
@@ -1061,6 +1069,7 @@ export async function getSpendingAggregates(
   const conditions = [
     eq(financeTransactions.budgetId, budgetId),
     eq(financeTransactions.isCorrection, false),
+    notRefundSql,
     gte(financeTransactions.date, opts.dateFrom),
     lte(financeTransactions.date, opts.dateTo),
   ];
@@ -1083,13 +1092,13 @@ export async function getSpendingAggregates(
         id: financeTransactions.categoryId,
         name: financeCategories.name,
         count: sql<number>`count(*)::int`,
-        total: sql<string>`sum(${financeTransactions.reportingAmount})`,
+        total: sql<string>`sum(${spendingAmountSql})`,
       })
       .from(financeTransactions)
       .leftJoin(financeCategories, eq(financeCategories.id, financeTransactions.categoryId))
       .where(and(...conditions))
       .groupBy(financeTransactions.categoryId, financeCategories.name)
-      .orderBy(sql`sum(${financeTransactions.reportingAmount}) desc`);
+      .orderBy(sql`sum(${spendingAmountSql}) desc`);
 
     groups = rows.map(r => {
       const total = parseFloat(r.total ?? '0');
@@ -1107,13 +1116,13 @@ export async function getSpendingAggregates(
         id: financeTransactions.payeeId,
         name: financePayees.name,
         count: sql<number>`count(*)::int`,
-        total: sql<string>`sum(${financeTransactions.reportingAmount})`,
+        total: sql<string>`sum(${spendingAmountSql})`,
       })
       .from(financeTransactions)
       .leftJoin(financePayees, eq(financePayees.id, financeTransactions.payeeId))
       .where(and(...conditions))
       .groupBy(financeTransactions.payeeId, financePayees.name)
-      .orderBy(sql`sum(${financeTransactions.reportingAmount}) desc`);
+      .orderBy(sql`sum(${spendingAmountSql}) desc`);
 
     groups = rows.map(r => {
       const total = parseFloat(r.total ?? '0');
@@ -1131,13 +1140,13 @@ export async function getSpendingAggregates(
         id: financeTransactions.accountId,
         name: financeAccounts.name,
         count: sql<number>`count(*)::int`,
-        total: sql<string>`sum(${financeTransactions.reportingAmount})`,
+        total: sql<string>`sum(${spendingAmountSql})`,
       })
       .from(financeTransactions)
       .leftJoin(financeAccounts, eq(financeAccounts.id, financeTransactions.accountId))
       .where(and(...conditions))
       .groupBy(financeTransactions.accountId, financeAccounts.name)
-      .orderBy(sql`sum(${financeTransactions.reportingAmount}) desc`);
+      .orderBy(sql`sum(${spendingAmountSql}) desc`);
 
     groups = rows.map(r => {
       const total = parseFloat(r.total ?? '0');
@@ -1154,7 +1163,7 @@ export async function getSpendingAggregates(
       .select({
         month: sql<string>`to_char(${financeTransactions.date}::date, 'YYYY-MM')`,
         count: sql<number>`count(*)::int`,
-        total: sql<string>`sum(${financeTransactions.reportingAmount})`,
+        total: sql<string>`sum(${spendingAmountSql})`,
       })
       .from(financeTransactions)
       .where(and(...conditions))
@@ -1176,12 +1185,12 @@ export async function getSpendingAggregates(
       .select({
         type: financeTransactions.type,
         count: sql<number>`count(*)::int`,
-        total: sql<string>`sum(${financeTransactions.reportingAmount})`,
+        total: sql<string>`sum(${spendingAmountSql})`,
       })
       .from(financeTransactions)
       .where(and(...conditions))
       .groupBy(financeTransactions.type)
-      .orderBy(sql`sum(${financeTransactions.reportingAmount}) desc`);
+      .orderBy(sql`sum(${spendingAmountSql}) desc`);
 
     groups = rows.map(r => {
       const total = parseFloat(r.total ?? '0');

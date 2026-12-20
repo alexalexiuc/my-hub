@@ -12,8 +12,8 @@ metadata:
 # Adding a feature module
 
 Reference implementation: vacation (`git log --oneline -- packages/shared/src/services/vacation`, and the
-`vacation-domain` skill). Read `docs/requirements/<area>/` first; if no spec exists, write one from
-`docs/requirements/_template.md` as you go.
+`vacation-domain` skill). Read `docs/requirements/<area>/` first; if no spec exists, start one from
+`docs/requirements/_template.md` and ask the user for its Why and non-goals before building.
 
 ## 1. shared
 

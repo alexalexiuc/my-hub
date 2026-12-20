@@ -5,7 +5,7 @@
  * - `WeeklyMenu`, `WeeklyMenuMeal`, `WeeklyMenuMealInput`, `CreateWeeklyMenuInput`, `UpdateWeeklyMenuMealInput`, `LogMenuMealInput` — service types
  * - `MenuInputError` — a write the plan's rules forbid (a past day's plan, an empty or future slot logged)
  * - `hasAccessToMenu(userId, menuId)` — ownership check (1s promise cache)
- * - `createWeeklyMenu(input)` — transactionally create (or re-plan, per user+week) a menu with its meals and optional shopping list; a re-plan keeps the days that have passed
+ * - `createWeeklyMenu(input)` — transactionally create (or re-plan, per user+week) a menu with its meals and optional groceries (written to the user's shopping list); a re-plan keeps the days that have passed
  * - `updateWeeklyMenu(userId, menuId, { title?, notes? })` — patch a menu's title/prep notes without touching meals
  * - `getWeeklyMenus(userId)` — all menus, ascending by weekStart, without meal rows
  * - `getWeeklyMenu(userId, menuId)` / `getWeeklyMenuByWeek(userId, weekStart)` — single menu with meals
@@ -13,7 +13,7 @@
  * - `updateWeeklyMenuMeal(userId, menuId, dayOfWeek, mealType, updates)` — swap a slot's meal (clears its day-log)
  * - `upsertMenuMeal(userId, menuId, meal)` — set a slot's meal (insert-or-overwrite; clears its day-log)
  * - `deleteWeeklyMenuMeal(userId, menuId, dayOfWeek, mealType)` — remove a slot (clears its day-log)
- * - `deleteWeeklyMenu(userId, menuId)` / `deleteAllUserWeeklyMenus(userId)` — menu deletion (evicts access cache)
+ * - `deleteWeeklyMenu(userId, menuId)` / `deleteAllUserWeeklyMenus(userId)` — menu deletion (evicts access cache; the menu's unbought groceries leave the shopping list)
  * - `logMenuMeal(userId, menuId, dayOfWeek, mealType, loggedDate, meal)` — transactionally journal a meal AND mark its slot logged
  * - `unlogMenuMeal(userId, menuId, dayOfWeek, mealType)` — undo the above: drop the marker and the journal entry it created
  * - `logMenuDay(userId, menuId, dayOfWeek, loggedDate)` / `unlogMenuDay(...)` — same, for every slot of a day in one transaction
@@ -27,17 +27,18 @@
  */
 import { and, asc, eq, gte, inArray, lte, notExists, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
-import {
-  weeklyMenus,
-  weeklyMenuMeals,
-  weeklyMenuDayLogs,
-  weeklyMenuShoppingItems,
-  mealLogs,
-} from '../../db/schema/calories';
+import { weeklyMenus, weeklyMenuMeals, weeklyMenuDayLogs, mealLogs } from '../../db/schema/calories';
 import { users } from '../../db/schema/users';
 import type { MealType } from '../../constants/calories';
 import type { DayOfWeek } from '../../constants/weekly-menu';
-import type { ShoppingListItem } from './shopping-list';
+import {
+  menuShopListSource,
+  removeSourcedShopListItems,
+  shopListForSourcedItems,
+  writeSourcedShopListItems,
+  type SourceItemInput,
+  type SourcedWriteResult,
+} from '../shopping-lists/sources';
 import { PromiseCacheX } from 'promise-cachex';
 import {
   dayOfWeekMon0,
@@ -91,8 +92,11 @@ export interface CreateWeeklyMenuInput {
   title?: string | null;
   notes?: string | null;
   meals: WeeklyMenuMealInput[];
-  /** Shopping list for the week. Trimmed and deduped case-insensitively, like the other write paths. */
-  shoppingList?: string[];
+  /**
+   * The week's groceries. They go on the user's shopping list (default shopping list), tagged with the menu, and
+   * replace the menu's earlier unbought items. Omit to leave the list alone.
+   */
+  shoppingList?: SourceItemInput[];
 }
 
 export interface WeeklyMenuMeal {
@@ -137,7 +141,7 @@ async function menuWeekAndOwnerTimezone(
 }
 
 /**
- * FR-24: a day that has passed is read-only as a plan, so adherence can't be scored against a
+ * R-02: a day that has passed is read-only as a plan, so adherence can't be scored against a
  * plan rewritten to match. The Hub disables the controls; this is the same rule for the API,
  * judged by the menu owner's own today, as the Hub and the MCP tools judge it (without a timezone,
  * a day is over only once it is over everywhere).
@@ -197,12 +201,14 @@ export async function hasAccessToMenu(userId: string, menuId: string): Promise<b
 }
 
 /**
- * Create a new weekly menu with its meals — and optionally its shopping list — for a user.
+ * Create a new weekly menu with its meals — and optionally its groceries — for a user.
+ * The groceries go on the user's shopping list (see `writeSourcedShopListItems`), tagged with the menu.
  * If a menu for the same weekStart already exists, it is re-planned in place (same menuId): its
- * title, notes and shopping list are replaced, and so are the meals from today onwards — except a
+ * title and notes are replaced, so are the menu's unbought groceries when new ones are given, and so
+ * are the meals from today onwards — except a
  * slot already ticked as eaten, which keeps its meal and tick: dropping the tick orphaned the
  * journal entry it wrote, and ticking the slot again counted the meal twice.
- * FR-24: days that have passed (by the user's own today) are left as they are — the input's meals
+ * R-02: days that have passed (by the user's own today) are left as they are — the input's meals
  * for them are ignored — so adherence is still scored against the plan the user actually had. A
  * week that has passed entirely is refused rather than saved with none of its meals.
  * Duplicate (dayOfWeek, mealType) slots in the input collapse to the first occurrence
@@ -213,12 +219,11 @@ export async function hasAccessToMenu(userId: string, menuId: string): Promise<b
  */
 export async function createWeeklyMenu(
   input: CreateWeeklyMenuInput,
-): Promise<WeeklyMenu & { shoppingList: ShoppingListItem[] }> {
-  // FR-15: day numbers count from the week's Monday, so any other start maps every meal to the wrong date.
+): Promise<WeeklyMenu & { shoppingList: SourcedWriteResult | null }> {
+  // R-01: day numbers count from the week's Monday, so any other start maps every meal to the wrong date.
   if (weekStartStr(input.weekStart) !== input.weekStart) {
     throw new MenuInputError(`${input.weekStart} is not a Monday; a menu's week starts on its Monday`);
   }
-  const shoppingTexts = dedupeTrimmed(input.shoppingList ?? []);
 
   return db.transaction(async tx => {
     // Locking the user's row serialises their plans: two concurrent calls for a new week each saw
@@ -245,7 +250,7 @@ export async function createWeeklyMenu(
     const openFrom = firstOpen as DayOfWeek;
     const existingId = existing?.menuId ?? null;
     const menuId = existingId ?? crypto.randomUUID();
-    // FR-28: a blank title or note is stored as null, whichever client sent it.
+    // R-06: a blank title or note is stored as null, whichever client sent it.
     const details = { title: trimOrNull(input.title) ?? null, notes: trimOrNull(input.notes) ?? null };
 
     const [menu] = existingId
@@ -275,7 +280,6 @@ export async function createWeeklyMenu(
       await tx
         .delete(weeklyMenuMeals)
         .where(and(eq(weeklyMenuMeals.menuId, menuId), gte(weeklyMenuMeals.dayOfWeek, openFrom), notExists(ticked)));
-      await tx.delete(weeklyMenuShoppingItems).where(eq(weeklyMenuShoppingItems.menuId, menuId));
     }
 
     const newMeals = input.meals.filter(m => m.dayOfWeek >= openFrom);
@@ -304,14 +308,19 @@ export async function createWeeklyMenu(
       .where(eq(weeklyMenuMeals.menuId, menuId))
       .orderBy(weeklyMenuMeals.dayOfWeek, weeklyMenuMeals.mealType);
 
-    // The old list (if any) was cleared above and the menu is this user's, so no ownership to re-check.
-    const shoppingList =
-      shoppingTexts.length > 0
-        ? await tx
-            .insert(weeklyMenuShoppingItems)
-            .values(shoppingTexts.map(text => ({ menuId, userId: input.userId, text })))
-            .returning()
-        : [];
+    const groceries = input.shoppingList ?? [];
+    const shoppingList = groceries.length
+      ? await writeSourcedShopListItems(
+          input.userId,
+          {
+            source: menuShopListSource(menuId),
+            list: await shopListForSourcedItems(input.userId, tx),
+            items: groceries,
+            replace: true,
+          },
+          tx,
+        )
+      : null;
 
     return { ...menu, meals, shoppingList };
   });
@@ -578,10 +587,10 @@ export async function deleteWeeklyMenu(userId: string, menuId: string): Promise<
     return false;
   }
 
-  const result = await db
-    .delete(weeklyMenus)
-    .where(eq(weeklyMenus.menuId, menuId))
-    .returning({ menuId: weeklyMenus.menuId });
+  const result = await db.transaction(async tx => {
+    await removeSourcedShopListItems([menuShopListSource(menuId)], tx);
+    return tx.delete(weeklyMenus).where(eq(weeklyMenus.menuId, menuId)).returning({ menuId: weeklyMenus.menuId });
+  });
 
   // Drop the cached access grant so follow-up calls within the TTL see the deletion
   // instead of inserting rows that reference the removed menu (FK violation).
@@ -595,10 +604,17 @@ export async function deleteWeeklyMenu(userId: string, menuId: string): Promise<
  */
 export async function deleteAllUserWeeklyMenus(userId: string): Promise<number> {
   logger.info(`Deleting all weekly menus for user ${userId}`);
-  const deleted = await db
-    .delete(weeklyMenus)
-    .where(eq(weeklyMenus.userId, userId))
-    .returning({ menuId: weeklyMenus.menuId });
+  const deleted = await db.transaction(async tx => {
+    const rows = await tx
+      .delete(weeklyMenus)
+      .where(eq(weeklyMenus.userId, userId))
+      .returning({ menuId: weeklyMenus.menuId });
+    await removeSourcedShopListItems(
+      rows.map(r => menuShopListSource(r.menuId)),
+      tx,
+    );
+    return rows;
+  });
 
   for (const row of deleted) {
     menuAccessCache.delete(`${userId}:${row.menuId}`);

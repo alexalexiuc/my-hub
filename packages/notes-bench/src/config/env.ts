@@ -6,8 +6,9 @@ export const benchEnv = {
   get DATABASE_URL() {
     return getEnvVar('NOTES_BENCH_DATABASE_URL', '') || getEnvVar('NOTES_DATABASE_URL', '');
   },
-  get EMBEDDINGS_PROVIDER() {
-    return getEnvVar('EMBEDDINGS_PROVIDER', 'e5');
+  /** `e5` (model in this process, the default: measures the model alone), `http` (the running service) or `fake`. */
+  get PROVIDER() {
+    return getEnvVar('NOTES_BENCH_PROVIDER', 'e5');
   },
   /** Ready-made access token for `--target` runs. */
   get TOKEN() {

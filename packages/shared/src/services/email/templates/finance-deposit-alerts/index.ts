@@ -1,14 +1,10 @@
 import type { DepositAlertGroup } from '../../../finances/deposits';
-import { buildFinanceReportBaseCss } from '../finance-report-shared';
+import { buildFinanceReportBaseCss, escapeHtml as esc } from '../finance-report-shared';
 
 export type BuildFinanceDepositAlertsHtmlData = {
   groups: DepositAlertGroup[];
   urls?: { unsubscribeUrl: string; viewInAppUrl: string };
 };
-
-function esc(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
 
 function buildItems(groups: DepositAlertGroup[]): string {
   return groups

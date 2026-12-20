@@ -21,6 +21,7 @@ const { registerFinancesTools } = await import('../src/finances/tools/tools');
 const { registerFinancesResources } = await import('../src/finances/resources/resources');
 const { registerVacationTools } = await import('../src/vacation/tools/tools');
 const { registerNotesTools } = await import('../src/notes/tools/tools');
+const { registerDealsTools } = await import('../src/deals/tools/tools');
 
 const DOMAINS: Record<string, Register[]> = {
   calories: [registerCaloriesTools, registerCaloriesResources],
@@ -28,6 +29,7 @@ const DOMAINS: Record<string, Register[]> = {
   finances: [registerFinancesTools, registerFinancesResources],
   vacation: [registerVacationTools],
   notes: [registerNotesTools],
+  deals: [registerDealsTools],
 };
 
 const args = process.argv.slice(2);

@@ -2,10 +2,37 @@ import { randomInt } from 'node:crypto';
 import { isIsoDateStr } from '@my-hub/shared/utils';
 
 /** Entry kinds the MCP tools accept. Hand-edited files may use others; the parser keeps them as-is. */
-export const ENTRY_TYPES = ['note', 'idea', 'fact', 'verdict', 'contact', 'price', 'how-to'] as const;
+export const ENTRY_TYPES = [
+  'note',
+  'idea',
+  'fact',
+  'verdict',
+  'contact',
+  'price',
+  'how-to',
+  'change',
+  'decision',
+  'gotcha',
+] as const;
 export type EntryType = (typeof ENTRY_TYPES)[number];
 /** The type the tools use when none fits better. */
 export const DEFAULT_ENTRY_TYPE: EntryType = 'note';
+/** The category that holds system memory (servers, setups: changes, decisions, gotchas), apart from personal notes. */
+export const SYSTEM_CATEGORY = 'system';
+
+/** Marks the rollback part of an entry's text. A `change` entry must contain it. */
+const UNDO_RE = /\bundo:/i;
+
+/** Whether the entry text already carries an `Undo:` clause. */
+export function hasUndo(text: string): boolean {
+  return UNDO_RE.test(text);
+}
+
+/** Appends `Undo: <undo>` to an entry text (both collapsed to one line); returns the text as-is without `undo`. */
+export function withUndo(text: string, undo: string | undefined): string {
+  const how = undo === undefined ? '' : oneLine(undo);
+  return how ? `${oneLine(text)} Undo: ${how}` : text;
+}
 
 const ENTRY_RE = /^- (\d{4}-\d{2}-\d{2}) \[([^\]\s]+)\] (.*?)(?: \^([a-z0-9]{2,16}))?\s*$/;
 const TAG_RE = /(?:^|\s)#([\p{L}\p{N}_-]+)/gu;
@@ -284,10 +311,93 @@ export function listEntries(note: ParsedNote): KeyedEntry[] {
   return out;
 }
 
-/** The free text between frontmatter and entries (description, headings). Entries are excluded. */
+/** First line of a reference block: an Obsidian callout `> [!reference]`, optionally folded (`+`/`-`) and titled. */
+const REFERENCE_START_RE = /^>\s*\[!reference\][+-]?\s*(.*)$/i;
+
+/** `[start, end)` body index ranges of every `> [!reference]` callout (marker line plus its following `>` lines). */
+export function referenceRanges(note: ParsedNote): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 0; i < note.body.length; i++) {
+    if (note.body[i]!.kind !== 'text' || !REFERENCE_START_RE.test(note.body[i]!.raw)) continue;
+    let end = i + 1;
+    while (end < note.body.length && note.body[end]!.kind === 'text' && note.body[end]!.raw.startsWith('>')) end++;
+    out.push([i, end]);
+    i = end - 1;
+  }
+  return out;
+}
+
+/** Body indexes that belong to a reference block. */
+function referenceIndexes(note: ParsedNote): Set<number> {
+  const set = new Set<number>();
+  for (const [start, end] of referenceRanges(note)) for (let i = start; i < end; i++) set.add(i);
+  return set;
+}
+
+/**
+ * The note's reference block: text (rules, instructions, templates, background...) kept in the file and shown by
+ * `notes_read` but never indexed. The callout's `> ` prefixes are stripped; a title after the marker becomes the
+ * first line; several blocks are joined with a blank line. Null when the note has none (or only empty ones).
+ */
+export function readReference(note: ParsedNote): string | null {
+  const blocks = referenceRanges(note).map(([start, end]) => {
+    const title = REFERENCE_START_RE.exec(note.body[start]!.raw)![1]!.trim();
+    const lines = note.body.slice(start + 1, end).map(l => l.raw.replace(/^> ?/, '').trimEnd());
+    return trimBlankLines([...(title ? [title] : []), ...lines]).join('\n');
+  });
+  const text = blocks.filter(Boolean).join('\n\n');
+  return text || null;
+}
+
+function trimBlankLines(lines: string[]): string[] {
+  let a = 0;
+  let b = lines.length;
+  while (a < b && lines[a]!.trim() === '') a++;
+  while (b > a && lines[b - 1]!.trim() === '') b--;
+  return lines.slice(a, b);
+}
+
+/**
+ * Sets, replaces or (with null / blank text) removes the reference block. Only the block's own lines change: it
+ * is written where the first existing block was, else above the rest of the body, with a blank line after it.
+ * Every other block is removed, so a note has at most one afterwards.
+ */
+export function setReference(note: ParsedNote, text: string | null): void {
+  const ranges = referenceRanges(note);
+  let at = ranges[0]?.[0] ?? note.body.findIndex(l => l.raw.trim() !== '');
+  if (at === -1) at = note.body.length;
+  for (const [start, end] of [...ranges].reverse()) note.body.splice(start, end - start);
+
+  const lines = trimBlankLines((text ?? '').split(/\r?\n/).map(l => l.trimEnd()));
+  if (lines.length === 0) {
+    // Drop the blank line that separated the removed block, so clearing leaves no double gap.
+    const prevBlank = at === 0 || note.body[at - 1]!.raw.trim() === '';
+    if (ranges.length && at < note.body.length && note.body[at]!.raw.trim() === '' && prevBlank)
+      note.body.splice(at, 1);
+    return;
+  }
+  const block: TextLine[] = ['> [!reference]', ...lines.map(l => (l ? `> ${l}` : '>'))].map(raw => ({
+    kind: 'text',
+    raw,
+  }));
+  if (at < note.body.length && note.body[at]!.raw.trim() !== '') block.push({ kind: 'text', raw: '' });
+  note.body.splice(at, 0, ...block);
+  if (at + block.length >= note.body.length) note.trailingNewline = true;
+}
+
+/** True when the note has neither entries, free text nor a reference block: nothing left worth keeping. */
+export function isEmptyNote(note: ParsedNote): boolean {
+  return listEntries(note).length === 0 && bodyText(note) === '' && readReference(note) === null;
+}
+
+/**
+ * The free text between frontmatter and entries (description, headings). Entries and the reference block are
+ * excluded: this is what gets indexed.
+ */
 export function bodyText(note: ParsedNote): string {
+  const reference = referenceIndexes(note);
   return note.body
-    .filter((l): l is TextLine => l.kind === 'text')
+    .filter((l, i): l is TextLine => l.kind === 'text' && !reference.has(i))
     .map(l => l.raw.trim())
     .filter(Boolean)
     .join('\n');
@@ -339,6 +449,8 @@ export function appendEntry(
   const parsed = parseBodyLine(raw);
   // Drop trailing blank lines so entries stay contiguous, then append.
   while (note.body.length && note.body.at(-1)!.kind === 'text' && note.body.at(-1)!.raw.trim() === '') note.body.pop();
+  // Keep a blank line after a reference callout, or Markdown would read the entry as part of the quote.
+  if (note.body.at(-1)?.raw.startsWith('>')) note.body.push({ kind: 'text', raw: '' });
   note.body.push(parsed);
   note.trailingNewline = true;
   return id;

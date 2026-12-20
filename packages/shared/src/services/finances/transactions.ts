@@ -4,7 +4,8 @@
  * destination currency; reportingAmount (budget default currency) is frozen at write time and is what reports sum.
  * - addTransaction(userId, budgetId, data) — inserts a transaction (amount optionally in data.amountCurrency at data.rate / market rate; transfers take data.toAmount); updates account balances
  * - addCorrectionTransaction(userId, budgetId, data) — balance correction by target value (account currency); delta computed atomically from live DB balance; returns CorrectionResult (with currency) or null if already at target
- * - getTransactions(userId, budgetId, opts?) — lists transactions with optional filters (accountId, categoryId, type, fromDate, toDate, includeCorrections, search, itemName, label [string | null — null finds transactions with no labels], amountGte, amountLte, limit, offset)
+ * - getTransactions(userId, budgetId, opts?) — lists transactions with optional filters (accountId, categoryId, type, fromDate, toDate, includeCorrections, search, itemName, label [string | null — null finds transactions with no labels], amountGte, amountLte, limit, offset, netRefunds [spending view: refunds left out, expenses' reportingAmount net of their refunds])
+ * Refund links (refundOfTransactionId, see refunds.ts) are validated on add/update; an expense with refunds cannot be deleted or retyped.
  * - getTransactionListItems(userId, budgetId, opts?) — same filters as getTransactions; returns pre-resolved display fields (accountName/Currency, toAccountName/Currency, categoryId/Name/Color/Icon, payeeId/Name, addedByUserId/Initials, createdAt, balances) via JOIN
  * - getTransactionListItemById(userId, budgetId, transactionId) — single TransactionListItem with resolved display fields; null if not found
  * - countTransactions(userId, budgetId, opts?) — same filters; returns total count
@@ -14,7 +15,7 @@
  * - checkDuplicateTransaction(userId, budgetId, opts) — checks for existing transaction matching (accountId, date, amount in account currency) whose payee is the same or missing on either side, optionally excluding one id
  * Types: TransactionInsert, TransactionUpdate, GetTransactionsOpts, DuplicateCheckOpts, TransactionListItem, CorrectionInsert, CorrectionResult
  */
-import { and, desc, eq, gte, ilike, isNull, lte, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, gte, ilike, isNull, lte, ne, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db, type DbOrTx } from '../../db/client';
 import {
@@ -29,6 +30,13 @@ import { logger, omitUndefined } from '../../utils';
 import { getBudgetDefaultCurrency, hasAccessToBudget } from './budgets';
 import { syncTransactionWithPlan } from './monthly-plans';
 import { resolveTransactionMoney, round4, transferToAmount, withConversion } from './transaction-money';
+import {
+  assertNoRefundsLinked,
+  assertValidRefundLink,
+  notRefundSql,
+  refundedAmountSql,
+  spendingAmountSql,
+} from './refunds';
 import type { FinanceTransaction, NewFinanceTransaction, TransactionDetails } from '../../types';
 import {
   CategoryIcon,
@@ -79,6 +87,7 @@ export type TransactionUpdate = Partial<
     | 'labels'
     | 'extras'
     | 'isCorrection'
+    | 'refundOfTransactionId'
   >
 >;
 
@@ -98,6 +107,11 @@ export interface GetTransactionsOpts {
   amountLte?: number;
   limit?: number;
   offset?: number;
+  /**
+   * Spending view (see refunds.ts): leave linked refunds out and return each expense's reportingAmount with its
+   * refunds already subtracted. For report/dashboard callers; `amount` stays the raw account-currency value.
+   */
+  netRefunds?: boolean;
 }
 
 export interface DuplicateCheckOpts {
@@ -142,6 +156,10 @@ export interface TransactionListItem {
   fromAccountBalanceAfter: number | null;
   toAccountBalanceAfter: number | null;
   extras: TransactionDetails | null;
+  /** Income only: the expense this transaction refunds. */
+  refundOfTransactionId: number | null;
+  /** Expenses: total refunded against it so far (budget default currency); 0 when none. */
+  refundedAmount: number;
 }
 
 function computeInitials(name: string | null, email: string): string {
@@ -205,6 +223,9 @@ function buildListConditions(budgetId: number, opts: GetTransactionsOpts) {
   if (opts.amountLte !== undefined) {
     conditions.push(lte(financeTransactions.amount, opts.amountLte));
   }
+  if (opts.netRefunds) {
+    conditions.push(notRefundSql);
+  }
   return conditions;
 }
 
@@ -220,7 +241,7 @@ function buildListQuery(budgetId: number, opts: GetTransactionsOpts, extraCondit
       amount: financeTransactions.amount,
       toAmount: financeTransactions.toAmount,
       toExchangeRate: financeTransactions.toExchangeRate,
-      reportingAmount: financeTransactions.reportingAmount,
+      reportingAmount: opts.netRefunds ? spendingAmountSql : financeTransactions.reportingAmount,
       type: financeTransactions.type,
       isCorrection: financeTransactions.isCorrection,
       notes: financeTransactions.notes,
@@ -245,6 +266,8 @@ function buildListQuery(budgetId: number, opts: GetTransactionsOpts, extraCondit
       fromAccountBalanceAfter: financeTransactions.fromAccountBalanceAfter,
       toAccountBalanceAfter: financeTransactions.toAccountBalanceAfter,
       extras: financeTransactions.extras,
+      refundOfTransactionId: financeTransactions.refundOfTransactionId,
+      refundedAmount: refundedAmountSql,
     })
     .from(financeTransactions)
     .innerJoin(fromAcct, eq(financeTransactions.accountId, fromAcct.id))
@@ -295,6 +318,8 @@ function rowToListItem(row: Awaited<ReturnType<typeof buildListQuery>>[number]):
     fromAccountBalanceAfter: row.fromAccountBalanceAfter ?? null,
     toAccountBalanceAfter: row.toAccountBalanceAfter ?? null,
     extras: row.extras ?? null,
+    refundOfTransactionId: row.refundOfTransactionId ?? null,
+    refundedAmount: row.type === TransactionTypes.Expense ? round4(row.refundedAmount) : 0,
   };
 }
 
@@ -356,6 +381,13 @@ export async function addTransaction(
 
     const fromAccount = await selectAccount(tx, budgetId, data.accountId);
     if (!fromAccount) throw new Error('Account not found');
+
+    await assertValidRefundLink(
+      tx,
+      budgetId,
+      { type: data.type, isCorrection: data.isCorrection === true },
+      data.refundOfTransactionId,
+    );
 
     const toAccount =
       data.type === TransactionTypes.Transfer && data.toAccountId != null
@@ -544,8 +576,13 @@ export async function getTransactions(
 
   const conditions = buildListConditions(budgetId, opts);
 
+  // Spending view: the expense's reporting value with its refunds subtracted (refund rows are filtered out above).
+  const columns = opts.netRefunds
+    ? { ...getTableColumns(financeTransactions), reportingAmount: spendingAmountSql }
+    : getTableColumns(financeTransactions);
+
   let query = db
-    .select()
+    .select(columns)
     .from(financeTransactions)
     .where(and(...conditions))
     .orderBy(desc(financeTransactions.date), desc(financeTransactions.id));
@@ -700,6 +737,17 @@ export async function updateTransaction(
     }
     if (newType === TransactionTypes.Transfer && newToAccountId === newAccountId) {
       throw new Error('Transfer source and destination must be different accounts');
+    }
+
+    // ── Refund links: the new link must be valid, and an expense with refunds must stay an expense ──
+    await assertValidRefundLink(
+      tx,
+      budgetId,
+      { type: newType, isCorrection: data.isCorrection ?? existing.isCorrection },
+      data.refundOfTransactionId === undefined ? existing.refundOfTransactionId : data.refundOfTransactionId,
+    );
+    if (existing.type === TransactionTypes.Expense && newType !== TransactionTypes.Expense) {
+      await assertNoRefundsLinked(tx, budgetId, transactionId, 'retype');
     }
 
     // ── Reverse old balance effect ─────────────────────────────────────────
@@ -886,6 +934,10 @@ export async function deleteTransaction(
       .where(and(eq(financeTransactions.id, transactionId), eq(financeTransactions.budgetId, budgetId)));
 
     if (!existing) throw new Error('Transaction not found');
+
+    if (existing.type === TransactionTypes.Expense) {
+      await assertNoRefundsLinked(tx, budgetId, transactionId, 'delete');
+    }
 
     // Reverse balance effect on source/from account
     const amt = existing.amount;

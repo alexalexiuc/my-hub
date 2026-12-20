@@ -55,6 +55,39 @@ describe.skipIf(!url)('NotesService (integration, FakeProvider)', () => {
     ]);
   });
 
+  it('requires a rollback on change entries and stores it as an Undo: clause', async () => {
+    await expect(
+      remember('Backup timer', 'Moved restic to 03:00', { type: 'change', category: 'system' }),
+    ).rejects.toThrow(/needs a rollback/);
+    const r = await remember('Backup timer', 'Moved restic to 03:00', {
+      type: 'change',
+      category: 'system',
+      undo: 'scripts/backup-timer.sh revert',
+    });
+    expect(r.path).toBe('system/backup-timer.md');
+    const { content: created } = await svc().read(r.path);
+    const [entry] = created.match(/^- .*$/m) ?? [];
+    expect(entry).toContain('[change] Moved restic to 03:00 Undo: scripts/backup-timer.sh revert');
+
+    // A text that already says Undo: is accepted as is; other types need none.
+    await remember('Backup timer', 'Retention 7 daily. Undo: restic forget policy back to 14', { type: 'change' });
+    await remember('Backup timer', 'Chose restic over borg for S3 support', { type: 'decision' });
+
+    // Editing keeps the rule: a change cannot lose its Undo:, and `undo` replaces the old clause.
+    await expect(svc().editEntry(r.path, r.entryId, { text: 'Moved restic to 04:00' })).rejects.toThrow(
+      /needs a rollback/,
+    );
+    await svc().editEntry(r.path, r.entryId, { undo: 'systemctl --user revert backup.timer' });
+    const { content } = await svc().read(r.path);
+    expect(content).toContain('Moved restic to 03:00 Undo: systemctl --user revert backup.timer');
+    expect(content).not.toContain('backup-timer.sh revert');
+
+    // Turning a plain fact into a change needs a rollback too.
+    const f = await remember('Router', 'Set DHCP lease to 24h', { category: 'system' });
+    await expect(svc().editEntry(f.path, f.entryId, { type: 'change' })).rejects.toThrow(/needs a rollback/);
+    await svc().editEntry(f.path, f.entryId, { type: 'change', undo: 'set lease back to 12h in the router UI' });
+  });
+
   it('creates a note on first remember and appends on the second', async () => {
     const first = await remember('Carpet cleaning', 'CleanPro, 069xxxxxx', {
       aliases: ['covoare', 'химчистка ковров'],
@@ -167,7 +200,7 @@ describe.skipIf(!url)('NotesService (integration, FakeProvider)', () => {
     });
     expect(await svc().entries(r.path)).toHaveLength(1);
     await expect(svc().deleteEntry(r.path, second.entryId)).rejects.toThrow(/No entry/);
-    await expect(svc().editEntry(r.path, r.entryId, {})).rejects.toThrow(/Pass text, type and\/or expiresWhen/);
+    await expect(svc().editEntry(r.path, r.entryId, {})).rejects.toThrow(/Pass text, type, expiresWhen and\/or undo/);
   });
 
   it('deletes a note together with its last entry', async () => {
@@ -694,6 +727,76 @@ describe.skipIf(!url)('NotesService (integration, FakeProvider)', () => {
       const ids = new Set<string>();
       for (let i = 0; i < 30; i++) ids.add((await remember(`Subject ${i % 3}`, `fact ${i}`)).entryId);
       expect(ids.size).toBe(30);
+    });
+  });
+
+  describe('reference block', () => {
+    const RULE = 'Leave pay is the zanzibarian average of the last six months';
+    const rows = (path: string) =>
+      rt.db.query<{ entry_key: string; text: string }>(
+        'SELECT e.entry_key, e.text FROM entries e JOIN notes n ON n.id = e.note_id WHERE n.user_id = $1 AND n.path = $2',
+        [user, path],
+      );
+
+    it('is stored and read but never indexed or searched', async () => {
+      const r = await remember('Vacation', 'Took 5 days in July', { category: 'work' });
+      expect(await svc().setReference(r.path, `${RULE}.\nAsk before booking.`, { today: '2026-12-01' })).toEqual({
+        path: r.path,
+        reference: `${RULE}.\nAsk before booking.`,
+      });
+
+      const read = await svc().read(r.path);
+      expect(read.reference).toBe(`${RULE}.\nAsk before booking.`);
+      expect(read.content).toContain(`> [!reference]\n> ${RULE}.\n> Ask before booking.\n\n- 2026-11-21 [fact]`);
+      // No row carries the rule text, so no leg (full text, trigram, vector) can match it.
+      expect((await rows(r.path)).rows.map(x => x.entry_key)).toEqual([r.entryId]);
+      expect(
+        (await svc().search({ queries: ['zanzibarian average'], legs: { vec: false, namesVec: false } })).hits,
+      ).toHaveLength(0);
+
+      // ...but the note is flagged wherever Claude meets it.
+      expect((await svc().search({ queries: ['July'] })).hits[0]).toMatchObject({ path: r.path, hasReference: true });
+      expect((await svc().browse())[0]).toMatchObject({
+        path: r.path,
+        hasReference: true,
+        firstLine: 'Took 5 days in July',
+      });
+      expect(await remember('Vacation', 'Took 2 days in December')).toMatchObject({ hasReference: true });
+      expect(await remember('Carpet cleaning', 'CleanPro')).not.toHaveProperty('hasReference');
+
+      // Hand edits to the block are picked up by a rebuild and still stay out of the index.
+      await svc().reindex({ full: true });
+      expect((await rows(r.path)).rows.every(x => !x.text.includes('zanzibarian'))).toBe(true);
+
+      expect(await svc().setReference(r.path, null)).toEqual({ path: r.path, reference: null });
+      expect((await svc().read(r.path)).content).not.toContain('[!reference]');
+      expect((await svc().browse()).find(n => n.path === r.path)).not.toHaveProperty('hasReference');
+      await expect(svc().setReference('work/none.md', 'x')).rejects.toThrow(/No note at/);
+    });
+
+    it('keeps entries, ids, expiry, delete, move and merge working', async () => {
+      const r = await remember('Vacation', 'Took 5 days in July', { category: 'work' });
+      await svc().setReference(r.path, RULE);
+      await svc().editEntry(r.path, r.entryId, { text: 'Took 4 days in July' });
+      await svc().setExpiry(r.path, r.entryId, 'year closed');
+      await svc().expire(r.path, r.entryId, 'year closed');
+      expect((await svc().entries(r.path))[0]).toMatchObject({ id: r.entryId, text: 'Took 4 days in July' });
+
+      // The last entry going does not delete a note that still has a reference block.
+      expect(await svc().deleteEntry(r.path, r.entryId)).toMatchObject({ noteDeleted: false });
+      const kept = await remember('Vacation', 'Took 1 day in August');
+
+      const moved = await svc().move(r.path, 'hr');
+      expect((await svc().read(moved.to)).reference).toBe(RULE);
+
+      const other = await remember('Leave', 'Carry-over allowed', { category: 'hr' });
+      await svc().setReference(other.path, 'Count working days only');
+      await svc().merge(other.path, moved.to);
+      const merged = await svc().read(moved.to);
+      expect(merged.reference).toBe(`${RULE}\n\nCount working days only`);
+      expect(merged.content.match(/\[!reference\]/g)).toHaveLength(1);
+      expect((await svc().entries(moved.to)).map(e => e.id)).toEqual([kept.entryId, other.entryId]);
+      expect((await rows(moved.to)).rows.every(x => !/zanzibarian|working days/.test(x.text))).toBe(true);
     });
   });
 

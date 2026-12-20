@@ -13,13 +13,13 @@ function hashToken(plainToken: string): string {
 
 /**
  * Creates a password reset token for the given email address.
- * Returns null if the user doesn't exist or is blocked.
+ * Returns null if the user doesn't exist, is blocked or was deactivated.
  * To prevent user enumeration, callers should treat null and non-null responses identically.
  */
 export async function createPasswordResetToken(email: string): Promise<string | null> {
   const user = await findUserByEmail(email);
   if (!user) return null;
-  if (user.blockedAt) return null;
+  if (user.blockedAt || !user.active) return null;
 
   const plainToken = randomBytes(32).toString('hex');
   const tokenHash = hashToken(plainToken);

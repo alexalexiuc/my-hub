@@ -8,7 +8,8 @@ const RANGE = { target: 2000, min: 1600, isGymDay: false, gymDayBonus: 0 };
 describe('DayTotalsCard', () => {
   it("shows the day's kcal against its range", () => {
     render(<DayTotalsCard totals={TOTALS} mealsError={null} range={RANGE} rangeFailed={false} goalProtein={null} />);
-    expect(screen.getByText('Aim for 1,600–2,000')).toBeTruthy();
+    // The card formats with the runtime's locale (1,600 in en-US, 1.600 in ro/de), so expect the same.
+    expect(screen.getByText(`Aim for ${(1600).toLocaleString()}–${(2000).toLocaleString()}`)).toBeTruthy();
   });
 
   it('shows no totals while the meals load, and says so when they failed, instead of 0 kcal', () => {

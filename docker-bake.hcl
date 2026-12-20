@@ -3,7 +3,8 @@
 # Why bake instead of one `docker build` per image:
 #   - Targets build in parallel.
 #   - The Alpine Dockerfiles share an identical prefix (fetch -> install -> shared build),
-#     which BuildKit runs once and reuses across them. The mcp-server image is Debian and builds its own.
+#     which BuildKit runs once and reuses across them. The embeddings image is Debian (onnxruntime needs glibc)
+#     and builds its own.
 #   - Each image gets its own GitHub Actions cache scope. With a single default
 #     scope every image's cache export overwrites the previous one's.
 #
@@ -35,15 +36,15 @@ variable "GHA_CACHE" {
 }
 
 group "default" {
-  targets = ["migrate", "postgres", "worker", "mcp-server", "hub"]
+  targets = ["migrate", "postgres", "worker", "mcp-server", "embeddings", "hub"]
 }
 
 group "prod" {
-  targets = ["migrate", "postgres", "worker", "mcp-server", "hub"]
+  targets = ["migrate", "postgres", "worker", "mcp-server", "embeddings", "hub"]
 }
 
 group "staging" {
-  targets = ["migrate", "postgres", "worker", "mcp-server", "hub", "e2e-seeds"]
+  targets = ["migrate", "postgres", "worker", "mcp-server", "embeddings", "hub", "e2e-seeds"]
 }
 
 function "tags" {
@@ -107,6 +108,15 @@ target "mcp-server" {
   tags       = tags("mcp-server")
   cache-from = cache_from("mcp-server")
   cache-to   = cache_to("mcp-server")
+}
+
+# The notes embedding model behind an internal HTTP API (packages/embeddings). Debian: onnxruntime needs glibc.
+target "embeddings" {
+  inherits   = ["_common"]
+  dockerfile = "packages/embeddings/Dockerfile"
+  tags       = tags("embeddings")
+  cache-from = cache_from("embeddings")
+  cache-to   = cache_to("embeddings")
 }
 
 target "hub" {

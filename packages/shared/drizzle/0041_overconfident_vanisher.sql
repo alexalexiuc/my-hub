@@ -1,0 +1,1 @@
+ALTER TABLE "finance_currency_rates" ADD COLUMN "source" text DEFAULT 'currency-api' NOT NULL;

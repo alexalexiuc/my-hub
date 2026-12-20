@@ -77,6 +77,12 @@ import {
   deletePortfolioNoteTool,
 } from './portfolio';
 
+/** Finances has no server instructions, so the receipt tools carry the link to the shopping lists. */
+const CHECK_OFF_BOUGHT_ITEMS =
+  'After a shop purchase (a receipt, or a groceries / household expense), also check off what was bought on the ' +
+  "user's shopping list when the Shopping & Deals connector is available: shopping_list_get, then " +
+  'shopping_list_update_items with action check for the items that match; leave items you are unsure about open.';
+
 const financeTools = [
   defineTool({
     name: 'finances_list_context',
@@ -249,6 +255,11 @@ const financeTools = [
       'The tool automatically detects possible duplicates (same account, date and amount; payee equal unless either side has none) and includes a warning in the result if found. ' +
       'categoryId is optional for all transaction types including transfers. ' +
       'For loan repayments and other categorised transfers, set categoryId to track the spending. ' +
+      '\n\nRefunds: when money comes back for something the user paid (a friend repaying their share of a bill, a shop or ' +
+      'school refund), record it as income with refundOfTransactionId = the original expense (look it up with ' +
+      'finances_query_transactions; for a bill paid in several transfers, split the repayments across them). Reports then ' +
+      'subtract it from that expense, in its category and month, and do not count it as income. Leave it unset for real ' +
+      'income (salary, gifts, allowances, selling own things), even when a category is set.' +
       '\n\nCurrencies: every account has its own currency and the stored amount is always in it. ' +
       'If the user paid in another currency, pass amount + currency as given (e.g. 100 RON from the EUR account); ' +
       'it is converted at `rate` when the user states one (e.g. "24 USD @ 17.4669"), otherwise at the transaction-date market rate. ' +
@@ -266,7 +277,8 @@ const financeTools = [
       '- extras.deliveryAmount is for the delivery fee on a delivery order (e.g. food delivery), when the receipt shows one. ' +
       '- extras.rawInput should contain the original text or description the transaction was parsed from. ' +
       '- If a receipt is not available yet at logging time, log the transaction without extras and call ' +
-      '  finances_itemize_transaction once the receipt is available to add items later.',
+      '  finances_itemize_transaction once the receipt is available to add items later.\n\n' +
+      CHECK_OFF_BOUGHT_ITEMS,
     inputSchema: AddTransactionsSchema.shape,
     annotations: { idempotentHint: false, destructiveHint: false },
     callback: addTransactionsTool,
@@ -279,6 +291,8 @@ const financeTools = [
       'amount is in the account currency unless currency is given; pass rate for a manual exchange rate and toAmount for the received ' +
       'side of a cross-currency transfer. The budget-currency reporting value is re-frozen only when money fields or the date change. ' +
       'categoryId is supported for all transaction types including transfers; pass null to clear it. ' +
+      'refundOfTransactionId links an income as a refund of an expense (null unlinks); an expense with refunds cannot be ' +
+      'deleted or changed to another type until they are unlinked. ' +
       'This tool does NOT support editing receipt line items or other extras fields (payeeAddress, receiptNumber, ' +
       'taxAmount, tipAmount, deliveryAmount, discountAmount) — use finances_itemize_transaction for those.',
     inputSchema: UpdateTransactionSchema.shape,
@@ -295,7 +309,8 @@ const financeTools = [
       'into an existing transaction. ' +
       'items fully REPLACES the existing items array — it is not a merge, so pass the complete set of items you want ' +
       'on the transaction (including any already recorded). Fields you omit keep their previously stored value. ' +
-      'Only include line items you can actually read from the receipt — do not guess or fabricate entries.',
+      'Only include line items you can actually read from the receipt — do not guess or fabricate entries. ' +
+      CHECK_OFF_BOUGHT_ITEMS,
     inputSchema: ItemizeTransactionSchema.shape,
     annotations: { idempotentHint: false, destructiveHint: false },
     callback: itemizeTransactionTool,
@@ -304,7 +319,7 @@ const financeTools = [
     name: 'finances_delete_transaction',
     description:
       'Delete a transaction. Only transactions you added can be deleted. ' +
-      'The balance effect is reversed atomically.',
+      'The balance effect is reversed atomically. An expense with linked refunds cannot be deleted until they are unlinked.',
     inputSchema: DeleteTransactionSchema.shape,
     annotations: { idempotentHint: false, destructiveHint: true },
     callback: deleteTransactionTool,
@@ -315,7 +330,8 @@ const financeTools = [
       'Search and list transactions with optional filters. Returns resolved account, category, and payee names inline. ' +
       'payeeName matching is alias-aware for existing payees. ' +
       'itemName performs a fuzzy match against receipt line item names captured in extras (e.g. find the transaction where you bought "Carlsberg" beer), independent of the includeExtras flag. ' +
-      'Correction transactions are excluded by default. Supports pagination via limit/offset.',
+      'Correction transactions are excluded by default. Supports pagination via limit/offset. ' +
+      'A refund shows refundOfTransactionId; an expense with refunds shows refundedAmount and netReportingAmount (what it really cost).',
     inputSchema: QueryTransactionsSchema.strict(),
     annotations: { readOnlyHint: true },
     callback: queryTransactionsTool,

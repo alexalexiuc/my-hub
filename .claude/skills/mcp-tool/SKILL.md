@@ -86,5 +86,5 @@ new one.
 - `pnpm exec turbo run typecheck lint test:unit --filter=@my-hub/mcp-server --output-logs=errors-only`.
 - E2E in `packages/mcp-server/e2e/<domain>*.e2e.ts` (`createMcpClient` / `callTool`; tag data with a run id, clean
   up in `afterAll`). Run it locally with the `e2e-tests` skill.
-- Docs: tool list in `docs/requirements/mcps/feature-<domain>.md` (FR/TR rows + acceptance criteria) and the
-  README's tool table if the domain is listed there.
+- Docs: the README's tool table if the domain is listed there. The feature spec gets a Decisions bullet or
+  Rules row only if the tool embodies a choice someone could undo (see the `ship` skill) — not a tool list.

@@ -13,10 +13,17 @@ metadata:
 
 ## 1. Docs (part of the change, not a follow-up)
 
-- Feature spec `docs/requirements/<hub|mcps|platform>/feature-<name>.md`: set `Status` (`in-progress` /
-  `implemented`), tick satisfied acceptance criteria `[x]`, add an FR/TR row for any new behaviour. Rows are long
-  single-line table cells — edit them with the Edit tool on a unique substring, not `sed` line numbers.
-- New feature area → new spec from `docs/requirements/_template.md`.
+- Feature spec `docs/requirements/<hub|mcps|platform>/feature-<name>.md` records the _why_, not the
+  implementation (see `docs/requirements/README.md`). Touch it only when the change:
+  - makes or reverses a decision → add/edit a Decisions bullet: the choice, why, what was rejected;
+  - adds or changes behaviour a later change must not break → add/edit a Rules row with its reason;
+  - shows a goal or non-goal was wrong → fix it;
+  - changes the status.
+
+  Never add rows for new tools, endpoints, fields or components, and never paste file paths. If you don't know
+  why something was decided, ask the user — write "(why: unknown)" rather than inventing a reason.
+
+- New feature area → new spec from `docs/requirements/_template.md`; ask the user for the Why section.
 - Architecture facts changed (packages, services, routing, deploy, sub-server list) → `PLATFORM_REQUIREMENTS.md`
   (it describes today, not the plan). MCP tool list changed → README tool table if the domain is listed.
 - A rule a future session would otherwise re-learn → the relevant `CLAUDE.md` (only if it applies to every edit

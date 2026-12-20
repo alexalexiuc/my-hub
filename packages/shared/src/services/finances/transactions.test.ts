@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addTransaction, updateTransaction, deleteTransaction } from './transactions';
+import { RefundLinkError } from './refunds';
 
 // ─── Mocks ───────────────────────────────────────────────────────────────────
 
@@ -433,7 +434,8 @@ describe('deleteTransaction', () => {
 
   it('reverses source balance on expense delete', async () => {
     const existing = makeTransaction({ type: TransactionTypes.Expense, accountId: 10, amount: 100, toAccountId: null });
-    const tx = makeTx([[existing], [{ balance: 900 }]]);
+    // existing, linked-refund count, source account
+    const tx = makeTx([[existing], [{ n: 0 }], [{ balance: 900 }]]);
     useTx(tx);
 
     const result = await deleteTransaction('user-1', 1, 1);
@@ -441,6 +443,16 @@ describe('deleteTransaction', () => {
     // Reverse expense: 900 + 100 = 1000
     expect(getUpdateSetCall(tx, 0)).toHaveBeenCalledWith(expect.objectContaining({ balance: 1000 }));
     expect(result).toEqual({ accountBalanceAfter: 1000 });
+  });
+
+  it('refuses to delete an expense that has linked refunds', async () => {
+    const existing = makeTransaction({ type: TransactionTypes.Expense, accountId: 10, amount: 100, toAccountId: null });
+    const tx = makeTx([[existing], [{ n: 2 }]]);
+    useTx(tx);
+
+    await expect(deleteTransaction('user-1', 1, 1)).rejects.toThrow(RefundLinkError);
+    expect(tx.update).not.toHaveBeenCalled();
+    expect(tx.delete).not.toHaveBeenCalled();
   });
 
   it('reverses source balance on income delete', async () => {

@@ -37,7 +37,7 @@ pnpm --filter @my-hub/notes-bench bench:relevance -- --target https://mcp.alexiu
 pnpm --filter @my-hub/notes-bench bench:search -- --target https://mcp.alexiuc.dev
 ```
 
-Flags: `--provider e5|fake`, `--tier`, `--config fts,trigram,vector,hybrid,hybrid-multi`, `--requests N`,
+Flags: `--provider e5|http|fake` (default `$NOTES_BENCH_PROVIDER` or `e5`), `--tier`, `--config fts,trigram,vector,hybrid,hybrid-multi`, `--requests N`,
 `--concurrency 1,5,10`, `--n N` (embed samples), `--filler N` (relevance with N synthetic entries as noise),
 `--docker-container NAME` (also sample that container's memory), `--out DIR`, `--no-save`.
 

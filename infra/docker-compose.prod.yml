@@ -101,6 +101,29 @@ services:
         max-file: '3'
 
   # ---------------------------------------------------------------------------
+  # Embeddings — the notes model (multilingual-e5-small) behind an internal HTTP API. No published port, no
+  # Traefik: only mcp reaches it, over `internal`. Kept out of the mcp process so a model load, a slow batch or an
+  # onnxruntime crash never affects the other MCP servers.
+  # ---------------------------------------------------------------------------
+  embeddings:
+    image: ghcr.io/${IMAGE_OWNER:?IMAGE_OWNER is required}/my-hub-embeddings:latest
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      - notes_model_cache:/app/data/model-cache
+    cpus: ${EMBEDDINGS_CPUS:-2}
+    mem_limit: ${EMBEDDINGS_MEM_LIMIT:-1g}
+    networks:
+      - internal
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+  # ---------------------------------------------------------------------------
   # MCP Server (Fastify) — pre-built image from GHCR
   # ---------------------------------------------------------------------------
   mcp:
@@ -125,11 +148,11 @@ services:
       TRAVEL_FILES_ROOT: ${TRAVEL_FILES_ROOT:-/app/data/travel-documents}
       TRAVEL_FILES_MAX_MB: ${TRAVEL_FILES_MAX_MB:-15}
       TRAVEL_FILES_ALLOWED_MIME: ${TRAVEL_FILES_ALLOWED_MIME:-application/pdf,image/jpeg,image/png,image/webp}
-      # Notes MCP: Markdown repo on a volume + pgvector index + local embeddings (docs/notes-mcp-spec.md).
+      # Notes MCP: Markdown repo on a volume + pgvector index + the embeddings service (docs/notes-mcp-spec.md).
       NOTES_DATABASE_URL: postgresql://notes:${NOTES_DB_PASSWORD}@db:5432/notes
       NOTES_ROOT: /app/data/notes
-      EMBEDDINGS_PROVIDER: ${EMBEDDINGS_PROVIDER:-e5}
-      EMBEDDINGS_CACHE_DIR: /app/data/model-cache
+      EMBEDDINGS_PROVIDER: ${EMBEDDINGS_PROVIDER:-http}
+      EMBEDDINGS_URL: http://embeddings:3002
       SES_FROM_EMAIL: ${SES_FROM_EMAIL:?SES_FROM_EMAIL is required}
       UNSUBSCRIBE_SECRET: ${UNSUBSCRIBE_SECRET:?UNSUBSCRIBE_SECRET is required}
       EMAIL_VERIFICATION_SECRET: ${EMAIL_VERIFICATION_SECRET:?EMAIL_VERIFICATION_SECRET is required}
@@ -142,6 +165,11 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+      # Start order only: notes waits for the model itself (HttpEmbeddingProvider.ready), and the other MCP servers
+      # never need it.
+      embeddings:
+        condition: service_started
+        required: false
     volumes:
       # Hub is the only writer (uploads); MCP only reads. `nocopy` stops MCP from
       # populating a fresh volume, so its ownership always comes from the hub image
@@ -154,7 +182,6 @@ services:
         volume:
           nocopy: true
       - notes_data:/app/data/notes
-      - notes_model_cache:/app/data/model-cache
     # Mirrors the VPS so benchmark numbers from a dev box and from the server are comparable.
     cpus: ${MCP_CPUS:-2}
     mem_limit: ${MCP_MEM_LIMIT:-2g}
@@ -239,7 +266,7 @@ volumes:
   notes_data:
     external: true
     name: my-hub_notes_data
-  # Disposable: the downloaded embedding model.
+  # Disposable: the downloaded embedding model (embeddings service).
   notes_model_cache:
 
 networks:

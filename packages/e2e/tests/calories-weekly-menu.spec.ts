@@ -209,7 +209,7 @@ test.describe('Calories — Weekly Menu page', () => {
     // ── 10. Shopping list modal: add, check off, persist, remove ──────────────
     const shoppingItem = uniqueDesc('Olive oil');
     await page.getByRole('button', { name: 'Shopping list' }).click();
-    await expect(modal.getByText('Shopping List')).toBeVisible();
+    await expect(modal.getByRole('heading', { name: 'Shopping List' })).toBeVisible();
     // The list starts empty — the assistant writes it via MCP, the user can add here
     await expect(modal.getByText(/No shopping list yet/)).toBeVisible();
 
@@ -228,7 +228,7 @@ test.describe('Calories — Weekly Menu page', () => {
 
     // Close and reopen — the list is persisted server-side against the menu
     await modal.getByRole('button', { name: 'Close' }).click();
-    await expect(modal.getByText('Shopping List')).not.toBeVisible();
+    await expect(modal.getByRole('heading', { name: 'Shopping List' })).not.toBeVisible();
     await page.getByRole('button', { name: 'Shopping list' }).click();
     await expect(modal.getByText(shoppingItem)).toBeVisible();
     await expect(modal.getByRole('checkbox').first()).toBeChecked();
@@ -237,7 +237,7 @@ test.describe('Calories — Weekly Menu page', () => {
     await modal.getByRole('button', { name: `Remove ${shoppingItem}` }).click();
     await expect(modal.getByText(/No shopping list yet/)).toBeVisible();
     await modal.getByRole('button', { name: 'Close' }).click();
-    await expect(modal.getByText('Shopping List')).not.toBeVisible();
+    await expect(modal.getByRole('heading', { name: 'Shopping List' })).not.toBeVisible();
 
     // ── 11. Log a single meal, then the rest of the day ───────────────────────
     await mealRow(todayCard, addedDesc).getByRole('button', { name: 'Log', exact: true }).click();

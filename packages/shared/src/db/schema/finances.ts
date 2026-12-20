@@ -10,12 +10,13 @@ import {
   text,
   timestamp,
   uniqueIndex,
+  type AnyPgColumn,
   uuid,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { users } from './users';
 import { numericCasted } from './numeric-casted';
-import { DEFAULT_CADENCE_TOLERANCE_PCT } from '../../constants/finances';
+import { DEFAULT_CADENCE_TOLERANCE_PCT, ExchangeRateProviders } from '../../constants/finances';
 import type {
   AccountType,
   TransactionType,
@@ -26,6 +27,7 @@ import type {
   PortfolioSupplyLineType,
   PortfolioNoteKind,
   TickerPriceSource,
+  ExchangeRateProvider,
 } from '../../constants/finances';
 import type { TransactionDetails } from '../../types/transaction-details';
 import type { AccountDetails } from '../../types/account-details';
@@ -288,6 +290,10 @@ export const financeTransactions = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
 
+    // Income only: the expense this money gives back (a friend's share, a shop refund). Reports subtract it from
+    // that expense (its category, payee and month) and leave it out of income. Null = plain income.
+    refundOfTransactionId: integer('refund_of_transaction_id').references((): AnyPgColumn => financeTransactions.id),
+
     // Set when the transaction was created via a CSV import batch.
     importBatchId: uuid('import_batch_id').references(() => financeImportBatches.id, { onDelete: 'set null' }),
 
@@ -298,6 +304,7 @@ export const financeTransactions = pgTable(
     index('idx_finance_txns_budget').on(table.budgetId),
     index('idx_finance_txns_account').on(table.accountId),
     index('idx_finance_txns_to_account').on(table.toAccountId),
+    index('idx_finance_txns_refund_of').on(table.refundOfTransactionId),
     index('idx_finance_txns_date').on(table.date),
     index('idx_finance_txns_category').on(table.categoryId),
     index('idx_finance_txns_payee').on(table.payeeId),
@@ -317,7 +324,8 @@ export const financeTransactions = pgTable(
 );
 
 // ─── Currency rates cache ─────────────────────────────────────────────────
-// Cache-first: same (from, to, date) triple is never fetched twice.
+// Cache-first: same (from, to, date) triple is fetched once; a row from the fallback API is replaced
+// by the official rate when the pair has an official source (see officialRates.ts).
 
 export const financeCurrencyRates = pgTable(
   'finance_currency_rates',
@@ -326,6 +334,8 @@ export const financeCurrencyRates = pgTable(
     toCurrency: text('to_currency').$type<SupportedCurrency>().notNull(),
     date: date('date').notNull(), // YYYY-MM-DD
     rate: numericCasted('rate', { precision: 18, scale: 8 }).notNull(),
+    // Rows from before official sources existed default to the fallback API, which is where they came from.
+    source: text('source').$type<ExchangeRateProvider>().notNull().default(ExchangeRateProviders.CurrencyApi),
     fetchedAt: timestamp('fetched_at').notNull().defaultNow(),
   },
   table => [primaryKey({ columns: [table.fromCurrency, table.toCurrency, table.date] })],

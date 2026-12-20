@@ -12,9 +12,10 @@
  * - getSupplies(userId, budgetId, portfolioId) — supply events with lines, date descending
  * - getPortfolioOverview(userId, budgetId) — per-position + total analytics (value, profit, allocations, cadence)
  * - getPortfolioValueHistory(userId, budgetId, portfolioId) — daily {date, value, invested} series
- * - buildPortfolioOverview(...) / buildValueHistory(...) — pure builders, exported for unit tests
+ * - getPositionPriceHistory(userId, budgetId, portfolioId) — per-position daily closes in the base currency
+ * - buildPortfolioOverview(...) / buildValueHistory(...) / buildPositionPriceSeries(...) — pure builders, exported for unit tests
  * Types: PortfolioSettingsUpdate, PositionUpsert, SupplyLineInput, SupplyInput, SupplyWithLines,
- *        PositionOverview, PortfolioOverview, PortfolioHistoryPoint
+ *        PositionOverview, PortfolioOverview, PortfolioHistoryPoint, PositionPriceSeries
  */
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '../../db/client';
@@ -161,6 +162,12 @@ export interface PortfolioHistoryPoint {
   value: number;
   /** Cumulative cash contributed up to and including this date. */
   invested: number;
+}
+
+export interface PositionPriceSeries {
+  positionId: number;
+  /** Trading-day closes converted to the portfolio base currency, date ascending. */
+  points: { date: string; price: number }[];
 }
 
 // ─── Portfolio / settings / positions ─────────────────────────────────────
@@ -786,4 +793,62 @@ export async function getPortfolioValueHistory(
   }
 
   return buildValueHistory(supplies, positions, pricesBySymbol, fxRates, today);
+}
+
+/**
+ * Pure per-position price-series builder — exported for unit tests. Converts each cached close to the base currency
+ * with one rate per listing currency (today's), the same simplification as {@link buildValueHistory}. Positions with
+ * no cached prices get an empty series.
+ */
+export function buildPositionPriceSeries(
+  positions: Pick<FinancePortfolioPosition, 'id' | 'yahooSymbol'>[],
+  pricesBySymbol: Map<string, TickerPriceRow[]>,
+  fxRates: Map<string, number>,
+): PositionPriceSeries[] {
+  return positions.map(position => {
+    const rows = pricesBySymbol.get(position.yahooSymbol) ?? [];
+    return {
+      positionId: position.id,
+      points: rows.map(r => ({ date: r.date, price: round2(r.close * (fxRates.get(r.currency) ?? 1)) })),
+    };
+  });
+}
+
+/**
+ * Returns each position's daily close from the portfolio's first supply date to today, in the base currency, for
+ * plotting price progression next to the buys. Ensures price history is current (best-effort) before reading.
+ * Empty when the portfolio has no supplies.
+ */
+export async function getPositionPriceHistory(
+  userId: string,
+  budgetId: number,
+  portfolioId: number,
+): Promise<PositionPriceSeries[]> {
+  await enforceBudgetAccess(userId, budgetId);
+  await enforcePortfolioInBudget(budgetId, portfolioId);
+
+  const [portfolio] = await db.select().from(financePortfolios).where(eq(financePortfolios.id, portfolioId));
+  if (!portfolio) return [];
+  const positions = await getPositions(userId, budgetId, portfolioId);
+  const supplies = await getSupplies(userId, budgetId, portfolioId);
+  const { firstSupplyDate, positionsWithBuys } = await ensureSupplyPriceHistory(positions, supplies);
+  if (!firstSupplyDate) return [];
+
+  const today = currentDateString();
+  const priced = positions.filter(p => positionsWithBuys.has(p.id));
+  const pricesBySymbol = new Map<string, TickerPriceRow[]>();
+  for (const position of priced) {
+    if (pricesBySymbol.has(position.yahooSymbol)) continue;
+    pricesBySymbol.set(position.yahooSymbol, await getCachedTickerPrices(position.yahooSymbol, firstSupplyDate, today));
+  }
+
+  const fxRates = new Map<string, number>();
+  for (const prices of pricesBySymbol.values()) {
+    const currency = prices[0]?.currency;
+    if (currency && currency !== portfolio.baseCurrency && !fxRates.has(currency)) {
+      fxRates.set(currency, await getExchangeRate(currency, portfolio.baseCurrency, today));
+    }
+  }
+
+  return buildPositionPriceSeries(priced, pricesBySymbol, fxRates);
 }

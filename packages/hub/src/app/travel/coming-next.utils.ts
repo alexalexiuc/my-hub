@@ -1,13 +1,7 @@
 import type { BookingDetails, FlightData, TransportDetails, TripBookingType, TripDocument } from '@my-hub/shared/types';
 import type { TripBookingExtended } from './types';
 import { TripBookingTypes, TripDocumentTypes } from '@my-hub/shared/constants';
-import {
-  isTransportBookingType,
-  fmtDuration,
-  parseCoordinatePair,
-  parseGeoUri,
-  containsPlusCode,
-} from '@my-hub/shared/utils';
+import { isTransportBookingType, fmtDuration, mapsUrlFor } from '@my-hub/shared/utils';
 
 const SegmentActions = {
   BoardingPass: 'boarding_pass',
@@ -183,32 +177,6 @@ function deriveLabels(booking: TripBookingExtended): { primary: string; secondar
   }
 }
 
-function buildGoogleMapsSearchUrl(query: string): string {
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
-}
-
-function isDirectMapUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    const host = url.hostname.toLowerCase();
-
-    return (
-      host === 'maps.app.goo.gl' ||
-      host === 'maps.google.com' ||
-      host === 'google.com' ||
-      host.endsWith('.google.com') ||
-      host === 'goo.gl' ||
-      host === 'maps.apple.com' ||
-      host.endsWith('.waze.com') ||
-      host === 'waze.com' ||
-      host.endsWith('.openstreetmap.org') ||
-      host === 'openstreetmap.org'
-    );
-  } catch {
-    return false;
-  }
-}
-
 function parseDirectionalLocation(location: string): { start: string; end: string } | null {
   const arrow = location.match(/^\s*(.+?)\s*(?:->|→|=>|⟶)\s*(.+?)\s*$/);
   if (arrow) {
@@ -261,30 +229,7 @@ function endpointLocationQuery(booking: TripBookingExtended, endpoint: 'start' |
 }
 
 function buildNavigateUrl(booking: TripBookingExtended, endpoint: 'start' | 'end'): string | null {
-  const query = endpointLocationQuery(booking, endpoint);
-
-  if (!query) return null;
-
-  if (isDirectMapUrl(query)) {
-    return query;
-  }
-
-  const geoCoords = parseGeoUri(query);
-  if (geoCoords) {
-    return buildGoogleMapsSearchUrl(`${geoCoords.lat},${geoCoords.lng}`);
-  }
-
-  const coordinatePair = parseCoordinatePair(query);
-  if (coordinatePair) {
-    return buildGoogleMapsSearchUrl(`${coordinatePair.lat},${coordinatePair.lng}`);
-  }
-
-  if (containsPlusCode(query)) {
-    return buildGoogleMapsSearchUrl(query);
-  }
-
-  // Common fallbacks: place names, addresses, place_id:..., what3words, free text.
-  return buildGoogleMapsSearchUrl(query);
+  return mapsUrlFor(endpointLocationQuery(booking, endpoint));
 }
 
 function deriveActions(

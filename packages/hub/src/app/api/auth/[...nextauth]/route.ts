@@ -2,6 +2,7 @@ import NextAuth, { type AuthOptions } from 'next-auth';
 import GoogleProvider from 'next-auth/providers/google';
 import CredentialsProvider from 'next-auth/providers/credentials';
 import { verifyUserPassword, findOrCreateUser, findUserByEmail, backfillUserGoogleId } from '@my-hub/shared/services';
+import { ACCOUNT_DEACTIVATED_ERROR } from '@my-hub/shared/constants';
 import { hubEnvConfig } from '@/config/env';
 
 export const authOptions: AuthOptions = {
@@ -20,6 +21,8 @@ export const authOptions: AuthOptions = {
         if (!credentials?.email || !credentials?.password) return null;
         const user = await verifyUserPassword(credentials.email, credentials.password);
         if (!user) return null;
+        // Only reached with the right password, so it does not reveal the account to anyone else.
+        if (!user.active) throw new Error(ACCOUNT_DEACTIVATED_ERROR);
         return { id: user.id, email: user.email, name: user.name ?? null };
       },
     }),
@@ -37,6 +40,7 @@ export const authOptions: AuthOptions = {
       // If they do, link their Google account without re-querying via findOrCreateUser.
       const existingUser = await findUserByEmail(email);
       if (existingUser) {
+        if (!existingUser.active) return `/auth/signin?error=${ACCOUNT_DEACTIVATED_ERROR}`;
         // Backfill googleId if not yet set (single UPDATE, no-op if already set).
         if (user.id) await backfillUserGoogleId(existingUser.id, user.id);
         return true;

@@ -37,6 +37,10 @@ export const transactionListItemSchema = z.object({
   toAccountName: z.string().nullable(),
   addedByInitials: z.string().nullable(),
   extras: z.any().nullable(),
+  /** Income: the expense this refunds. */
+  refundOfTransactionId: z.number().int().nullable(),
+  /** Expenses: total refunded so far, in the budget currency. */
+  refundedAmount: z.number(),
 });
 
 export const transactionsListResponseSchema = z.object({
@@ -75,6 +79,7 @@ const TransactionCreateSchema = transactionMoneyInputSchema.extend({
   notes: z.string().optional(),
   isCorrection: z.boolean().optional(),
   labels: z.array(z.string()).optional(),
+  refundOfTransactionId: z.number().int().positive().nullable().optional(),
 });
 
 const TransactionQuerySchema = z.object({
@@ -170,6 +175,7 @@ export const POST = route({ body: TransactionCreateSchema, response: transaction
     amountCurrency: body.amountCurrency ?? null,
     rate: body.rate ?? null,
     toAmount: body.toAmount ?? null,
+    refundOfTransactionId: body.refundOfTransactionId ?? null,
     extras: null,
   };
 

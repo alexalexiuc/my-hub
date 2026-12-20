@@ -17,6 +17,7 @@ import {
   deleteAllUserAvailableOverrides,
   deleteAllUserWeeklyMenus,
   deleteAllUserVacationData,
+  deleteAllUserShopListData,
 } from '@my-hub/shared/services';
 
 const SUPPORTED_FEATURES = [
@@ -27,6 +28,7 @@ const SUPPORTED_FEATURES = [
   'finances',
   'weekly_menus',
   'vacation',
+  'shopping_lists',
 ] as const;
 
 type Feature = (typeof SUPPORTED_FEATURES)[number];
@@ -103,6 +105,11 @@ export const POST = route({ body: PostBodySchema })(async ({ user, body }) => {
       case 'vacation': {
         const deleted = await deleteAllUserVacationData(user.id);
         results.vacation = { deleted };
+        break;
+      }
+      case 'shopping_lists': {
+        const deleted = await deleteAllUserShopListData(user.id);
+        results.shopping_lists = { deleted };
         break;
       }
     }

@@ -158,8 +158,8 @@ export const weeklyMenuMeals = pgTable(
     description: text('description').notNull(),
     // Free-text ingredient lines for the dish, e.g. ["200g chicken breast", "1 red pepper"].
     // Null when unspecified. Deliberately unstructured — quantities/units stay in the string;
-    // this is a cooking aid, not a normalised recipe model. The menu's shopping list
-    // (`weekly_menu_shopping_items`) stays the authored source of truth for what to buy.
+    // this is a cooking aid, not a normalised recipe model. The menu's groceries on the
+    // shopping list (items with source "weekly-menu:<id>") stay the authored source of truth for what to buy.
     ingredients: text('ingredients').array(),
     kcal: integer('kcal'),
     protein: real('protein'),
@@ -172,28 +172,6 @@ export const weeklyMenuMeals = pgTable(
     // One meal per slot — addMealToMenu's onConflictDoNothing and the slot-addressed
     // update/delete service functions all rely on this invariant.
     unique('uq_weekly_menu_meal_slot').on(table.menuId, table.dayOfWeek, table.mealType),
-  ],
-);
-
-export const weeklyMenuShoppingItems = pgTable(
-  'weekly_menu_shopping_items',
-  {
-    id: serial('id').primaryKey(),
-    menuId: text('menu_id')
-      .notNull()
-      .references(() => weeklyMenus.menuId, { onDelete: 'cascade' }),
-    userId: uuid('user_id')
-      .notNull()
-      .references(() => users.id),
-    text: text('text').notNull(),
-    checked: boolean('checked').notNull().default(false),
-    createdAt: timestamp('created_at').notNull().defaultNow(),
-  },
-  table => [
-    index('idx_weekly_menu_shopping_items_menu').on(table.menuId),
-    // One item per exact text per menu — backstop for the service-level
-    // case-insensitive dedupe (insert uses onConflictDoNothing).
-    unique('uq_weekly_menu_shopping_item').on(table.menuId, table.text),
   ],
 );
 

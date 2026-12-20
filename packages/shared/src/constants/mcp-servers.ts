@@ -3,6 +3,7 @@
  */
 export const McpServerNames = {
   Calories: 'calories',
+  Deals: 'deals',
   Finances: 'finances',
   Notes: 'notes',
   Products: 'products',

@@ -19,7 +19,7 @@ export interface ShoppingListItemsProps {
   onRemove: (item: ShoppingItem) => void;
 }
 
-/** The week's persisted shopping list — written by the assistant, editable by the user (add / check / remove). */
+/** The week's groceries on the shopping list — written by the assistant, editable by the user (add / check / remove). */
 export function ShoppingListItems({ items, loading, error, onAdd, onToggle, onRemove }: ShoppingListItemsProps) {
   const [newItem, setNewItem] = useState('');
   const [adding, setAdding] = useState(false);
@@ -89,6 +89,7 @@ export function ShoppingListItems({ items, loading, error, onAdd, onToggle, onRe
                   }`}
                 >
                   {item.text}
+                  {item.quantity && <span className="ml-1.5 text-xs text-[var(--muted)]">{item.quantity}</span>}
                 </span>
               </label>
               <button

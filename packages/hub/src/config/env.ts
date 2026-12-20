@@ -1,4 +1,5 @@
 import 'server-only';
+import { DEALS_DIR_DEFAULT } from '@my-hub/shared/constants';
 import { getEnvVar } from '@my-hub/shared/utils';
 
 function parseEmails(raw: string): string[] {
@@ -82,5 +83,9 @@ export const hubEnvConfig = {
   /** When true, log parsed request payloads (params/body/query) on route errors. Never enable in production. */
   get PRINT_PAYLOADS() {
     return getEnvVar('PRINT_PAYLOADS', 'false') === 'true';
+  },
+  /** Read-only deals export (index.json); the Lists page reads product group names and shop-aisle order from it. */
+  get DEALS_DIR() {
+    return getEnvVar('DEALS_DIR', DEALS_DIR_DEFAULT);
   },
 };

@@ -6,6 +6,8 @@
  * - parseCoordinatePair(value) — parses "lat, lng" string → { lat, lng } or null
  * - parseGeoUri(value) — parses "geo:lat,lng" URI → { lat, lng } or null
  * - containsPlusCode(value) — true if the string contains an Open Location Code / Plus Code
+ * - isDirectMapUrl(value) — true for a link to a map app (Google Maps incl. short links, Apple Maps, Waze, OSM)
+ * - mapsUrlFor(location) — a link that opens any location string (coords, geo URI, Plus Code, map link, address)
  */
 
 import { z } from 'zod';
@@ -76,4 +78,42 @@ export function parseGeoUri(value: string): { lat: number; lng: number } | null 
  */
 export function containsPlusCode(value: string): boolean {
   return /\b[23456789CFGHJMPQRVWX]{2,8}\+[23456789CFGHJMPQRVWX]{2,3}\b/i.test(value);
+}
+
+/** Google Maps search link for a free-text query (coordinates, Plus Code, address, place name). */
+function googleMapsSearchUrl(query: string): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+}
+
+/** True when `value` is a link to a map app: Google Maps (incl. maps.app.goo.gl), Apple Maps, Waze, OpenStreetMap. */
+export function isDirectMapUrl(value: string): boolean {
+  try {
+    const host = new URL(value).hostname.toLowerCase();
+    return (
+      host === 'maps.app.goo.gl' ||
+      host === 'maps.google.com' ||
+      host === 'google.com' ||
+      host.endsWith('.google.com') ||
+      host === 'goo.gl' ||
+      host === 'maps.apple.com' ||
+      host.endsWith('.waze.com') ||
+      host === 'waze.com' ||
+      host.endsWith('.openstreetmap.org') ||
+      host === 'openstreetmap.org'
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A link that opens `location` on a map. Map links pass through as they are; "lat, lng" pairs and "geo:" URIs become a
+ * Google Maps pin; anything else (Plus Code, address, place name) a Google Maps search. Null for a blank string.
+ */
+export function mapsUrlFor(location: string | null | undefined): string | null {
+  const query = location?.trim();
+  if (!query) return null;
+  if (isDirectMapUrl(query)) return query;
+  const coords = parseGeoUri(query) ?? parseCoordinatePair(query);
+  return googleMapsSearchUrl(coords ? `${coords.lat},${coords.lng}` : query);
 }

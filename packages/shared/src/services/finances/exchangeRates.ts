@@ -1,7 +1,9 @@
 /**
  * Finance exchange rate service
+ * A day with no cached rate is fetched from the pair's official source (officialRates.ts: BNM for MDL
+ * pairs), else the free currency API, and cached with its source. Cached rows are never refetched.
  * - getExchangeRate(from, to, date) — lenient lookup: cached or fetched rate, persists missing rows; falls back to the most recent cached rate, then 1.0 (legacy — never use it to compute stored amounts)
- * - getExchangeRateQuote(from, to, date, opts?) — strict lookup returning { rate, rateDate }: exact cache row or API fetch, else the nearest cached rate within opts.maxAgeDays (default 7); throws when none — use for every stored amount
+ * - getExchangeRateQuote(from, to, date, opts?) — strict lookup returning { rate, rateDate }: exact rate (cache row, official source, or API fetch), else the nearest cached rate within opts.maxAgeDays (default 7); throws when none — use for every stored amount
  * - ExchangeRateUnavailableError — UserInputError thrown by getExchangeRateQuote when no rate is close enough
  * Types: ExchangeRateQuote, ExchangeRateQuoteOpts
  */
@@ -9,7 +11,13 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import { PromiseCacheX } from 'promise-cachex';
 import { db } from '../../db/client';
 import { financeCurrencyRates } from '../../db/schema/finances';
-import { SupportedCurrencies, type SupportedCurrency } from '../../constants/finances';
+import {
+  ExchangeRateProviders,
+  SupportedCurrencies,
+  type ExchangeRateProvider,
+  type SupportedCurrency,
+} from '../../constants/finances';
+import { fetchOfficialRate } from './officialRates';
 import { daysBetweenDateStr } from '../../utils/weight-goal';
 import { UserInputError } from '../../utils/errors';
 
@@ -109,17 +117,36 @@ async function saveRateToDb(
   toCurrency: SupportedCurrency,
   date: string,
   rate: number,
+  source: ExchangeRateProvider,
 ): Promise<void> {
   await db
     .insert(financeCurrencyRates)
-    .values({
-      fromCurrency,
-      toCurrency,
-      date,
-      rate,
-      fetchedAt: new Date(),
-    })
+    .values({ fromCurrency, toCurrency, date, rate, source, fetchedAt: new Date() })
     .onConflictDoNothing();
+}
+
+/**
+ * The rate for exactly `date`: the cached row, otherwise the pair's official rate, otherwise the free
+ * API (a fetched rate is persisted with its source). Null when nobody has a rate for that day.
+ */
+async function resolveExactRate(
+  fromCurrency: SupportedCurrency,
+  toCurrency: SupportedCurrency,
+  date: string,
+): Promise<number | null> {
+  const cached = await getExactRateFromDb(fromCurrency, toCurrency, date);
+  if (cached != null) return cached;
+
+  const official = await fetchOfficialRate(fromCurrency, toCurrency, date);
+  if (official) {
+    await saveRateToDb(fromCurrency, toCurrency, date, official.rate, official.source);
+    return official.rate;
+  }
+
+  const fetchedRate = await fetchExchangeRateFromApi(fromCurrency, toCurrency, date);
+  if (fetchedRate == null) return null;
+  await saveRateToDb(fromCurrency, toCurrency, date, fetchedRate, ExchangeRateProviders.CurrencyApi);
+  return fetchedRate;
 }
 
 /**
@@ -127,10 +154,9 @@ async function saveRateToDb(
  *
  * Lookup order:
  * 1) In-memory promise cache (prevents repeated DB/API calls for same key)
- * 2) Exact DB row
- * 3) External API fetch + DB persist
- * 4) Most recent DB fallback
- * 5) 1.0 fallback
+ * 2) Exact rate (resolveExactRate: cached row, official source, fallback API)
+ * 3) Most recent DB fallback
+ * 4) 1.0 fallback
  */
 export async function getExchangeRate(from: string, to: string, date: string): Promise<number> {
   const fromCurrency = normalizeCurrency(from);
@@ -140,14 +166,8 @@ export async function getExchangeRate(from: string, to: string, date: string): P
 
   const cacheKey = `${fromCurrency}:${toCurrency}:${date}`;
   return exchangeRatePromiseCache.get(cacheKey, async () => {
-    const exactRate = await getExactRateFromDb(fromCurrency, toCurrency, date);
+    const exactRate = await resolveExactRate(fromCurrency, toCurrency, date);
     if (exactRate != null) return exactRate;
-
-    const fetchedRate = await fetchExchangeRateFromApi(fromCurrency, toCurrency, date);
-    if (fetchedRate != null) {
-      await saveRateToDb(fromCurrency, toCurrency, date, fetchedRate);
-      return fetchedRate;
-    }
 
     const recentRate = await getMostRecentRateFromDb(fromCurrency, toCurrency);
     return recentRate ?? 1;
@@ -222,13 +242,8 @@ export async function getExchangeRateQuote(
     if (missedAt != null && Date.now() - missedAt < QUOTE_MISS_TTL_MS) throw new Error('recent miss');
     // Misses throw, and PromiseCacheX evicts rejected entries, so only hits are cached here.
     const rate = await exchangeRatePromiseCache.get(key, async () => {
-      const exactRate = await getExactRateFromDb(fromCurrency, toCurrency, date);
+      const exactRate = await resolveExactRate(fromCurrency, toCurrency, date);
       if (exactRate != null) return exactRate;
-      const fetchedRate = await fetchExchangeRateFromApi(fromCurrency, toCurrency, date);
-      if (fetchedRate != null) {
-        await saveRateToDb(fromCurrency, toCurrency, date, fetchedRate);
-        return fetchedRate;
-      }
       throw new Error('miss');
     });
     return { rate, rateDate: date };

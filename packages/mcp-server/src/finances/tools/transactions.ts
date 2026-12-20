@@ -289,6 +289,16 @@ const TransactionItemSchema = z
       .describe(
         'Mark as a balance-correction entry (e.g. reconciliation adjustment). Corrections are excluded from spending and cashflow reports.',
       ),
+    refundOfTransactionId: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .describe(
+        'Income only: id of the expense this money gives back (a friend paying their share, a shop refund). ' +
+          'Reports then subtract it from that expense (its category and month) instead of counting it as income. ' +
+          'Find the expense with finances_query_transactions first.',
+      ),
     extras: TransactionExtrasSchema.optional().describe(
       'Structured AI metadata. kind (receipt vs manual) is inferred automatically: ' +
         'receipt when any of payeeAddress/receiptNumber/taxAmount/tipAmount/deliveryAmount/discountAmount/items is set, otherwise manual.',
@@ -468,6 +478,7 @@ export const addTransactionsTool: ToolHandler<typeof AddTransactionsSchema.shape
         notes: item.notes,
         labels,
         isCorrection: item.isCorrection ?? false,
+        refundOfTransactionId: item.refundOfTransactionId ?? null,
         source: 'mcp',
         amountCurrency,
         rate: item.rate,
@@ -636,6 +647,15 @@ export const UpdateTransactionSchema = z.object({
   notes: z.string().min(1).optional(),
   labels: z.array(z.string().min(1)).optional(),
   isCorrection: z.boolean().optional(),
+  refundOfTransactionId: z
+    .number()
+    .int()
+    .positive()
+    .nullable()
+    .optional()
+    .describe(
+      'Income only: link this income as a refund of that expense (reports net it from the expense). Pass null to unlink.',
+    ),
 });
 
 export const updateTransactionTool: ToolHandler<typeof UpdateTransactionSchema.shape> = async (input, context) => {
@@ -696,6 +716,7 @@ export const updateTransactionTool: ToolHandler<typeof UpdateTransactionSchema.s
     notes: input.notes,
     labels: input.labels,
     isCorrection: input.isCorrection,
+    refundOfTransactionId: input.refundOfTransactionId,
   });
 
   const updated = await updateTransaction(userId, budget.id, input.transactionId, updateData);
@@ -1007,6 +1028,10 @@ export const queryTransactionsTool: ToolHandler<typeof QueryTransactionsSchema> 
       createdAt: tx.createdAt,
       fromAccountBalanceAfter: tx.fromAccountBalanceAfter,
       toAccountBalanceAfter: tx.toAccountBalanceAfter,
+      ...(tx.refundOfTransactionId != null ? { refundOfTransactionId: tx.refundOfTransactionId } : {}),
+      ...(tx.refundedAmount !== 0
+        ? { refundedAmount: tx.refundedAmount, netReportingAmount: tx.reportingAmount - tx.refundedAmount }
+        : {}),
       ...(input.includeExtras && tx.extras != null ? { extras: tx.extras } : {}),
     };
   });

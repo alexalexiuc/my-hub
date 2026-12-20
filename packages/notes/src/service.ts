@@ -9,20 +9,24 @@ import {
   DEFAULT_ENTRY_TYPE,
   ENTRY_TYPES,
   appendEntry,
-  bodyText,
   createNoteText,
   fieldValue,
   formatExpired,
+  hasUndo,
+  isEmptyNote,
   listEntries,
   oneLine,
   parseNote,
   readFrontmatter,
+  readReference,
   removeEntry,
   replaceEntry,
   serializeNote,
   setFrontmatterKey,
   setFrontmatterList,
   setFrontmatterScalar,
+  setReference,
+  withUndo,
 } from './markdown';
 import { findExpiryCandidates, type ExpiryCandidate } from './expiry';
 import { findExactNote, findNameOwners } from './resolve';
@@ -65,6 +69,8 @@ export interface RememberInput {
   noteExpiresWhen?: string;
   /** Ids of the entries this fact was derived from (provenance). */
   basedOn?: string[];
+  /** How to roll the change back (a command or a script path). Appended as `Undo: …`; required for `change`. */
+  undo?: string;
 }
 
 export interface WriteOptions {
@@ -86,6 +92,8 @@ export interface RememberResult {
   existingCategories?: string[];
   /** Aliases not added because another note already has that name (title or alias). */
   skippedAliases?: { alias: string; ownedBy: string }[];
+  /** Set when the note has a reference block (unindexed text): read it with `read` before relying on the note. */
+  hasReference?: true;
   timings: { totalMs: number };
 }
 
@@ -297,13 +305,31 @@ export class NotesService {
     return searchNotes(this.rt.db, this.rt.embedder, this.userId, opts);
   }
 
-  async read(path: string): Promise<{ path: string; content: string }> {
+  /** The whole file, plus its reference block (unindexed text) pulled out, or null when it has none. */
+  async read(path: string): Promise<{ path: string; reference: string | null; content: string }> {
     assertNotePath(path);
     await this.store.init();
     const content = await this.store.read(path);
     if (content === null)
       throw new UserInputError(`No note at "${path}". Use notes_search or notes_browse to find the path.`);
-    return { path, content };
+    return { path, reference: readReference(parseNote(content)), content };
+  }
+
+  /**
+   * Sets, replaces or (null / blank) clears the note's reference block: any text kept in the
+   * file, shown by `read`, never embedded or searched. Entries and their ids are untouched.
+   */
+  async setReference(
+    path: string,
+    text: string | null,
+    opts: WriteOptions = {},
+  ): Promise<{ path: string; reference: string | null }> {
+    let reference: string | null = null;
+    await this.mutate(path, 'reference', opts, note => {
+      setReference(note, text);
+      reference = readReference(note);
+    });
+    return { path, reference };
   }
 
   /**
@@ -316,6 +342,9 @@ export class NotesService {
     const subject = oneLine(input.subject);
     if (!subject) throw new UserInputError('subject must not be empty');
     if (!input.text.trim()) throw new UserInputError('text must not be empty');
+    const type = input.type ?? DEFAULT_ENTRY_TYPE;
+    const text = withUndo(input.text, input.undo);
+    assertUndo(type, text);
     const date = input.date ?? utcToday();
     if (!isIsoDateStr(date)) throw new UserInputError(`date must be a real calendar date (YYYY-MM-DD), got "${date}".`);
 
@@ -374,8 +403,8 @@ export class NotesService {
         note,
         {
           date,
-          type: input.type ?? DEFAULT_ENTRY_TYPE,
-          text: input.text,
+          type,
+          text,
           basedOn: input.basedOn,
           expiresWhen: input.expiresWhen?.trim() || null,
         },
@@ -401,6 +430,7 @@ export class NotesService {
           newCategory: opensCategory ? (true as const) : undefined,
           existingCategories: opensCategory ? existing : undefined,
           skippedAliases: owners.size ? [...owners].map(([alias, ownedBy]) => ({ alias, ownedBy })) : undefined,
+          hasReference: readReference(note) !== null ? (true as const) : undefined,
         }),
       );
     });
@@ -413,15 +443,27 @@ export class NotesService {
   async editEntry(
     path: string,
     entryId: string,
-    patch: { text?: string; type?: string; expiresWhen?: string | null },
+    patch: { text?: string; type?: string; expiresWhen?: string | null; undo?: string },
     opts: WriteOptions = {},
   ): Promise<EntryChangeResult> {
-    if (patch.text === undefined && patch.type === undefined && patch.expiresWhen === undefined)
-      throw new UserInputError('Pass text, type and/or expiresWhen.');
+    if (
+      patch.text === undefined &&
+      patch.type === undefined &&
+      patch.expiresWhen === undefined &&
+      patch.undo === undefined
+    )
+      throw new UserInputError('Pass text, type, expiresWhen and/or undo.');
     const expiresWhen = patch.expiresWhen === undefined ? undefined : patch.expiresWhen?.trim() || null;
     await this.mutate(path, `~entry ^${entryId}`, opts, note => {
-      if (!replaceEntry(note, entryId, omitUndefined({ text: patch.text, type: patch.type, expiresWhen })))
-        throw new UserInputError(`No entry ^${entryId} in ${path}.`);
+      const target = listEntries(note).find(e => e.key === entryId);
+      if (!target) throw new UserInputError(`No entry ^${entryId} in ${path}.`);
+      const type = patch.type ?? target.type;
+      // `undo` replaces an existing Undo: clause rather than adding a second one.
+      const base = patch.text ?? target.text;
+      const text = patch.undo === undefined ? base : withUndo(base.replace(/\s*\bundo:.*$/i, ''), patch.undo);
+      assertUndo(type, text);
+      const changed = text !== target.text ? text : undefined;
+      replaceEntry(note, entryId, omitUndefined({ text: changed, type: patch.type, expiresWhen }));
     });
     return this.withDependents(path, [entryId]);
   }
@@ -438,7 +480,7 @@ export class NotesService {
     let noteDeleted = false;
     await this.mutate(path, `-entry ^${entryId}`, opts, note => {
       if (!removeEntry(note, entryId)) throw new UserInputError(`No entry ^${entryId} in ${path}.`);
-      noteDeleted = listEntries(note).length === 0 && bodyText(note) === '';
+      noteDeleted = isEmptyNote(note);
       return noteDeleted ? 'remove' : 'write';
     });
     return { ...(await this.withDependents(path, [entryId])), noteDeleted };
@@ -760,6 +802,10 @@ export class NotesService {
       const tags = mergeUnique(dstFm.tags, srcFm.tags);
       if (tags.length !== dstFm.tags.length) setFrontmatterList(dst, 'tags', tags);
 
+      // Reference blocks merge into one (into's first, then from's); the rest of from's free text is appended.
+      const srcReference = readReference(src);
+      if (srcReference) setReference(dst, [readReference(dst), srcReference].filter(Boolean).join('\n\n'));
+      setReference(src, null);
       const freeText = src.body.filter(l => l.kind === 'text').map(l => l.raw);
       while (freeText.length && freeText[0]!.trim() === '') freeText.shift();
       while (freeText.length && freeText.at(-1)!.trim() === '') freeText.pop();
@@ -917,3 +963,12 @@ export class NotesService {
 
 export { ENTRY_TYPES };
 export type { ExpiryCandidate };
+
+/** A `change` entry must say how to roll it back, so the rollback is never lost. */
+function assertUndo(type: string, text: string): void {
+  if (type === 'change' && !hasUndo(text))
+    throw new UserInputError(
+      'A "change" entry needs a rollback: pass `undo` (the command, script path or steps that revert it), or ' +
+        '"none: <why>" when it cannot be undone.',
+    );
+}

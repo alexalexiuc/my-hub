@@ -4,7 +4,7 @@ import { logger } from '@my-hub/shared/utils';
 export type Db = pg.Pool;
 
 /** Bumped when the table layout changes. The index is disposable, so a mismatch rebuilds it from the files. */
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 
 export interface DbOptions {
   connectionString: string;
@@ -74,10 +74,14 @@ export async function ensureSchema(db: Db, embedding: { model: string; dimension
     const created = stale || !exists;
 
     const dim = Math.trunc(embedding.dimensions);
+    // unaccent is schema-qualified (the extension is created in `public` above): pg_dump/pg_restore run with
+    // an empty search_path, and the generated tsv/norm columns inline this function while the table is
+    // restored, so an unqualified call fails with `text search dictionary "unaccent" does not exist`.
+    // CREATE OR REPLACE also fixes indexes created before this change on the next start.
     await client.query(`
       CREATE OR REPLACE FUNCTION immutable_unaccent(text) RETURNS text
         LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT
-        AS $$ SELECT unaccent('unaccent'::regdictionary, $1) $$;
+        AS $$ SELECT public.unaccent('public.unaccent'::regdictionary, $1) $$;
 
       CREATE TABLE IF NOT EXISTS notes (
         id             bigserial PRIMARY KEY,
@@ -94,6 +98,8 @@ export async function ensureSchema(db: Db, embedding: { model: string; dimension
         expires_when   text,
         expired_on     date,
         expired_reason text,
+        -- The file has a \`> [!reference]\` block (kept out of every search leg; read with notes_read).
+        has_reference  boolean NOT NULL DEFAULT false,
         content_hash   text NOT NULL,
         updated_at     timestamptz NOT NULL,
         UNIQUE (user_id, path)

@@ -12,3 +12,6 @@ export * from './finances';
 export * from './weekly-menu';
 export * from './themes';
 export * from './vacation';
+export * from './deals';
+export * from './shopping-lists';
+export * from './embeddings';

@@ -28,7 +28,10 @@ describe('ShoppingListModal', () => {
   it('keeps a failed load on screen after an item is added', async () => {
     vi.mocked(apiFetch)
       .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValueOnce({ items: [{ id: 1, text: 'milk', checked: false }] });
+      .mockResolvedValueOnce({
+        items: [{ id: 1, text: 'milk', quantity: null, productGroup: null, checked: false, list: 'Groceries' }],
+        alreadyOnList: [],
+      });
     render(<ShoppingListModal menuId="menu-1" weekLabel="Nov 23 – Nov 29" onClose={vi.fn()} />);
     await screen.findAllByText(/couldn't load the shopping list/i);
 

@@ -202,3 +202,12 @@ export type VacationTaxRegime = InferSelectModel<typeof vacationTaxRegimes>;
 export type VacationSalaryMonth = InferSelectModel<typeof vacationSalaryMonths>;
 export type VacationLeavePeriod = InferSelectModel<typeof vacationLeavePeriods>;
 export type VacationHoliday = InferSelectModel<typeof vacationHolidays>;
+
+// Shopping lists
+import type { shopLists, shopListMembers, shopListItems } from '../db/schema/shopping-lists';
+export type ShopList = InferSelectModel<typeof shopLists>;
+export type ShopListMember = InferSelectModel<typeof shopListMembers>;
+export type ShopListItem = InferSelectModel<typeof shopListItems>;
+
+// Text embeddings (notes search)
+export type { EmbeddingProvider } from './embeddings';

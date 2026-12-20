@@ -182,6 +182,7 @@ export async function oauthRoutes(app: FastifyInstance) {
     // Bind client + provision MCP server rows
     const user = await findUserByEmail(email);
     if (!user) return sendError('login_required');
+    if (!user.active) return sendError('access_denied');
     await bindOAuthClientToUser(clientId, user.id);
     await ensureAllMcpServers(user.id);
     const userId = user.id;
@@ -228,6 +229,7 @@ export async function oauthRoutes(app: FastifyInstance) {
       if (!client.userId) return sendTokenError('invalid_client', 401);
 
       const tokenUser = await findUserById(client.userId);
+      if (!tokenUser?.active) return sendTokenError('invalid_grant');
       const [accessToken, refreshToken] = await Promise.all([
         signToken(
           { client_id: clientId, user_id: client.userId, email: tokenUser?.email },
@@ -269,10 +271,9 @@ export async function oauthRoutes(app: FastifyInstance) {
       // is still present and the client can retry — a deliberate tradeoff that
       // prioritizes availability over strict single-use enforcement, which is
       // acceptable given the 30-day expiry and per-client scoping.
-      const [tokenUser, newRefreshToken] = await Promise.all([
-        findUserById(tokenRow.userId),
-        createRefreshToken(clientId, tokenRow.userId),
-      ]);
+      const tokenUser = await findUserById(tokenRow.userId);
+      if (!tokenUser?.active) return sendTokenError('invalid_grant');
+      const newRefreshToken = await createRefreshToken(clientId, tokenRow.userId);
       await deleteRefreshToken(tokenRow.id);
 
       const accessToken = await signToken(
@@ -328,6 +329,7 @@ export async function oauthRoutes(app: FastifyInstance) {
     if (!pkceOk) return sendTokenError('invalid_grant');
 
     const tokenUser = await findUserById(authCodePayload.user_id);
+    if (!tokenUser?.active) return sendTokenError('invalid_grant');
     const [accessToken, refreshToken] = await Promise.all([
       signToken(
         { client_id: clientId, user_id: authCodePayload.user_id, email: tokenUser?.email },
