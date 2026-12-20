@@ -56,7 +56,7 @@ export default function WeeklyMenuPage() {
   /**
    * Shows a week: loads its menu when one is saved, or the empty week otherwise. `silent` (a
    * background refresh) fails quietly — no toast, no banner for a fetch the user didn't start.
-   * Resolves false only when the load failed and this week is still the one on screen.
+   * Resolves true when the load failed and this week is still the one on screen.
    */
   const showWeek = useCallback(async (weekStart: string, menuList: WeeklyMenuSummary[], silent = false) => {
     const token = ++navToken.current;
@@ -68,22 +68,21 @@ export default function WeeklyMenuPage() {
       setSelectedMenu(null);
       setLoggedMeals({});
       setMenuTargets(null);
-      return true;
+      return;
     }
     try {
       const detail = await apiFetch(`/api/calories/menu/${summary.menuId}`, {
         responseSchema: GetMenuResponseSchema,
         silentToast: silent,
       });
-      if (token !== navToken.current) return true;
+      if (token !== navToken.current) return;
       setSelectedMenu(detail.menu);
       setLoggedMeals(toLoggedMeals(detail.loggedDays));
       setMenuTargets(detail.dayTargets);
-      return true;
     } catch {
-      if (token !== navToken.current) return true;
+      if (token !== navToken.current) return;
       if (!silent) setError('Failed to load menu details');
-      return false;
+      return true;
     }
   }, []);
 
@@ -155,8 +154,8 @@ export default function WeeklyMenuPage() {
     if (createdMenu.weekStart !== selectedWeek) setLoggedMeals({});
     // Tried twice: when the create answer had no ranges, this read is the only way the new menu gets
     // its targets and verdicts before a reload.
-    void showWeek(createdMenu.weekStart, next, true).then(loaded => {
-      if (!loaded) void showWeek(createdMenu.weekStart, next, true);
+    void showWeek(createdMenu.weekStart, next, true).then(failed => {
+      if (failed) void showWeek(createdMenu.weekStart, next, true);
     });
   }
 

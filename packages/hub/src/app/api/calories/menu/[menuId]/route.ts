@@ -11,7 +11,6 @@ export const GET = route({ params: MenuParamsSchema, response: GetMenuResponseSc
   if (!menu) return routeHttpError(404, { error: 'Menu not found' });
 
   // Judged like Today, Progress and the calendar: a past week against the ranges it was lived against.
-  // Null when they can't be read: the menu still shows, without its targets.
   const dayTargets = await readMenuWeekTargets(user.id, menu.weekStart);
 
   return { menu, loggedDays, dayTargets };

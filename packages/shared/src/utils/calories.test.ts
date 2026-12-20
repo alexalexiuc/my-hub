@@ -464,11 +464,17 @@ describe('dayMacroTargets', () => {
     expect(dayMacroTargets(goals, { isGymDay: true, gymDayBonus: 300 })).toEqual({ protein: 150, carbs: 415, fat: 80 });
   });
 
-  it.each([
-    ['a rest day', { isGymDay: false, gymDayBonus: 300 }],
-    ['an unknown day', null],
-  ])('keeps the profile goals on %s', (_, day) => {
-    expect(dayMacroTargets(goals, day)).toEqual({ protein: 150, carbs: 340, fat: 80 });
+  it('keeps the profile goals on a rest day', () => {
+    expect(dayMacroTargets(goals, { isGymDay: false, gymDayBonus: 300 })).toEqual({
+      protein: 150,
+      carbs: 340,
+      fat: 80,
+    });
+  });
+
+  // A past day still loading may have been a gym day: the plain profile carbs would then jump by the bonus.
+  it('leaves carbs unknown without the day, keeping protein and fat', () => {
+    expect(dayMacroTargets(goals, null)).toEqual({ protein: 150, carbs: null, fat: 80 });
   });
 
   it('invents no carbs goal the profile does not set', () => {

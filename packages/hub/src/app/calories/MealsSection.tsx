@@ -62,7 +62,7 @@ export function MealsSection({
     try {
       const copied = await copyMeals(previousDay, selectedDate, true);
       if (copied.length === 0) {
-        const day = formatDateInSentence(previousDay);
+        const day = formatDateInSentence(previousDay, today);
         setCopyNote(`Nothing logged ${day === 'yesterday' ? day : 'on ' + day} to copy.`);
         return;
       }
@@ -141,7 +141,7 @@ export function MealsSection({
               disabled={copying}
               className="rounded-md border border-[var(--border)] px-2.5 py-1 text-xs text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-50"
             >
-              {copying ? 'Copying…' : `Copy meals from ${formatDateInSentence(previousDay)}`}
+              {copying ? 'Copying…' : `Copy meals from ${formatDateInSentence(previousDay, today)}`}
             </button>
             {copyNote && <p className="text-xs text-[var(--subtle)]">{copyNote}</p>}
           </div>

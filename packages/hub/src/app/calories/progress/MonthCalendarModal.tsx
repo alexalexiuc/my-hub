@@ -36,7 +36,7 @@ export function MonthCalendarModal({ profile, onClose }: MonthCalendarModalProps
 
   return (
     <Modal
-      title={selectedDate ? formatDateLabel(selectedDate) : 'Month calendar'}
+      title={selectedDate ? formatDateLabel(selectedDate, today) : 'Month calendar'}
       onClose={onClose}
       className="md:max-w-[560px]"
     >

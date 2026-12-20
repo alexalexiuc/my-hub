@@ -235,7 +235,8 @@ export interface DayMacroTargets {
 /**
  * One day's protein / carbs / fat goals: the profile's, with a gym day's calorie bonus added to
  * carbs (`gymDayExtraCarbsG`) so the macros add up to that day's calories. Pass the day's range
- * (`dayCalorieTargets`, or a frozen one from `getDayTargets`); without one, the profile goals as set.
+ * (`dayCalorieTargets`, or a frozen one from `getDayTargets`). Without one (a past day still loading)
+ * whether it was a gym day is unknown, so carbs is null; protein and fat are the profile's every day.
  */
 export function dayMacroTargets(
   goals: { goalProtein?: number | null; goalCarbs?: number | null; goalFat?: number | null } | null | undefined,
@@ -244,7 +245,7 @@ export function dayMacroTargets(
   const carbs = goals?.goalCarbs ?? null;
   return {
     protein: goals?.goalProtein ?? null,
-    carbs: carbs === null ? null : carbs + (day?.isGymDay ? gymDayExtraCarbsG(day.gymDayBonus) : 0),
+    carbs: carbs === null || !day ? null : carbs + (day.isGymDay ? gymDayExtraCarbsG(day.gymDayBonus) : 0),
     fat: goals?.goalFat ?? null,
   };
 }
