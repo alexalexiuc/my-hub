@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { MealCreateSchema, MealUpdateSchema } from './meals.schemas';
+import { CALORIES_MAX_RANGE_DAYS } from '@my-hub/shared/constants';
+import { shiftDateStr } from '@my-hub/shared/utils';
+import { MEAL_LIST_MAX_LIMIT, MealCreateSchema, MealQuerySchema, MealUpdateSchema } from './meals.schemas';
 
 const meal = { description: 'Oats', mealType: 'breakfast', date: '2026-11-20' };
 
@@ -28,5 +30,23 @@ describe('MealUpdateSchema', () => {
   it('lets a field be cleared with null but keeps the caps', () => {
     expect(MealUpdateSchema.safeParse({ kcal: null }).success).toBe(true);
     expect(MealUpdateSchema.safeParse({ kcal: 3e9 }).success).toBe(false);
+  });
+});
+
+describe('MealQuerySchema', () => {
+  it('accepts one day, a quarter-long range and the largest list', () => {
+    expect(MealQuerySchema.safeParse({ date: '2026-11-20', limit: '100' }).success).toBe(true);
+    const longest = { dateFrom: '2026-01-01', dateTo: shiftDateStr('2026-01-01', CALORIES_MAX_RANGE_DAYS - 1) };
+    expect(MealQuerySchema.safeParse(longest).success).toBe(true);
+    expect(MealQuerySchema.safeParse({ limit: String(MEAL_LIST_MAX_LIMIT) }).success).toBe(true);
+  });
+
+  // Uncapped, a typo could pull the whole meal history in one request.
+  it.each([
+    ['a list over the cap', { limit: String(MEAL_LIST_MAX_LIMIT + 1) }],
+    ['a range over the cap', { dateFrom: '2026-01-01', dateTo: shiftDateStr('2026-01-01', CALORIES_MAX_RANGE_DAYS) }],
+    ['a range that ends before it starts', { dateFrom: '2026-02-01', dateTo: '2026-01-31' }],
+  ])('refuses %s', (_name, query) => {
+    expect(MealQuerySchema.safeParse(query).success).toBe(false);
   });
 });

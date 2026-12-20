@@ -160,6 +160,25 @@ function offsetToMinutes(offsetStr: string): number | null {
   return sign * (hours * 60 + mins);
 }
 
+// Formatters per IANA zone: building an Intl.DateTimeFormat costs far more than using one, and these
+// run on every render of the calories pages (and per row in date-labelled lists).
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+const hourFormatters = new Map<string, Intl.DateTimeFormat>();
+
+/** The cached formatter for `timezone`, built on first use; an invalid zone throws and is not cached. */
+function cachedFormatter(
+  cache: Map<string, Intl.DateTimeFormat>,
+  timezone: string,
+  build: () => Intl.DateTimeFormat,
+): Intl.DateTimeFormat {
+  let formatter = cache.get(timezone);
+  if (!formatter) {
+    formatter = build();
+    cache.set(timezone, formatter);
+  }
+  return formatter;
+}
+
 const EMAIL_DATE_TIME_FORMAT = new Intl.DateTimeFormat('en-GB', {
   weekday: 'short',
   day: 'numeric',
@@ -226,8 +245,13 @@ export function localDateString(timezone?: string | null, now: Date = new Date()
       }
     } else {
       try {
-        // 'en-CA' locale reliably formats dates as YYYY-MM-DD (ISO 8601)
-        return new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(now);
+        return cachedFormatter(
+          dateFormatters,
+          timezone,
+          () =>
+            // 'en-CA' locale reliably formats dates as YYYY-MM-DD (ISO 8601)
+            new Intl.DateTimeFormat('en-CA', { timeZone: timezone }),
+        ).format(now);
       } catch {
         // Invalid IANA timezone — fall through to local time
       }
@@ -243,8 +267,10 @@ export function localDateString(timezone?: string | null, now: Date = new Date()
  * 1. UTC offset string ("+2", "-5", "+5:30").
  * 2. IANA timezone identifier.
  * 3. Environment local hour.
+ *
+ * @param now - The moment to read the hour at; defaults to the current time.
  */
-export function localHour(timezone?: string | null): number {
+export function localHour(timezone?: string | null, now: Date = new Date()): number {
   if (timezone) {
     if (isOffsetString(timezone)) {
       const offsetMinutes = offsetToMinutes(timezone);
@@ -252,15 +278,15 @@ export function localHour(timezone?: string | null): number {
         // Standard technique: shift the UTC epoch by the offset, then read UTC hours.
         // getUTCHours() on (Date.now() + offsetMs) equals the local hour in the target
         // fixed-offset timezone.
-        return new Date(Date.now() + offsetMinutes * 60000).getUTCHours();
+        return new Date(now.getTime() + offsetMinutes * 60000).getUTCHours();
       }
     } else {
       try {
-        const parts = new Intl.DateTimeFormat('en-US', {
-          hour: 'numeric',
-          hour12: false,
-          timeZone: timezone,
-        }).formatToParts(new Date());
+        const parts = cachedFormatter(
+          hourFormatters,
+          timezone,
+          () => new Intl.DateTimeFormat('en-US', { hour: 'numeric', hour12: false, timeZone: timezone }),
+        ).formatToParts(now);
         const h = parts.find(p => p.type === 'hour');
         if (h) return parseInt(h.value, 10) % 24;
       } catch {
@@ -268,7 +294,7 @@ export function localHour(timezone?: string | null): number {
       }
     }
   }
-  return new Date().getHours();
+  return now.getHours();
 }
 
 /**

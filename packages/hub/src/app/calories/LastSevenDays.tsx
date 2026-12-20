@@ -5,16 +5,11 @@ import { cn } from '@/lib/utils';
 import { Card } from '@/components';
 import { CalendarIcon } from '@/components/icons';
 import { DayTargetStatuses, dayNamesShort } from '@my-hub/shared/constants';
-import {
-  dateToString,
-  dayOfWeekMon0,
-  dayTargetStatus,
-  shiftDateStr,
-  summariseTargetAdherence,
-} from '@my-hub/shared/utils';
+import { dayOfWeekMon0, dayTargetStatus, shiftDateStr, summariseTargetAdherence } from '@my-hub/shared/utils';
 import { dayStatusColor } from './calories.utils';
 import { STREAK_LOOKBACK_DAYS } from './constants';
 import { useCalendarDays } from './calendar/useCalendarDays';
+import { useCaloriesToday } from './caloriesToday';
 
 type LastSevenDaysProps = {
   /** Daily protein goal in grams, for the protein-hit count. */
@@ -38,7 +33,7 @@ type LastSevenDaysProps = {
  * isn't over, and reading it as "under" at breakfast would be wrong.
  */
 export function LastSevenDays({ proteinGoalG, onOpenMonth, selectedDate }: LastSevenDaysProps) {
-  const today = dateToString(new Date());
+  const today = useCaloriesToday();
   const { days } = useCalendarDays({ dateFrom: shiftDateStr(today, -(STREAK_LOOKBACK_DAYS - 1)), dateTo: today });
 
   if (!days) return null;

@@ -1,18 +1,7 @@
-import { z } from 'zod';
 import { route, created } from '@/lib/api/route';
 import { getMeals, getMealsForDateRange, logMeal } from '@my-hub/shared/services';
-import { MealTypesValues } from '@my-hub/shared/constants';
-import { MealCreateSchema } from './meals.schemas';
-import { isoDateSchema } from '@/lib/schemas/common';
+import { MealCreateSchema, MealQuerySchema } from './meals.schemas';
 import { userTodayStr } from '@my-hub/shared/utils';
-
-const MealQuerySchema = z.object({
-  date: isoDateSchema.optional(),
-  dateFrom: isoDateSchema.optional(),
-  dateTo: isoDateSchema.optional(),
-  mealType: z.enum(MealTypesValues).optional(),
-  limit: z.coerce.number().int().positive().optional(),
-});
 
 export const GET = route({ query: MealQuerySchema })(async ({ user, query }) => {
   if (query.dateFrom && query.dateTo) {

@@ -7,7 +7,9 @@
  * - firstPlannableDay(weekStart, today) — the first day of a menu week that hasn't passed (0 = Monday … 7 = all past)
  * - dayTargetKcal(baseTarget, isGymDay, gymDayBonus) — one day's calorie target, including the gym-day bonus
  * - dayCalorieTargets(profile, weightKg, date) — the whole per-day rule: ceiling, floor, gym-day flag and bonus
- * - weekdayCalorieTargets(profile, weightKg, dayOfWeek) — the same rule for a day of the week (weekly menus)
+ * - gymDayExtraCarbsG(gymDayBonus) — the grams of carbs a gym-day calorie bonus adds to the carbs goal
+ * - dayMacroTargets(goals, day) — one day's protein / carbs / fat goals, the gym-day bonus added to carbs
+ * - weekdayCalorieTargets(profile, weightKg, dayOfWeek) — the same rule for a day of the week (calories_plan_week)
  * - signedWeeklyRateKg(goalType, rateKg) — the weekly weight-change target signed by the goal direction
  * - goalDirection(goalType) — which way the goal wants the scale to move (-1, 0, 1), independent of the rate
  * - isTowardGoal(delta, direction, maintainToleranceKg) — whether a weight change moves the way the goal wants
@@ -212,6 +214,40 @@ export function firstPlannableDay(weekStart: string, today: string): number {
  */
 export function dayTargetKcal(baseTarget: number, isGymDay: boolean, gymDayBonus: number): number {
   return isGymDay ? baseTarget + gymDayBonus : baseTarget;
+}
+
+/**
+ * The grams of carbs a gym-day calorie bonus adds to the carbs goal: all of it, at 4 kcal/g. The
+ * extra calories are there to fuel the session and refill glycogen, which is carbs; protein needs
+ * follow body weight, not the day, and extra fat does nothing for training.
+ */
+export function gymDayExtraCarbsG(gymDayBonus: number): number {
+  return Math.round(gymDayBonus / 4);
+}
+
+/** One day's macro goals in grams; null where the profile sets none. */
+export interface DayMacroTargets {
+  protein: number | null;
+  carbs: number | null;
+  fat: number | null;
+}
+
+/**
+ * One day's protein / carbs / fat goals: the profile's, with a gym day's calorie bonus added to
+ * carbs (`gymDayExtraCarbsG`) so the macros add up to that day's calories. Pass the day's range
+ * (`dayCalorieTargets`, or a frozen one from `getDayTargets`). Without one (a past day still loading)
+ * whether it was a gym day is unknown, so carbs is null; protein and fat are the profile's every day.
+ */
+export function dayMacroTargets(
+  goals: { goalProtein?: number | null; goalCarbs?: number | null; goalFat?: number | null } | null | undefined,
+  day: Pick<DayCalorieTargets, 'isGymDay' | 'gymDayBonus'> | null | undefined,
+): DayMacroTargets {
+  const carbs = goals?.goalCarbs ?? null;
+  return {
+    protein: goals?.goalProtein ?? null,
+    carbs: carbs === null || !day ? null : carbs + (day.isGymDay ? gymDayExtraCarbsG(day.gymDayBonus) : 0),
+    fat: goals?.goalFat ?? null,
+  };
 }
 
 /** A calorie profile plus the training fields a day's target depends on. Every field may be absent. */

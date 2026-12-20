@@ -1,52 +1,45 @@
 import { HandledError } from '../../shared/errors';
-import {
-  getCalorieProfile,
-  getMealsForDate,
-  getLatestMeasurementsPerType,
-  logMeal,
-  getMeals,
-  deleteMeal,
-  getDayTargets,
-} from '@my-hub/shared/services';
+import { logMeals, getMeals, deleteMeal, updateMeal } from '@my-hub/shared/services';
 import { z } from 'zod';
 import { MAX_MEAL_LIMIT, DEFAULT_MEAL_LIMIT } from '../constants';
-import { rowToProfile, profileToTargets } from '../models/profile';
 import { toolResponse } from '../../shared/toolsUtils';
-import { yyyyMmDdSchema } from '../../shared/schemas';
+import { isoDateTimeSchema, yyyyMmDdSchema } from '../../shared/schemas';
 import { ToolHandler } from '../../shared/types';
-import { omitNullish, latestWeightKg, localDateString, localHour } from '@my-hub/shared/utils';
-import { rowToMealEntry } from '../models/meals';
-import { toDayTargetFields } from '../models/targets';
+import { omitNullish, omitUndefined, localDateString, localHour, defaultMealTypeForHour } from '@my-hub/shared/utils';
+import { resolveMealEntries, rowToMealEntry } from '../models/meals';
+import { buildDayRemaining } from '../models/remaining';
 import { MealEntry } from '../types';
 import { CalorieInputLimits, MealTypes } from '@my-hub/shared/constants';
 
+const { mealKcal, mealMacroG, descriptionLength, notesLength } = CalorieInputLimits;
+const mealKcalSchema = z.number().int().positive().max(mealKcal);
+const gramsSchema = z.number().nonnegative().max(mealMacroG);
+/** The Hub's limits (`meals.schemas.ts`): an empty or 20,000-character description fills its "Log again" chips. */
+const descriptionSchema = z.string().trim().min(1).max(descriptionLength);
+const notesSchema = z.string().max(notesLength);
+
 export const MealItemSchema = z.object({
-  name: z.string().describe('Name of the food item, e.g. "grilled chicken breast"'),
-  calories: z.number().int().positive().max(CalorieInputLimits.mealKcal).describe('Estimated calories for this item'),
-  proteinG: z.number().nonnegative().optional().describe('Estimated protein in grams'),
-  carbsG: z.number().nonnegative().optional().describe('Estimated carbs in grams'),
-  fatG: z.number().nonnegative().optional().describe('Estimated fat in grams'),
+  name: descriptionSchema.describe('Name of the food item, e.g. "grilled chicken breast"'),
+  calories: mealKcalSchema.describe('Estimated calories for this item'),
+  proteinG: gramsSchema.optional().describe('Estimated protein in grams'),
+  carbsG: gramsSchema.optional().describe('Estimated carbs in grams'),
+  fatG: gramsSchema.optional().describe('Estimated fat in grams'),
 });
 
 export const LogMealSchema = z.object({
-  description: z
-    .string()
-    .describe(
-      'What was eaten — describe the meal as seen in the photo or as told by the user, e.g. "grilled chicken breast with rice and salad". If multiple foods are present, include them in a single call using the items array instead of making multiple calls.',
-    ),
+  description: descriptionSchema.describe(
+    'What was eaten — describe the meal as seen in the photo or as told by the user, e.g. "grilled chicken breast with rice and salad". If multiple foods are present, include them in a single call using the items array instead of making multiple calls.',
+  ),
   items: z
     .array(MealItemSchema)
     .optional()
     .describe(
-      'Individual food items that make up the meal. When the meal consists of multiple distinct foods (e.g. burger + fries + drink), list each one here so they are tracked separately. If provided, each item is logged as its own entry.',
+      'Individual food items that make up the meal. When the meal consists of multiple distinct foods (e.g. burger + fries + drink), list each one here so they are tracked separately. If provided, each item is logged as its own entry with its own numbers, and the top-level calories and macros are optional.',
     ),
-  calories: z
-    .number()
-    .int()
-    .positive()
-    .max(CalorieInputLimits.mealKcal)
+  calories: mealKcalSchema
+    .optional()
     .describe(
-      'Total estimated calorie content of the meal. If analyzing a photo, estimate based on visible portion sizes and typical nutritional values. When items are provided this should equal the sum of all item calories.',
+      'Total estimated calorie content of the meal. Required without items. If analyzing a photo, estimate based on visible portion sizes and typical nutritional values. With items it can be left out; if given, it must match the sum of the item calories (within 5 kcal) or the call is refused.',
     ),
   mealType: z
     .enum(MealTypes)
@@ -55,10 +48,31 @@ export const LogMealSchema = z.object({
       'Type of meal: "breakfast" | "lunch" | "dinner" | "snack". If not specified, infer from the time of day or context.',
     ),
   date: yyyyMmDdSchema.optional().describe('Date of the meal (YYYY-MM-DD). Defaults to today.'),
-  proteinG: z.number().nonnegative().optional().describe('Estimated protein content in grams'),
-  carbsG: z.number().nonnegative().optional().describe('Estimated carbohydrate content in grams'),
-  fatG: z.number().nonnegative().optional().describe('Estimated fat content in grams'),
-  notes: z.string().optional().describe('Any additional notes, e.g. "restaurant portion, may be larger than typical"'),
+  proteinG: gramsSchema.optional().describe('Estimated protein content in grams'),
+  carbsG: gramsSchema.optional().describe('Estimated carbohydrate content in grams'),
+  fatG: gramsSchema.optional().describe('Estimated fat content in grams'),
+  notes: notesSchema.optional().describe('Any additional notes, e.g. "restaurant portion, may be larger than typical"'),
+  eatenAt: isoDateTimeSchema
+    .optional()
+    .describe(
+      'When the meal was eaten, as an ISO 8601 datetime with offset, e.g. "2026-12-19T13:30:00+02:00". Pass it when logging a meal after the fact. Sets the date (no need to pass date as well) and orders the day\'s meals. Defaults to now.',
+    ),
+});
+
+export const UpdateMealSchema = z.object({
+  mealId: z.string().describe('The mealId of the entry to correct (from calories_log_meal or calories_get_meals)'),
+  description: descriptionSchema.optional().describe('New description'),
+  calories: mealKcalSchema.optional().describe('New calorie count'),
+  proteinG: gramsSchema.nullable().optional().describe('New protein in grams; null clears it'),
+  carbsG: gramsSchema.nullable().optional().describe('New carbohydrates in grams; null clears it'),
+  fatG: gramsSchema.nullable().optional().describe('New fat in grams; null clears it'),
+  mealType: z.enum(MealTypes).optional().describe('New meal type'),
+  notes: notesSchema.nullable().optional().describe('New notes; null clears them'),
+  eatenAt: isoDateTimeSchema
+    .optional()
+    .describe(
+      "When it was actually eaten (ISO 8601 datetime with offset). Moves the entry to the date this falls on in the user's timezone.",
+    ),
 });
 
 export const GetMealsSchema = z.object({
@@ -79,121 +93,73 @@ export const DeleteMealSchema = z.object({
   mealId: z.string().describe('The mealId of the entry to delete'),
 });
 
+/** A meal's time may run a few minutes ahead of the server clock (the client's clock skew). */
+const EATEN_AT_SKEW_MS = 5 * 60_000;
+
+/**
+ * Reads `eatenAt` (ISO datetime) as a moment, and the calendar date it falls on for the user.
+ *
+ * @throws HandledError - When it is in the future, or disagrees with an explicit `date`.
+ */
+function resolveEatenAt(eatenAt: string, timezone: string | null | undefined, date?: string) {
+  const at = new Date(eatenAt);
+  if (at.getTime() > Date.now() + EATEN_AT_SKEW_MS) {
+    throw new HandledError(`eatenAt (${eatenAt}) is in the future: a meal is logged after it is eaten.`);
+  }
+  const eatenOn = localDateString(timezone, at);
+  if (date !== undefined && date !== eatenOn) {
+    throw new HandledError(
+      `eatenAt (${eatenAt}) falls on ${eatenOn} in the user's timezone, not on date ${date}. Pass one of them, or make them agree.`,
+    );
+  }
+  return { at, date: eatenOn };
+}
+
 export const logMealTool: ToolHandler<typeof LogMealSchema.shape> = async (input, context) => {
   const { userId, timezone } = context;
+  const entries = resolveMealEntries(input);
+  const eaten = input.eatenAt === undefined ? null : resolveEatenAt(input.eatenAt, timezone, input.date);
+  const date = eaten?.date ?? input.date ?? localDateString(timezone);
+  const mealType = input.mealType ?? defaultMealTypeForHour(localHour(timezone, eaten?.at));
 
-  const profileRow = await getCalorieProfile(userId);
-
-  const date = input.date ?? localDateString(timezone);
-
-  let { mealType } = input;
-  if (!mealType) {
-    const hour = localHour(timezone);
-    if (hour < 10) mealType = MealTypes.Breakfast;
-    else if (hour < 14) mealType = MealTypes.Lunch;
-    else if (hour < 19) mealType = MealTypes.Dinner;
-    else mealType = MealTypes.Snack;
-  }
-
-  // Determine items to log: individual items if provided, otherwise the whole meal as one entry
-  const itemsToLog =
-    input.items && input.items.length > 0
-      ? input.items.map(item => ({
-          description: item.name,
-          kcal: item.calories,
-          protein: item.proteinG ?? null,
-          carbs: item.carbsG ?? null,
-          fat: item.fatG ?? null,
-        }))
-      : [
-          {
-            description: input.description,
-            kcal: input.calories,
-            protein: input.proteinG ?? null,
-            carbs: input.carbsG ?? null,
-            fat: input.fatG ?? null,
-          },
-        ];
-
-  const rows = await Promise.all(
-    itemsToLog.map(item =>
-      logMeal(
-        {
-          mealId: crypto.randomUUID(),
-          userId,
-          date,
-          mealType,
-          description: item.description,
-          kcal: item.kcal,
-          protein: item.protein,
-          carbs: item.carbs,
-          fat: item.fat,
-          notes: input.notes ?? null,
-        },
-        { timezone },
-      ),
-    ),
+  // One insert; the items are stamped a millisecond apart so the day keeps them in listed order.
+  const rows = await logMeals(
+    { userId, date, loggedAt: eaten?.at },
+    entries.map(entry => ({ ...entry, mealId: crypto.randomUUID(), mealType, notes: input.notes ?? null })),
+    { timezone },
   );
 
-  // Fetch remaining calories for the day (includes the meals just logged)
-  const [dayRows, latestMeasurements] = await Promise.all([
-    getMealsForDate(userId, date),
-    getLatestMeasurementsPerType(userId),
-  ]);
-  const weightKg = latestWeightKg(latestMeasurements);
-  // A meal back-filled onto a finished day counts against the range that day had.
-  const dayRange = await getDayTargets(userId, date, { profile: profileRow, weightKg });
+  return toolResponse({
+    meals: rows.map(rowToMealEntry),
+    remaining: await buildDayRemaining(userId, date),
+  });
+};
 
-  const profile = profileRow ? rowToProfile(profileRow) : {};
-  const targets = profileToTargets(profile, weightKg ?? undefined);
-  const day = toDayTargetFields(dayRange);
-  const caloriesConsumed = dayRows.reduce((s, r) => s + (r.kcal ?? 0), 0);
-  const remainingCalories = day.dayTarget !== null ? day.dayTarget - caloriesConsumed : null;
+export const updateMealTool: ToolHandler<typeof UpdateMealSchema.shape> = async (input, context) => {
+  const { userId, timezone } = context;
+  const { mealId, eatenAt, ...fields } = input;
+  const eaten = eatenAt === undefined ? null : resolveEatenAt(eatenAt, timezone);
+  const patch = omitUndefined({
+    description: fields.description,
+    kcal: fields.calories,
+    protein: fields.proteinG,
+    carbs: fields.carbsG,
+    fat: fields.fatG,
+    mealType: fields.mealType,
+    notes: fields.notes,
+    loggedAt: eaten?.at,
+    date: eaten?.date,
+  });
+  if (Object.keys(patch).length === 0) {
+    throw new HandledError('Nothing to change: pass at least one field besides mealId.');
+  }
 
-  const proteinConsumed = dayRows.reduce((s, r) => s + (r.protein ?? 0), 0);
-  const carbsConsumed = dayRows.reduce((s, r) => s + (r.carbs ?? 0), 0);
-  const fatConsumed = dayRows.reduce((s, r) => s + (r.fat ?? 0), 0);
-
-  const goalProtein = profileRow?.goalProtein ?? null;
-  const goalCarbs = profileRow?.goalCarbs ?? null;
-  const goalFat = profileRow?.goalFat ?? null;
-
-  const remaining = {
-    caloriesConsumed,
-    goalCalories: targets.goalCalories,
-    minCalories: targets.minCalories,
-    maxCalories: targets.maxCalories,
-    ...day,
-    remainingCalories,
-    overBudget: remainingCalories !== null ? remainingCalories < 0 : null,
-    macros: {
-      proteinG: proteinConsumed,
-      carbsG: carbsConsumed,
-      fatG: fatConsumed,
-      goalProteinG: goalProtein,
-      goalCarbsG: goalCarbs,
-      goalFatG: goalFat,
-      remainingProteinG: goalProtein !== null ? goalProtein - proteinConsumed : null,
-      remainingCarbsG: goalCarbs !== null ? goalCarbs - carbsConsumed : null,
-      remainingFatG: goalFat !== null ? goalFat - fatConsumed : null,
-      overProtein: goalProtein !== null ? proteinConsumed > goalProtein : null,
-      overCarbs: goalCarbs !== null ? carbsConsumed > goalCarbs : null,
-      overFat: goalFat !== null ? fatConsumed > goalFat : null,
-    },
-  };
+  const row = await updateMeal(userId, mealId, patch, { timezone });
+  if (!row) throw new HandledError(`Meal with id "${mealId}" not found.`);
 
   return toolResponse({
-    meals: rows.map(row => ({
-      mealId: row.mealId,
-      date,
-      mealType,
-      description: row.description,
-      calories: row.kcal,
-      proteinG: row.protein ?? null,
-      carbsG: row.carbs ?? null,
-      fatG: row.fat ?? null,
-    })),
-    remaining,
+    meal: rowToMealEntry(row),
+    remaining: await buildDayRemaining(userId, row.date),
   });
 };
 

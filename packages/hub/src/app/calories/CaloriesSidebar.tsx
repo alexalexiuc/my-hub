@@ -6,7 +6,7 @@ import type { SidebarNavItem } from '@/components';
 import { MealModal } from './MealModal';
 import { mealEvents } from './mealEvents';
 import { useCaloriesSelectedDate } from './selectedDate';
-import { dateToString } from '@my-hub/shared/utils';
+import { caloriesToday } from './caloriesToday';
 
 const NAV_ITEMS: SidebarNavItem[] = [
   { id: 'today', label: 'Today', icon: '◉', path: '/calories', exact: true },
@@ -25,7 +25,7 @@ export function CaloriesSidebar() {
     <>
       {showAddMeal && (
         <MealModal
-          date={selectedDate ?? dateToString(new Date())}
+          date={selectedDate ?? caloriesToday()}
           onClose={() => setShowAddMeal(false)}
           onSaved={() => {
             setShowAddMeal(false);

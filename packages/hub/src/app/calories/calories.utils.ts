@@ -4,7 +4,6 @@ import { DayTargetStatuses, type DayTargetStatus, type MealType } from '@my-hub/
 import {
   buildWeightTrend,
   dailyGoalDeltaKg,
-  dateToString,
   daysBetweenDateStr,
   goalJourney,
   projectGoalDate,
@@ -209,7 +208,7 @@ export function buildGoalProgressView(input: GoalProgressInput): GoalProgressVie
  * remaining distance, so printing "2026-12-02" would claim a precision the arithmetic does not
  * have. Inside a month, the day is still useful and the error is small enough to survive it.
  */
-export function formatEtaDate(date: string, today: string = dateToString(new Date())): string {
+export function formatEtaDate(date: string, today: string): string {
   const parsed = new Date(`${date}T12:00:00`);
   if (Number.isNaN(parsed.getTime())) return date;
 
@@ -358,20 +357,18 @@ export function groupByMealType(meals: MealLog[]): Record<MealType, MealLog[]> {
 /**
  * Formats a date string as a human-readable label ("Today", "Yesterday", or short date).
  * @param date - ISO date string (YYYY-MM-DD)
+ * @param today - The user's today in the profile timezone: `useCaloriesToday()` when rendering, so the
+ *   first render matches the server's HTML; `caloriesToday()` in event handlers.
  */
-export function formatDateLabel(date: string): string {
-  const now = new Date();
-  const today = dateToString(now);
-  now.setDate(now.getDate() - 1);
-  const yesterday = dateToString(now);
+export function formatDateLabel(date: string, today: string): string {
   if (date === today) return 'Today';
-  if (date === yesterday) return 'Yesterday';
+  if (date === shiftDateStr(today, -1)) return 'Yesterday';
   return formatMonthDay(date, { weekday: true });
 }
 
 /** `formatDateLabel` for the middle of a sentence: "from yesterday", but "from Fri, Nov 13". */
-export function formatDateInSentence(date: string): string {
-  const label = formatDateLabel(date);
+export function formatDateInSentence(date: string, today: string): string {
+  const label = formatDateLabel(date, today);
   return label === 'Today' || label === 'Yesterday' ? label.toLowerCase() : label;
 }
 

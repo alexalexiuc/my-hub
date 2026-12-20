@@ -31,15 +31,38 @@ async function assertMealDayStarted(userId: string, date: string, timezone?: str
 /**
  * Journals one meal; refused (`MealDateError`) for a day that hasn't started for the user. Pass the
  * user's `timezone` when the caller has it (null = none set), so no user lookup is needed.
+ * `loggedAt` is when it was eaten, which orders the day's meals; it defaults to now.
  */
 export async function logMeal(
-  data: Omit<NewMealLog, 'id' | 'createdAt' | 'loggedAt'>,
+  data: Omit<NewMealLog, 'id' | 'createdAt'>,
   { timezone }: { timezone?: string | null } = {},
 ): Promise<MealLog> {
   await assertMealDayStarted(data.userId, data.date, timezone);
   const [row] = await db.insert(mealLogs).values(data).returning();
   if (!row) throw new Error('Insert did not return a row');
   return row;
+}
+
+/**
+ * Journals the entries of one meal (e.g. its items) for one user and date, in a single insert: all
+ * are saved or none. Refused (`MealDateError`) for a day that hasn't started for the user. They are
+ * stamped `loggedAt` (default now) a millisecond apart, so the day lists them in the order given.
+ */
+export async function logMeals(
+  meal: Pick<NewMealLog, 'userId' | 'date'> & { loggedAt?: Date | undefined },
+  entries: Omit<NewMealLog, 'id' | 'createdAt' | 'userId' | 'date' | 'loggedAt'>[],
+  { timezone }: { timezone?: string | null } = {},
+): Promise<MealLog[]> {
+  if (entries.length === 0) return [];
+  await assertMealDayStarted(meal.userId, meal.date, timezone);
+  const base = (meal.loggedAt ?? new Date()).getTime();
+  const rows = entries.map((entry, i) => ({
+    ...entry,
+    userId: meal.userId,
+    date: meal.date,
+    loggedAt: new Date(base + i),
+  }));
+  return db.insert(mealLogs).values(rows).returning();
 }
 
 /**
@@ -92,13 +115,19 @@ export async function deleteAllUserMeals(userId: string): Promise<number> {
 /**
  * Patch a meal the user owns. `undefined` leaves a field untouched, `null` clears it — so the
  * caller can distinguish "not editing the calories" from "this meal has no calorie count".
- * Returns null when no meal with that id belongs to the user.
+ * Moving it to another `date` is refused (`MealDateError`) for a day that hasn't started for the
+ * user; pass their `timezone` when the caller has it. Returns null when no meal with that id
+ * belongs to the user.
  */
 export async function updateMeal(
   userId: string,
   mealId: string,
-  data: Partial<Pick<MealLog, 'description' | 'kcal' | 'protein' | 'carbs' | 'fat' | 'mealType' | 'notes'>>,
+  data: Partial<
+    Pick<MealLog, 'description' | 'kcal' | 'protein' | 'carbs' | 'fat' | 'mealType' | 'notes' | 'date' | 'loggedAt'>
+  >,
+  { timezone }: { timezone?: string | null } = {},
 ): Promise<MealLog | null> {
+  if (data.date !== undefined) await assertMealDayStarted(userId, data.date, timezone);
   const [row] = await db
     .update(mealLogs)
     .set(omitUndefined(data))

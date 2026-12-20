@@ -1,7 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { currentDateString, shiftDateStr } from '../../utils/dates';
-import { deleteAllUserCalorieDayTargets, freezeDayTargets, getDayTargetsForRange } from './day-targets';
+import {
+  deleteAllUserCalorieDayTargets,
+  freezeDayTargets,
+  getDayTargetsForRange,
+  getWeekDayTargets,
+} from './day-targets';
 
 vi.mock('../../db/client', () => ({
   db: {
@@ -58,6 +63,20 @@ describe('getDayTargetsForRange', () => {
     expect([...days.keys()]).toEqual(['2026-11-19', '2026-11-20', '2026-11-21', '2026-11-22']);
     expect([...days.values()].every(d => d.target === 2300)).toBe(true);
     expect(db.query.calorieProfiles.findFirst).toHaveBeenCalledOnce();
+  });
+});
+
+describe('getWeekDayTargets', () => {
+  it("returns the menu week's seven ranges in Monday-to-Sunday order, a frozen day as stored", async () => {
+    // Wednesday of the week of Nov 9 was frozen at a lower range.
+    vi.mocked(db).select.mockReturnValueOnce(
+      chain([{ date: '2026-11-11', target: 2000, min: 1500, isGymDay: true, gymDayBonus: 400 }]),
+    );
+    const week = await getWeekDayTargets('u', '2026-11-09', { profile: PROFILE, weightKg: null });
+
+    expect(week).toHaveLength(7);
+    expect(week[2]).toEqual({ target: 2000, min: 1500, isGymDay: true, gymDayBonus: 400 });
+    expect(week.filter((_, i) => i !== 2).every(d => d.target === 2300)).toBe(true);
   });
 });
 

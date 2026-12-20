@@ -13,7 +13,7 @@ import {
   GetShoppingListResponseSchema,
   hasDuplicateMealSlot,
 } from '@/app/api/calories/menu/menu.schemas';
-import { dateForDay, firstOpenDay } from './menu.utils';
+import { dateForDay, firstOpenDay, type DayTarget } from './menu.utils';
 import { CreateMenuDayTabs } from './CreateMenuDayTabs';
 import { CreateMenuMealEditor } from './CreateMenuMealEditor';
 import {
@@ -43,7 +43,8 @@ function initialDayMeals(): DayMeals {
 
 interface Props {
   onClose: () => void;
-  onCreated: (menu: WeeklyMenu) => void;
+  /** The created menu, with its week of ranges as the menu detail sends them (null if they couldn't be read). */
+  onCreated: (menu: WeeklyMenu, dayTargets: DayTarget[] | null) => void;
   gymDays?: number[];
   defaultWeekStart?: string;
   /** Weeks that already hold a menu — submitting one of these re-plans it from today on. */
@@ -223,7 +224,7 @@ export function CreateMenuModal({
         responseSchema: CreateMenuResponseSchema,
       });
 
-      onCreated(data.menu);
+      onCreated(data.menu, data.dayTargets);
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to create menu');

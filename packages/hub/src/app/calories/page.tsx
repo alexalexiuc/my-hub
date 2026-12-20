@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { MeasurementTypes, measurementTypeDefinitions } from '@my-hub/shared/constants';
-import { dateToString, dayCalorieTargets, latestWeightKg, shiftDateStr } from '@my-hub/shared/utils';
+import { dayCalorieTargets, dayMacroTargets, latestWeightKg, shiftDateStr } from '@my-hub/shared/utils';
 import { Button, DatePicker } from '@/components';
 import { mealEvents } from './mealEvents';
 import { MealsSection } from './MealsSection';
@@ -19,9 +19,10 @@ import { PageError, PageLoading } from './ui';
 import { useCalorieProfile } from './useCalorieProfile';
 import { useMealsForDate } from './useMealsForDate';
 import { useCalendarDays } from './calendar/useCalendarDays';
+import { caloriesHour, caloriesToday, useCaloriesToday } from './caloriesToday';
 
 function greeting() {
-  const h = new Date().getHours();
+  const h = caloriesHour();
   if (h < 12) return 'Good morning';
   if (h < 17) return 'Good afternoon';
   return 'Good evening';
@@ -37,7 +38,7 @@ export default function TodayPage() {
   } = useCalorieProfile();
   const [loggingWeight, setLoggingWeight] = useState(false);
 
-  const today = dateToString(new Date());
+  const today = useCaloriesToday();
   const [selectedDate, setSelectedDate] = useState(today);
   const { meals: dayMeals, error: mealsError } = useMealsForDate(selectedDate);
   // True while the user is on "today" rather than a day they picked: a page left open overnight
@@ -51,8 +52,14 @@ export default function TodayPage() {
   }, [selectedDate]);
   useEffect(() => () => setCaloriesSelectedDate(null), []);
 
+  // The page opens on the browser's today; once the profile's timezone lands, "today" can be a
+  // different date (device and profile in different zones, around midnight). Follow it there.
+  useEffect(() => {
+    if (followsToday.current) setSelectedDate(today);
+  }, [today]);
+
   function handleDateChange(date: string) {
-    followsToday.current = date === dateToString(new Date());
+    followsToday.current = date === caloriesToday();
     setSelectedDate(date);
   }
 
@@ -60,7 +67,7 @@ export default function TodayPage() {
   // profile hook reloads itself). A new day already loads everything for that day, so only an
   // unchanged day needs the `changed` nudge.
   useRefetchOnVisible(async () => {
-    const now = dateToString(new Date());
+    const now = caloriesToday();
     if (followsToday.current && selectedDate !== now) handleDateChange(now);
     else mealEvents.emit('changed');
   });
@@ -89,7 +96,10 @@ export default function TodayPage() {
     // range, so its goal stays unknown (null) rather than one that would then jump.
     (selectedDate >= today ? dayCalorieTargets(profile, latestWeightKg(latestMeasurements), selectedDate) : null);
   const remainingKcal = totals && range?.target != null ? range.target - totals.kcal : null;
-  const goalProtein = profile?.goalProtein ?? null;
+  // Protein stays the profile's every day; a gym day's bonus goes to carbs, so while a past day's range
+  // loads its carbs goal is null, like the kcal goal (`dayMacroTargets`).
+  const macroGoals = dayMacroTargets(profile, range);
+  const goalProtein = macroGoals.protein;
   const isToday = selectedDate === today;
   const weighedToday = latestMeasurements.some(m => m.typeKey === MeasurementTypes.Weight && m.date === today);
 
@@ -137,7 +147,9 @@ export default function TodayPage() {
               </Button>
             </div>
           )}
-          {dayMeals && <NextMealCard date={selectedDate} loggedMeals={dayMeals} remainingKcal={remainingKcal} />}
+          {/* Mounted at once, not after the meals, so its plan loads alongside them; keyed on the day
+              so it starts empty on each one. */}
+          <NextMealCard key={selectedDate} date={selectedDate} loggedMeals={dayMeals} remainingKcal={remainingKcal} />
           {mealsError ? (
             <p className="rounded-xl border border-[var(--red)] bg-[var(--red-d)] px-4 py-3 text-sm text-[var(--red)]">
               Couldn&apos;t load this day&apos;s meals: {mealsError}
@@ -174,8 +186,8 @@ export default function TodayPage() {
               fat={totals.fat}
               kcal={totals.kcal}
               goalProtein={goalProtein}
-              goalCarbs={profile?.goalCarbs ?? null}
-              goalFat={profile?.goalFat ?? null}
+              goalCarbs={macroGoals.carbs}
+              goalFat={macroGoals.fat}
             />
           )}
         </div>

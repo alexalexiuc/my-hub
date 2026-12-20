@@ -12,11 +12,11 @@ vi.mock('@/lib/utils', async () => {
 const PROFILE = { goalMaxCalories: 2000, goalMinCalories: 1500, gymDays: [], goalProtein: null };
 
 /** Answers by endpoint; `fail` names the ones that reject. */
-function mockApi({ kcal = 0, fail = [] as string[] } = {}) {
+function mockApi({ kcal = 0, protein = 0, profile = {} as Record<string, unknown>, fail = [] as string[] } = {}) {
   vi.mocked(apiFetch).mockImplementation(async (url: string) => {
     if (fail.some(f => url.startsWith(f))) throw new Error('Server down');
-    if (url === '/api/calories/profile') return { profile: PROFILE, measurements: [] };
-    if (url === '/api/calories/meals') return { meals: [{ kcal, protein: 0, carbs: 0, fat: 0 }] };
+    if (url === '/api/calories/profile') return { profile: { ...PROFILE, ...profile }, measurements: [] };
+    if (url === '/api/calories/meals') return { meals: [{ kcal, protein, carbs: 0, fat: 0 }] };
     if (url === '/api/calories/calendar') return { days: [] };
     throw new Error(`unexpected ${url}`);
   });
@@ -50,6 +50,21 @@ describe('CaloriesWidget', () => {
     renderWidget();
     const range = await screen.findByText('Target range: 1500-2000 kcal');
     expect(range.className).toContain('text-[var(--muted)]');
+  });
+
+  // A bare tick hid how far past the goal the day went: 180 g on a 150 g goal read as just "done".
+  it('keeps the grams beside the tick once protein reaches its goal', async () => {
+    mockApi({ kcal: 1800, protein: 180, profile: { goalProtein: 150 } });
+    renderWidget();
+    const reached = await screen.findByText('✓ 180g');
+    expect(reached.className).toContain('text-[var(--green)]');
+  });
+
+  it('shows grams against the goal while protein is still short of it', async () => {
+    mockApi({ kcal: 1200, protein: 90, profile: { goalProtein: 150 } });
+    renderWidget();
+    expect(await screen.findByText('/150g')).toBeTruthy();
+    expect(screen.getByText('90')).toBeTruthy();
   });
 
   it('flags a day past its ceiling in red', async () => {

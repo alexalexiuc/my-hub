@@ -88,3 +88,15 @@ export function formatMoney(
     new Intl.NumberFormat(locale, { style: 'currency', currency, minimumFractionDigits: 2 }).format(n);
   return signed ? formatSigned(value, format, { zeroSign: '+' }) : format(value);
 }
+
+/**
+ * Rounds a number to `decimals` places and returns it as a number, for values sent as data rather
+ * than shown: a sum of float macros (5.1 + 0.1 …) reads 5.199999999999999 until it is rounded.
+ * Half away from zero, like {@link formatNumber}: `roundTo(1.005, 2)` → 1.01, `roundTo(-2.45)` → -2.5.
+ *
+ * @param decimals - Places to keep (default 1).
+ */
+export function roundTo(value: number, decimals = 1): number {
+  const factor = 10 ** decimals;
+  return (Math.sign(value) * Math.round(Number((Math.abs(value) * factor).toPrecision(15)))) / factor;
+}

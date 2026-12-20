@@ -60,6 +60,10 @@ shopping list around training days. The Hub answers "how much is left today?" an
   so Claude could write the profile but not read it back.
 - **A day is judged against its own range,** including the gym-day bonus, everywhere (Today, Progress, the
   menu, MCP, reports).
+- **A gym day's calorie bonus goes to carbs.** The extra calories fuel the session and refill glycogen;
+  protein needs follow body weight, not the day. _Rejected:_ spreading it over all macros in proportion, which
+  puts about half of it into protein and fat that training doesn't use. Before this a gym day raised calories
+  but no macro, so its macros could not add up.
 
 ## Rules
 
@@ -75,9 +79,17 @@ shopping list around training days. The Hub answers "how much is left today?" an
 | R-08 | Logging a planned meal writes the journal entry and the tick in one transaction; re-logging never duplicates; undo removes both.                                                                                                                                                                               | A tick without its meal (or the reverse) is the desync this prevents.                                                                    |
 | R-09 | Saving the profile writes a weight measurement only when the weight changed.                                                                                                                                                                                                                                   | Re-saving must not stamp duplicates into the weight history.                                                                             |
 | R-10 | The gym-day bonus resolves to its default (300) when unset.                                                                                                                                                                                                                                                    | An unset column must not read as "no bonus" while the planner applies 300.                                                               |
+| R-11 | Claude corrects a logged meal by updating it (calories, macros, description, type, time eaten), not by deleting and logging it again.                                                                                                                                                                          | Corrections ("it was baked, not fried") were the most awkward part of logging.                                                           |
+| R-12 | A meal logged as items stores each item with its own numbers. Top-level totals are optional; one that disagrees with the items, or a macro given only for the whole meal, is refused. The items are saved together or not at all.                                                                              | A total that was silently dropped lost numbers the caller thought it had saved.                                                          |
+| R-13 | A meal logged after the fact carries when it was eaten, which sets its day (user's timezone), its order in the day and its default slot. A time in the future is refused.                                                                                                                                      | Late-logged meals got the time they were typed in, not when they were eaten.                                                             |
+| R-14 | Numbers Claude reads are rounded: macro sums to 0.1 g. Besides room under the ceiling, it gets room above the floor (`remainingToMin`).                                                                                                                                                                        | `5.099999999999994 g` is noise; "85 left" under the ceiling hid that the floor was already met.                                          |
+| R-15 | A gym day's carbs goal is the profile's plus the bonus ÷ 4 g (300 kcal = 75 g); protein and fat goals stay the same. The profile's carbs goal is the rest-day base.                                                                                                                                            | A gym day's macros must add up to its calories (see Decisions).                                                                          |
+| R-16 | Meal text and macros from Claude keep the Hub's input limits.                                                                                                                                                                                                                                                  | Whatever Claude saves, the Hub form must be able to save back.                                                                           |
 
 ## Scenarios
 
 - **Two weeks of a 1 kg/week loss goal** target 2 kg down from the baseline, whatever the scale did in
   between.
 - **A one-day water-weight spike** moves the goal verdict by a fraction of what it moves the scale.
+- **A 300 kcal gym day** with a 340 g carbs goal reads 415 g of carbs, while protein and fat goals do not move.
+- **85 kcal left under the ceiling** reads `remainingToMin` −15: the floor is already met.

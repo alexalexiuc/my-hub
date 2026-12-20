@@ -7,7 +7,7 @@ import { Card } from '@/components';
 import type { CalorieProfile, MealLog } from '@my-hub/shared/types';
 import type { MealType, GymTime } from '@my-hub/shared/constants';
 import { DayTargetStatuses } from '@my-hub/shared/constants';
-import { dateToString, dayTargetStatus, mealOrder } from '@my-hub/shared/utils';
+import { dayMacroTargets, dayTargetStatus, mealOrder } from '@my-hub/shared/utils';
 import { dayStatusColor, formatDateLabel } from '../calories.utils';
 import { targetPct } from '../menu/menu.utils';
 import { TargetBar } from '../menu/TargetBar';
@@ -18,6 +18,7 @@ import { mealEvents } from '../mealEvents';
 import { copyMeals } from '../copyMeals';
 import type { WeeklyMenuMeal } from '../menu/types';
 import type { CalendarDay } from './types';
+import { useCaloriesToday } from '../caloriesToday';
 
 type PlannedMeal = WeeklyMenuMeal & { logged: boolean };
 
@@ -46,7 +47,7 @@ const STATUS_LABEL: Record<string, string> = {
  * same here as there.
  */
 export function DayDetail({ date, summary, profile }: DayDetailProps) {
-  const today = dateToString(new Date());
+  const today = useCaloriesToday();
   const isFuture = date > today;
   const isToday = date === today;
   // Everything one load brings, set together — or where that load stands.
@@ -117,6 +118,7 @@ export function DayDetail({ date, summary, profile }: DayDetailProps) {
 
   const kcal = summary?.kcal ?? 0;
   const target = summary?.target ?? null;
+  const macroGoals = dayMacroTargets(profile, summary);
   const pct = targetPct(kcal, target);
   const status = summary ? dayTargetStatus(summary) : DayTargetStatuses.NotLogged;
   // Coloured by the same verdict as the grid cell above it, so the two never disagree. Today has
@@ -131,7 +133,7 @@ export function DayDetail({ date, summary, profile }: DayDetailProps) {
   const orderedPlanned = [...plannedMeals].sort((a, b) => orderIndex(a.mealType) - orderIndex(b.mealType));
 
   return (
-    <section className="flex flex-col gap-3" aria-label={`Details for ${formatDateLabel(date)}`}>
+    <section className="flex flex-col gap-3" aria-label={`Details for ${formatDateLabel(date, today)}`}>
       <Card compact className="flex flex-col gap-3 p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -164,9 +166,9 @@ export function DayDetail({ date, summary, profile }: DayDetailProps) {
             carbs={Math.round(summary?.carbs ?? 0)}
             fat={Math.round(summary?.fat ?? 0)}
             kcal={Math.round(summary?.kcal ?? 0)}
-            goalProtein={profile?.goalProtein ?? null}
-            goalCarbs={profile?.goalCarbs ?? null}
-            goalFat={profile?.goalFat ?? null}
+            goalProtein={macroGoals.protein}
+            goalCarbs={macroGoals.carbs}
+            goalFat={macroGoals.fat}
             compact
           />
         )}

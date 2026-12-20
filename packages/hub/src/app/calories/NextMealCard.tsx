@@ -1,26 +1,30 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import type { z } from 'zod';
 import { apiFetch, cn } from '@/lib/utils';
 import { Button, Card } from '@/components';
 import { AnimatedCheckIcon, UtensilsOutlineIcon } from '@/components/icons';
 import { TodayPlanResponseSchema } from '@/app/api/calories/menu/menu.schemas';
-import { dateToString, mealOrder } from '@my-hub/shared/utils';
+import { mealOrder } from '@my-hub/shared/utils';
 import type { GymTime } from '@my-hub/shared/constants';
 import type { MealLog } from '@my-hub/shared/types';
 import { MEAL_LABEL } from './constants';
 import { setMealLogged } from './menu/menu.utils';
 import { mealEvents } from './mealEvents';
+import { useCaloriesToday } from './caloriesToday';
 
 type PlannedMeal = z.infer<typeof TodayPlanResponseSchema>['meals'][number];
 
 type NextMealCardProps = {
   /** The day being viewed, YYYY-MM-DD. */
   date: string;
-  /** The day's logged meals, already fetched by the page. */
-  loggedMeals: MealLog[];
+  /**
+   * The day's logged meals, fetched by the page; null while they load. The card loads its plan
+   * meanwhile and stays hidden until both are in, so "next" is never judged on a missing list.
+   */
+  loggedMeals: MealLog[] | null;
   /** kcal left under the day's ceiling, or null without a target — says whether the next meal fits. */
   remainingKcal: number | null;
 };
@@ -36,8 +40,12 @@ const CHECK_HOLD_MS = 600;
  *
  * Renders nothing when the day has no plan — an empty card would be noise on every day you
  * haven't planned.
+ *
+ * Mount it with `key={date}`: one instance shows one day, so a slow answer for the day you just
+ * left can't land on the next one, and nothing of the old day lingers while the new one loads.
  */
 export function NextMealCard({ date, loggedMeals, remainingKcal }: NextMealCardProps) {
+  const today = useCaloriesToday();
   const [meals, setMeals] = useState<PlannedMeal[]>([]);
   const [menuId, setMenuId] = useState<string | null>(null);
   const [gymTime, setGymTime] = useState<GymTime | null>(null);
@@ -50,47 +58,33 @@ export function NextMealCard({ date, loggedMeals, remainingKcal }: NextMealCardP
   // Logging is silent (the card animates instead of toasting), so a failure needs saying here.
   const [logFailed, setLogFailed] = useState(false);
 
-  // The date this component is currently showing. Two rapid clicks on the date arrows leave two
-  // requests in flight, and without this the slower one wins — the card would show one day's plan
-  // while the rest of the page shows another, and "Log it" would journal a meal against a date it
-  // was never planned for. The Today page guards the same race with its own ref.
-  const shownDateRef = useRef(date);
-
   const load = useCallback(() => {
-    const requested = date;
     apiFetch('/api/calories/menu/today', {
-      query: { date: requested },
+      query: { date },
       responseSchema: TodayPlanResponseSchema,
       // The card just stays hidden without a plan; a toast on every refresh that fails is noise.
       silentToast: true,
     })
       .then(plan => {
-        if (shownDateRef.current !== requested) return;
         setMenuId(plan.menuId);
         setMeals(plan.meals);
         setGymTime(plan.gymTime);
       })
       .catch(() => {
-        if (shownDateRef.current !== requested) return;
         setMenuId(null);
         setMeals([]);
       });
   }, [date]);
 
+  // Load the plan, then again whenever a meal logged anywhere else on the page changes what "next"
+  // is. mitt's `on` returns nothing, so the handler has to be removed by hand.
   useEffect(() => {
-    shownDateRef.current = date;
-    setLogFailed(false);
     load();
-  }, [date, load]);
-
-  // A meal logged anywhere else on the page changes what "next" is. mitt's `on` returns nothing,
-  // so the handler has to be removed by hand or every re-render leaves another one attached.
-  useEffect(() => {
     mealEvents.on('changed', load);
     return () => mealEvents.off('changed', load);
   }, [load]);
 
-  if (!frozen && (!menuId || meals.length === 0)) return null;
+  if (!loggedMeals || (!frozen && (!menuId || meals.length === 0))) return null;
 
   // Meal types actually logged for the day, from the calorie journal directly — not just the
   // ones logged against this exact planned dish. A meal logged some other way (the generic
@@ -127,8 +121,9 @@ export function NextMealCard({ date, loggedMeals, remainingKcal }: NextMealCardP
     setAnimKey(k => k + 1);
   }
 
-  const isToday = date === dateToString(new Date());
+  const isToday = date === today;
   const dayWord = isToday ? 'today' : 'that day';
+  const more = displayRemaining > 1 ? `${displayRemaining - 1} more planned ${dayWord}` : null;
   const heading = meal
     ? isToday
       ? 'Next planned meal'
@@ -157,17 +152,22 @@ export function NextMealCard({ date, loggedMeals, remainingKcal }: NextMealCardP
                 {MEAL_LABEL[meal.mealType]}
               </p>
               <p className="text-sm text-[var(--text)] leading-snug">{meal.description}</p>
-              {meal.kcal != null && (
+              {(meal.kcal != null || more) && (
                 <p className="text-[10px] text-[var(--subtle)] mt-0.5">
-                  {meal.kcal} kcal
-                  {!frozen && remainingKcal !== null && (
-                    <span className={cn(meal.kcal > remainingKcal && 'text-[var(--red)]')}>
-                      {meal.kcal <= remainingKcal
-                        ? ` · fits, ${remainingKcal - meal.kcal} left after`
-                        : ` · ${meal.kcal - remainingKcal} over what's left`}
-                    </span>
+                  {meal.kcal != null && (
+                    <>
+                      {meal.kcal} kcal
+                      {!frozen && remainingKcal !== null && (
+                        <span className={cn(meal.kcal > remainingKcal && 'text-[var(--red)]')}>
+                          {meal.kcal <= remainingKcal
+                            ? ` · fits, ${remainingKcal - meal.kcal} left after`
+                            : ` · ${meal.kcal - remainingKcal} over what's left`}
+                        </span>
+                      )}
+                    </>
                   )}
-                  {displayRemaining > 1 && ` · ${displayRemaining - 1} more planned ${dayWord}`}
+                  {meal.kcal != null && more && ' · '}
+                  {more}
                 </p>
               )}
             </div>

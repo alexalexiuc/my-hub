@@ -6,7 +6,7 @@ import { Button } from '@/components';
 import { PlusOutlineIcon } from '@/components/icons';
 import { GetMenuResponseSchema, GetMenusResponseSchema } from '@/app/api/calories/menu/menu.schemas';
 import type { GymTime } from '@my-hub/shared/constants';
-import { dateToString, formatWeekRangeStr, weekStartStr } from '@my-hub/shared/utils';
+import { formatWeekRangeStr, weekStartStr } from '@my-hub/shared/utils';
 import { useRefetchOnVisible } from '@/hooks/useRefetchOnVisible';
 import { WeekNavigator } from './WeekNavigator';
 import { EmptyState } from './EmptyState';
@@ -15,13 +15,15 @@ import { CreateMenuModal } from './CreateMenuModal';
 import { toLoggedMeals, nextMenuWeekStart, initialMenuWeek, latestMenu } from './menu.utils';
 import type { DayTarget, LoggedMeals } from './menu.utils';
 import type { WeeklyMenu, WeeklyMenuSummary } from './types';
+import { useCaloriesToday } from '../caloriesToday';
 
 export default function WeeklyMenuPage() {
   const [menus, setMenus] = useState<WeeklyMenuSummary[]>([]);
   const [selectedMenu, setSelectedMenu] = useState<WeeklyMenu | null>(null);
   const [loggedMeals, setLoggedMeals] = useState<LoggedMeals>({});
   const [gymDays, setGymDays] = useState<number[]>([]);
-  const [dayTargets, setDayTargets] = useState<DayTarget[]>([]);
+  /** The selected menu's own week of ranges — loaded with it, or returned when it is created. */
+  const [menuTargets, setMenuTargets] = useState<DayTarget[] | null>(null);
   const [gymTime, setGymTime] = useState<GymTime | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -31,10 +33,13 @@ export default function WeeklyMenuPage() {
   /** The menu the create modal offers to copy: the one on screen, else the latest one before that week. */
   const [copySource, setCopySource] = useState<WeeklyMenu | null>(null);
 
-  // The user's today in their profile timezone, as the server sends it with every list load (the
-  // browser's date until the first one lands). Refreshed on tab focus, so a page left open
-  // overnight moves on to the new day — and on a Monday, to the new week.
-  const [today, setToday] = useState(() => dateToString());
+  // The user's today in their profile timezone, as the server sends it with every list load (until
+  // then the shared store's, the browser's date if no profile has loaded). Refreshed on tab focus, so a page left
+  // open overnight moves on to the new day — and on a Monday, to the new week. Read through the hook, not
+  // `caloriesToday()`, so the first render matches the server-rendered HTML.
+  const storeToday = useCaloriesToday();
+  const [serverToday, setServerToday] = useState<string | null>(null);
+  const today = serverToday ?? storeToday;
   const currentWeekStart = weekStartStr(today);
   /** The week on screen — with or without a menu. The first load moves it to `initialMenuWeek`. */
   const [selectedWeek, setSelectedWeek] = useState(currentWeekStart);
@@ -51,6 +56,7 @@ export default function WeeklyMenuPage() {
   /**
    * Shows a week: loads its menu when one is saved, or the empty week otherwise. `silent` (a
    * background refresh) fails quietly — no toast, no banner for a fetch the user didn't start.
+   * Resolves true when the load failed and this week is still the one on screen.
    */
   const showWeek = useCallback(async (weekStart: string, menuList: WeeklyMenuSummary[], silent = false) => {
     const token = ++navToken.current;
@@ -61,6 +67,7 @@ export default function WeeklyMenuPage() {
     if (!summary) {
       setSelectedMenu(null);
       setLoggedMeals({});
+      setMenuTargets(null);
       return;
     }
     try {
@@ -71,13 +78,16 @@ export default function WeeklyMenuPage() {
       if (token !== navToken.current) return;
       setSelectedMenu(detail.menu);
       setLoggedMeals(toLoggedMeals(detail.loggedDays));
+      setMenuTargets(detail.dayTargets);
     } catch {
-      if (!silent && token === navToken.current) setError('Failed to load menu details');
+      if (token !== navToken.current) return;
+      if (!silent) setError('Failed to load menu details');
+      return true;
     }
   }, []);
 
   /**
-   * Fetches the menu list and targets, then shows the week the page opens on (`initialMenuWeek`).
+   * Fetches the menu list, then shows the week the page opens on (`initialMenuWeek`).
    * Given `refreshWeek`, it's a background refresh instead: no loading screen, no error shown, and
    * it stays on that week — unless the user moved to another week while it ran.
    */
@@ -94,9 +104,8 @@ export default function WeeklyMenuPage() {
         setError(null);
         setMenus(data.menus);
         setGymDays(data.gymDays);
-        setDayTargets(data.dayTargets);
         setGymTime(data.gymTime);
-        setToday(data.today);
+        setServerToday(data.today);
         if (silent && navToken.current !== startToken) return;
         await showWeek(refreshWeek ?? initialMenuWeek(data.menus, weekStartStr(data.today)), data.menus, silent);
       } catch (e) {
@@ -128,19 +137,26 @@ export default function WeeklyMenuPage() {
     }
   }
 
-  function handleCreated(createdMenu: WeeklyMenu) {
+  function handleCreated(createdMenu: WeeklyMenu, createdTargets: DayTarget[] | null) {
     const { meals: _meals, ...summary } = createdMenu;
     const next = [summary, ...menus.filter(m => m.weekStart !== createdMenu.weekStart)].sort((a, b) =>
       a.weekStart.localeCompare(b.weekStart),
     );
     setMenus(next);
     setSelectedMenu(createdMenu);
+    setMenuTargets(createdTargets);
     // Re-read the week rather than clearing its ticks: a re-plan keeps the days that have passed,
-    // logged meals included, and clearing them showed those days as unlogged until a reload. A menu
-    // for another week starts with none: the ticks on screen are the old week's (keyed by day and
-    // meal), and would show on the new one until the read landed, or for good if it failed.
+    // logged meals included, and clearing them showed those days as unlogged until a reload. Always,
+    // not only when `menus` had the week: the list can be stale (a menu Claude saved meanwhile), and
+    // the read also fills in ranges the create answer couldn't send. A menu for another week starts
+    // with none: the ticks on screen are the old week's (keyed by day and meal), and would show on
+    // the new one until the read landed, or for good if it failed.
     if (createdMenu.weekStart !== selectedWeek) setLoggedMeals({});
-    void showWeek(createdMenu.weekStart, next, true);
+    // Tried twice: when the create answer had no ranges, this read is the only way the new menu gets
+    // its targets and verdicts before a reload.
+    void showWeek(createdMenu.weekStart, next, true).then(failed => {
+      if (failed) void showWeek(createdMenu.weekStart, next, true);
+    });
   }
 
   // Bumped by every openCreate, so a copy source fetched for an earlier opening can't replace this one's.
@@ -205,7 +221,7 @@ export default function WeeklyMenuPage() {
       {createWeek !== null && (
         <CreateMenuModal
           onClose={() => setCreateWeek(null)}
-          onCreated={menu => void handleCreated(menu)}
+          onCreated={handleCreated}
           gymDays={gymDays}
           defaultWeekStart={createWeek}
           existingWeekStarts={menus.map(m => m.weekStart)}
@@ -277,7 +293,7 @@ export default function WeeklyMenuPage() {
               menu={shownMenu}
               loggedMeals={loggedMeals}
               gymDays={gymDays}
-              dayTargets={dayTargets}
+              dayTargets={menuTargets ?? []}
               gymTime={gymTime}
               onMetaUpdated={meta => {
                 setSelectedMenu(prev => (prev ? { ...prev, ...meta } : prev));

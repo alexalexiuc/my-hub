@@ -8,6 +8,7 @@ import {
   deleteMeal,
   getMeals,
   logMeal,
+  logMeals,
   updateMeal,
 } from './meals';
 
@@ -115,6 +116,45 @@ describe('logMeal', () => {
 
     await expect(logMeal({ ...MEAL_ROW } as any)).rejects.toBeInstanceOf(MealDateError);
     expect(isFutureDateForUser).toHaveBeenCalledWith('user-1', '2026-08-01', undefined);
+    expect(vi.mocked(db).insert).not.toHaveBeenCalled();
+  });
+});
+
+describe('logMeals', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const ITEM = { mealId: 'm', mealType: 'lunch', description: 'Plăcintă', kcal: 420 } as any;
+
+  it('writes every entry in one insert, a millisecond apart in the order given', async () => {
+    const values = vi.fn().mockReturnThis();
+    vi.mocked(db).insert.mockReturnValueOnce({
+      values,
+      returning: vi.fn().mockResolvedValue([MEAL_ROW, MEAL_ROW]),
+    } as any);
+    const at = new Date('2026-08-01T09:00:00Z');
+
+    const rows = await logMeals(
+      { userId: 'user-1', date: '2026-08-01', loggedAt: at },
+      [ITEM, { ...ITEM, mealId: 'n' }],
+      {
+        timezone: 'Europe/Chisinau',
+      },
+    );
+
+    expect(rows).toHaveLength(2);
+    expect(vi.mocked(db).insert).toHaveBeenCalledTimes(1);
+    const written = values.mock.calls[0]![0] as { mealId: string; userId: string; loggedAt: Date }[];
+    expect(written.map(r => [r.mealId, r.userId, r.loggedAt.getTime() - at.getTime()])).toEqual([
+      ['m', 'user-1', 0],
+      ['n', 'user-1', 1],
+    ]);
+    expect(isFutureDateForUser).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a day that hasn't started for the user, before writing", async () => {
+    vi.mocked(isFutureDateForUser).mockResolvedValueOnce(true);
+
+    await expect(logMeals({ userId: 'user-1', date: '2026-08-02' }, [ITEM])).rejects.toBeInstanceOf(MealDateError);
     expect(vi.mocked(db).insert).not.toHaveBeenCalled();
   });
 });

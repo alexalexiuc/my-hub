@@ -31,6 +31,7 @@ import {
   dayOfWeekMon0,
   firstPlannableDay,
   weekdayCalorieTargets,
+  gymDayExtraCarbsG,
   dayTargetStatus,
   hasDuplicateMealSlot,
   logger,
@@ -299,6 +300,8 @@ export const planWeekTool: ToolHandler<typeof PlanWeekSchema.shape> = async (inp
           },
           gymDays: gymDays.length > 0 ? gymDays : null,
           gymDayCalorieBonus,
+          /** The bonus goes to carbs: a gym day's carbs goal is macros.carbs plus this. */
+          gymDayExtraCarbsG: gymDayExtraCarbsG(gymDayCalorieBonus),
           gymTime,
         }
       : null,

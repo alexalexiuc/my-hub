@@ -151,14 +151,15 @@ export const DayTargetSchema = z.object({
   gymDayBonus: z.number(),
 }) satisfies z.ZodType<DayCalorieTargets>;
 
+/**
+ * A menu's week day by day (0=Mon … 6=Sun), from `getDayTargetsForRange`: the frozen range for days
+ * already over, the live one otherwise — the numbers the calendar shows for the same dates.
+ */
+export const WeekTargetsSchema = z.array(DayTargetSchema).length(7);
+
 export const GetMenusResponseSchema = z.object({
   menus: z.array(WeeklyMenuWithoutMealsSchema),
   gymDays: z.array(DayOfWeekSchema),
-  /**
-   * Each weekday's calorie range, indexed 0=Mon … 6=Sun, resolved by the shared
-   * `weekdayCalorieTargets` so the menu never re-derives the gym-day bonus itself.
-   */
-  dayTargets: z.array(DayTargetSchema).length(7),
   /** When the user trains — drives where the pre/post-workout meals sit in each day's order. */
   gymTime: GymTimeSchema,
   /** The user's today in their profile timezone: what "past", "today" and "this week" mean on the menu. */
@@ -168,6 +169,8 @@ export const GetMenusResponseSchema = z.object({
 export const GetMenuResponseSchema = z.object({
   menu: WeeklyMenuSchema.nullable(),
   loggedDays: z.record(z.string(), z.string()), // `{ [dayOfWeek:mealType]: '2020-01-01' }` for meals that have been logged
+  /** Null when the ranges couldn't be read: the menu still shows, without on/over/under verdicts. */
+  dayTargets: WeekTargetsSchema.nullable(),
 });
 
 /**
@@ -190,8 +193,11 @@ export const TodayPlanResponseSchema = z.object({
   gymTime: GymTimeSchema,
 });
 
-/** Response shape for POST /api/calories/menu */
-export const CreateMenuResponseSchema = z.object({ menu: WeeklyMenuSchema });
+/**
+ * Response shape for POST /api/calories/menu. `dayTargets` is null when the ranges couldn't be read:
+ * the menu is saved by then, so the create still succeeds and the page reads them with the menu.
+ */
+export const CreateMenuResponseSchema = z.object({ menu: WeeklyMenuSchema, dayTargets: WeekTargetsSchema.nullable() });
 
 // ---------------------------------------------------------------------------
 // Shopping list contracts

@@ -17,3 +17,6 @@ export const supportedCurrencySchema = z
   .trim()
   .transform(value => value.toUpperCase())
   .pipe(z.enum(SupportedCurrencies, { error: 'Unsupported currency' }));
+
+/** A moment as an ISO 8601 datetime with a UTC offset or Z, e.g. "2026-12-19T13:30:00+02:00". */
+export const isoDateTimeSchema = z.string().datetime({ offset: true });

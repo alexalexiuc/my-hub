@@ -1,6 +1,15 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { measurementTypeDefinitions } from '@my-hub/shared/constants';
-import { DeleteMealSchema, deleteMealTool, GetMealsSchema, getMealsTool, LogMealSchema, logMealTool } from './meals';
+import {
+  DeleteMealSchema,
+  deleteMealTool,
+  GetMealsSchema,
+  getMealsTool,
+  LogMealSchema,
+  logMealTool,
+  UpdateMealSchema,
+  updateMealTool,
+} from './meals';
 import { defineTool, toolResponse, registerTools } from '../../shared/toolsUtils';
 import { getProfileTool, UpdateProfileSchema, updateProfileTool } from './profile';
 import { GetDailySummarySchema, getDailySummaryTool } from './summary';
@@ -36,8 +45,13 @@ const caloriesTools = [
     name: 'calories_log_meal',
     description:
       'Log a meal and its calorie content. Use this after analyzing a food photo or when the user describes what they ate. The model should estimate calories and optionally macros before calling this tool. If the meal consists of multiple distinct foods (e.g. burger + fries), use the items array to log them all in a single call instead of calling this tool multiple times. ' +
+      'With items, each item is stored with its own numbers; top-level calories and macros are then optional, ' +
+      'and a total that disagrees with the items is refused. Pass eatenAt for a meal logged after the fact. ' +
       "The remaining block reports the meal's date against its own range: isGymDay, dayTarget / dayMin " +
-      '(gym-day bonus included) and remainingCalories counted down from dayTarget.',
+      '(gym-day bonus included), remainingCalories counted down from dayTarget (the ceiling) and ' +
+      'remainingToMin counted down from dayMin (the floor; zero or below once it is reached). ' +
+      "Its macro goals are the date's: on a gym day the calorie bonus is added to carbs (bonus ÷ 4 g), not to protein or fat. " +
+      'To correct a logged entry use calories_update_meal, not delete and log again.',
     inputSchema: LogMealSchema.shape,
     annotations: { idempotentHint: false, destructiveHint: false },
     callback: logMealTool,
@@ -51,8 +65,23 @@ const caloriesTools = [
     callback: getMealsTool,
   }),
   defineTool({
+    name: 'calories_update_meal',
+    description:
+      'Correct a logged meal entry by its mealId: calories, macros, description, meal type, notes or when it ' +
+      'was eaten. Only the fields passed change; null clears a macro or the notes. Use it when the user ' +
+      'corrects a meal ("it was baked, not fried", "that was 300 g") instead of deleting and re-logging. ' +
+      'A meal logged as items is one entry per item: update each entry that changed. eatenAt moves the ' +
+      'entry to the date it falls on. Returns the entry and the same remaining block as calories_log_meal, ' +
+      "for the entry's date.",
+    inputSchema: UpdateMealSchema.shape,
+    annotations: { idempotentHint: true, destructiveHint: true },
+    callback: updateMealTool,
+  }),
+  defineTool({
     name: 'calories_delete_meal',
-    description: 'Delete a meal entry by its mealId. Use this to correct a logging mistake.',
+    description:
+      'Delete a meal entry by its mealId, when it should not be in the journal at all. To fix its numbers, ' +
+      'description, type or time, use calories_update_meal instead.',
     inputSchema: DeleteMealSchema.shape,
     annotations: { idempotentHint: false, destructiveHint: true },
     callback: deleteMealTool,
@@ -63,7 +92,7 @@ const caloriesTools = [
     description:
       "Read the user's health profile and daily targets: age, sex, height, activity level, goal " +
       '(type, weekly rate, baseline and goal weight), calorie bounds, macro targets, gym days, ' +
-      'gym-day calorie bonus and training time band, plus the calculated BMR/TDEE-derived targets ' +
+      'gym-day calorie bonus (added to carbs on gym days) and training time band, plus the calculated BMR/TDEE-derived targets ' +
       '(tdee, goalCalories, minCalories, maxCalories) and the latest reading of every body measurement ' +
       '(weight, height, waist, …). ' +
       "Call this before anything that depends on the user's calorie budget, body stats or goal settings — " +
@@ -101,8 +130,10 @@ const caloriesTools = [
       'Shows progress against daily targets and whether the goal was met. ' +
       "Targets are this date's: isGymDay says whether it is a training day, dayTarget / dayMin are the " +
       "day's ceiling and floor with the gym-day bonus (gymDayBonusApplied) already added, and " +
-      'remainingCalories counts down from dayTarget. goalCalories / minCalories / maxCalories are the ' +
+      'remainingCalories counts down from dayTarget, remainingToMin from dayMin (zero or below once the floor ' +
+      'is reached). goalCalories / minCalories / maxCalories are the ' +
       'profile-level values before the bonus — judge the day by dayTarget / dayMin, not by those. ' +
+      "macroTargets are the date's macro goals: the profile's, with a gym day's bonus added to carbs. " +
       'Use this tool for a single date. For multi-day trends use calories_get_history.',
     inputSchema: GetDailySummarySchema.shape,
     annotations: { readOnlyHint: true },
@@ -186,6 +217,7 @@ const caloriesTools = [
       'evening training makes dinner the recovery meal and lunch the fuel. Add explicit pre_workout / post_workout ' +
       'meals only where they earn their place — do not add four extra slots a week for the sake of it. ' +
       'If gymDays are set but gymTime is null, ask the user when they train rather than guessing. ' +
+      "A gym day's extra calories go to carbs: its carbs target is macros.carbs + gymDayExtraCarbsG; protein and fat stay the same. " +
       'In the SAME call, also provide prepNotes (batch-cooking / "cook once, eat twice" guidance) and a shoppingList ' +
       "(the same ingredients aggregated across the week with quantities — per-meal amounts stay on each meal's " +
       "ingredients field) so the whole week is planned in one go. The groceries go on the user's shopping list " +

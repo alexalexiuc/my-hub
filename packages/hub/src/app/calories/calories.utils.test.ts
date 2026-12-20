@@ -20,37 +20,31 @@ import {
   mergeFavouritesWithRecent,
 } from './calories.utils';
 import type { MealLog } from '@my-hub/shared/types';
-import { dateToString, shiftDateStr } from '@my-hub/shared/utils';
+import { shiftDateStr } from '@my-hub/shared/utils';
 import { MealTypes } from '@my-hub/shared/constants';
 
 describe('formatDateLabel', () => {
-  it('names today and yesterday rather than printing their dates', () => {
-    const now = new Date();
-    const yesterday = new Date(now);
-    yesterday.setDate(now.getDate() - 1);
-
-    expect(formatDateLabel(dateToString(now))).toBe('Today');
-    expect(formatDateLabel(dateToString(yesterday))).toBe('Yesterday');
+  it('judges today and yesterday by the given day — across a month boundary too', () => {
+    expect(formatDateLabel('2026-12-01', '2026-12-01')).toBe('Today');
+    expect(formatDateLabel('2026-11-30', '2026-12-01')).toBe('Yesterday');
+    expect(formatDateLabel('2026-11-29', '2026-12-01')).toBe('Sun, Nov 29');
   });
 
   // A fixed date in the past, deliberately far from now: a date near today would start matching
   // the "Today"/"Yesterday" branches as the calendar moves and fail on its own anniversary.
   it('falls back to a short weekday-and-date form for anything older', () => {
-    expect(formatDateLabel('2020-03-14')).toBe('Sat, Mar 14, 2020');
+    expect(formatDateLabel('2020-03-14', '2026-12-20')).toBe('Sat, Mar 14, 2020');
   });
 
   it('leaves the year off for a date in the current year', () => {
-    const year = new Date().getFullYear();
-    expect(formatDateLabel(`${year}-01-01`)).not.toContain(String(year));
+    expect(formatDateLabel('2026-01-01', '2026-12-20')).not.toContain('2026');
   });
 });
 
 describe('formatDateInSentence', () => {
   it('lowercases only the relative words, never a date', () => {
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    expect(formatDateInSentence(dateToString(yesterday))).toBe('yesterday');
-    expect(formatDateInSentence('2020-11-13')).toBe('Fri, Nov 13, 2020');
+    expect(formatDateInSentence('2026-12-19', '2026-12-20')).toBe('yesterday');
+    expect(formatDateInSentence('2020-11-13', '2026-12-20')).toBe('Fri, Nov 13, 2020');
   });
 });
 

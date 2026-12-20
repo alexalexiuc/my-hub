@@ -56,4 +56,28 @@ describe('DayDetail', () => {
     expect(await screen.findByText(/nothing was copied/)).toBeTruthy();
     expect((button as HTMLButtonElement).disabled).toBe(false);
   });
+
+  it("holds a gym day's carbs to the goal plus the bonus, and protein and fat to the profile's", async () => {
+    mockApi();
+    const summary = {
+      date: PAST,
+      kcal: 600,
+      protein: 40,
+      carbs: 100,
+      fat: 20,
+      mealCount: 1,
+      target: 3100,
+      min: 3000,
+      isGymDay: true,
+      gymDayBonus: 300,
+      hasMenu: false,
+      menuLogged: false,
+    };
+    const profile = { goalProtein: 150, goalCarbs: 340, goalFat: 80 } as Parameters<typeof DayDetail>[0]['profile'];
+    render(<DayDetail date={PAST} summary={summary} profile={profile} />);
+
+    expect(await screen.findByText('100g / 415g')).toBeTruthy();
+    expect(screen.getByText('40g / 150g')).toBeTruthy();
+    expect(screen.getByText('20g / 80g')).toBeTruthy();
+  });
 });
