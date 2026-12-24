@@ -90,7 +90,7 @@ const financeTools = [
       'Returns all accounts, categories (with icon and color), and groups in a single call. ' +
       'Call this first before using any other finances tool that requires an accountId or categoryId. ' +
       'Use account IDs for transaction tools and category IDs for budget tools. ' +
-      'Accounts carry bankName, accountNumber and cardLastFour when set: use them to match a bank message, statement or receipt to its account. ' +
+      'Accounts carry bankName and cardLastFour (card endings and account numbers, comma-separated) when set: use them to match a bank message, statement or receipt to its account. ' +
       'Archived accounts are excluded by default; pass includeArchived: true to include them.',
     inputSchema: ListContextSchema.shape,
     annotations: { readOnlyHint: true },

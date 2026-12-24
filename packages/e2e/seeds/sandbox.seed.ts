@@ -479,8 +479,7 @@ export async function seedSandboxFixtures(monthsOfHistory = 21): Promise<{ budge
     details: {
       type: AccountTypes.Bank,
       bankName: 'Revolut',
-      accountNumber: 'LT00 0000 0000 0000 0001',
-      cardLastFour: '1234,5678',
+      cardLastFour: '1234,LT000000000000000001',
     },
   });
   const savings = await createAccount(user.id, budget.id, {

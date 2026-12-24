@@ -131,7 +131,6 @@ export const AddAccountSchema = z.object({
   bankCardName: z.string(),
   // Bank and Credit Card
   bankName: z.string(),
-  accountNumber: z.string(),
   // Goal
   targetAmount: z.string(),
   // Investment
@@ -178,7 +177,6 @@ export const defaultAddAccountValues: AddAccountValues = {
   bankCardLastFour: '',
   bankCardName: '',
   bankName: '',
-  accountNumber: '',
   targetAmount: '',
   deposited: '0',
   principal: '',
@@ -233,10 +231,15 @@ function depositDetailsFromForm(
   };
 }
 
-function bankIdentityFromForm(values: Pick<AddAccountValues, 'bankName' | 'accountNumber'>) {
+/** Card endings and account numbers as stored: no spaces ("1234, md24 ag00" → "1234,MD24AG00"), no stray commas. */
+function normalizeCardNumbers(value: string): string {
+  return value.replace(/\s+/g, '').toUpperCase().split(',').filter(Boolean).join(',');
+}
+
+function bankIdentityFromForm(cardLastFour: string, bankName: string) {
   return omitUndefined({
-    bankName: values.bankName.trim() || undefined,
-    accountNumber: values.accountNumber.trim() || undefined,
+    cardLastFour: normalizeCardNumbers(cardLastFour) || undefined,
+    bankName: bankName.trim() || undefined,
   });
 }
 
@@ -245,18 +248,16 @@ export function formToAccountDetails(values: AddAccountValues): AccountDetails |
     case AccountTypes.Bank:
       return {
         type: AccountTypes.Bank,
-        ...(values.bankCardLastFour ? { cardLastFour: values.bankCardLastFour } : {}),
         ...(values.bankCardName ? { cardName: values.bankCardName } : {}),
-        ...bankIdentityFromForm(values),
+        ...bankIdentityFromForm(values.bankCardLastFour, values.bankName),
       };
     case AccountTypes.CreditCard:
       return {
         type: AccountTypes.CreditCard,
         creditLimit: parseFloat(values.creditLimit) || 0,
         statementDay: parseInt(values.statementDay) || 1,
-        ...(values.cardLastFour ? { cardLastFour: values.cardLastFour } : {}),
         ...(values.cardName ? { cardName: values.cardName } : {}),
-        ...bankIdentityFromForm(values),
+        ...bankIdentityFromForm(values.cardLastFour, values.bankName),
       };
     case AccountTypes.Goal:
       return { type: AccountTypes.Goal, targetAmount: parseFloat(values.targetAmount) || 0 };
@@ -301,7 +302,6 @@ export function accountToEditValues(acc: {
   cardLastFour?: string;
   cardName?: string;
   bankName?: string;
-  accountNumber?: string;
   targetAmount?: number;
   deposited?: number;
   principal?: number;
@@ -335,7 +335,6 @@ export function accountToEditValues(acc: {
     bankCardLastFour: acc.type === AccountTypes.Bank ? (acc.cardLastFour ?? '') : '',
     bankCardName: acc.type === AccountTypes.Bank ? (acc.cardName ?? '') : '',
     bankName: acc.bankName ?? '',
-    accountNumber: acc.accountNumber ?? '',
     targetAmount: String(acc.targetAmount ?? ''),
     deposited: String(acc.deposited ?? '0'),
     principal: String(acc.principal ?? ''),
@@ -377,18 +376,16 @@ export function formToEditDetails(
     case AccountTypes.Bank:
       return {
         type: AccountTypes.Bank,
-        ...(values.bankCardLastFour ? { cardLastFour: values.bankCardLastFour } : {}),
         ...(values.bankCardName ? { cardName: values.bankCardName } : {}),
-        ...bankIdentityFromForm(values),
+        ...bankIdentityFromForm(values.bankCardLastFour, values.bankName),
       };
     case AccountTypes.CreditCard:
       return {
         type: AccountTypes.CreditCard,
         creditLimit: parseFloat(values.creditLimit) || 0,
         statementDay: parseInt(values.statementDay) || 1,
-        ...(values.cardLastFour ? { cardLastFour: values.cardLastFour } : {}),
         ...(values.cardName ? { cardName: values.cardName } : {}),
-        ...bankIdentityFromForm(values),
+        ...bankIdentityFromForm(values.cardLastFour, values.bankName),
       };
     case AccountTypes.Goal:
       return { type: AccountTypes.Goal, targetAmount: parseFloat(values.targetAmount) || 0 };

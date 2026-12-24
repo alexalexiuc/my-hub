@@ -70,6 +70,19 @@ describe('UpsertAccountSchema', () => {
   });
 });
 
+describe('UpsertAccountSchema cardLastFour', () => {
+  const accepts = (cardLastFour: string) =>
+    UpsertAccountSchema.safeParse({ id: 1, details: { type: 'bank', cardLastFour } }).success;
+
+  it.each(['1234', '1234,5678', '22500012345', '1234,MD24AG000000022500012345'])('accepts %s', value => {
+    expect(accepts(value)).toBe(true);
+  });
+
+  it.each(['123', '1234,', '1234 5678', '4111111111111111', '1234,4111111111111111'])('rejects %s', value => {
+    expect(accepts(value)).toBe(false);
+  });
+});
+
 describe('upsertAccountTool', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -205,17 +218,14 @@ describe('upsertAccountTool', () => {
     } as never);
     vi.mocked(updateAccount).mockResolvedValue(stored as never);
 
-    await upsertAccountTool(
-      { ...baseInput, id: 3, details: { type: 'bank', bankName: 'maib', accountNumber: '2250001' } },
-      financesContext,
-    );
+    await upsertAccountTool({ ...baseInput, id: 3, details: { type: 'bank', bankName: 'maib' } }, financesContext);
 
     expect(updateAccount).toHaveBeenCalledWith(
       'user-1',
       1,
       3,
       expect.objectContaining({
-        details: { type: 'bank', cardLastFour: '1234', interestRate: 2, bankName: 'maib', accountNumber: '2250001' },
+        details: { type: 'bank', cardLastFour: '1234', interestRate: 2, bankName: 'maib' },
       }),
     );
   });

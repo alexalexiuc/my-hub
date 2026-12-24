@@ -33,12 +33,6 @@ import { supportedCurrencySchema } from '../../shared/schemas';
 
 const bankIdentityFields = {
   bankName: z.string().trim().min(1).optional().describe('Bank that holds the account, e.g. "maib".'),
-  accountNumber: z
-    .string()
-    .trim()
-    .min(1)
-    .optional()
-    .describe('Account number as the bank prints it (IBAN or internal number). Never a full card number.'),
 };
 
 export const UpsertAccountSchema = z.object({
@@ -77,9 +71,10 @@ export const UpsertAccountSchema = z.object({
           .regex(CARD_LAST_FOUR_PATTERN)
           .optional()
           .describe(
-            'Last four digits of the card. If the card was added to Apple Pay/Google Pay, ' +
+            'Last four digits of the card, and/or account numbers (IBAN or internal, no spaces) for accounts ' +
+              'without a card. Never a full card number. If the card was added to Apple Pay/Google Pay, ' +
               'purchases made by phone can show a different last-4 on the statement — provide ' +
-              'each value comma-separated, e.g. "1234,5678".',
+              'each value comma-separated, e.g. "1234,5678" or "1234,22500012345".',
           ),
         cardName: z.string().optional().describe('Card label or nickname.'),
         ...bankIdentityFields,
@@ -97,9 +92,10 @@ export const UpsertAccountSchema = z.object({
           .regex(CARD_LAST_FOUR_PATTERN)
           .optional()
           .describe(
-            'Last four digits of the card. If the card was added to Apple Pay/Google Pay, ' +
+            'Last four digits of the card, and/or account numbers (IBAN or internal, no spaces) for accounts ' +
+              'without a card. Never a full card number. If the card was added to Apple Pay/Google Pay, ' +
               'purchases made by phone can show a different last-4 on the statement — provide ' +
-              'each value comma-separated, e.g. "1234,5678".',
+              'each value comma-separated, e.g. "1234,5678" or "1234,22500012345".',
           ),
         cardName: z.string().optional().describe('Card label or nickname.'),
         ...bankIdentityFields,

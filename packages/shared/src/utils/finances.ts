@@ -3,7 +3,7 @@
  *
  * @exports getCurrencySymbol - Returns the display symbol for a currency code (e.g. 'USD' → '$').
  * @exports isPayeeRequired - Returns whether a transaction type should involve payee selection.
- * @exports getAccountIdentity - Bank, account number and card details that identify an account in bank messages.
+ * @exports getAccountIdentity - Bank and card / account number details that identify an account in bank messages.
  * @exports formatCardLastFour - Formats a (possibly comma-separated) cardLastFour value for display.
  * @exports quoteTransferRate - Effective rate of a cross-currency transfer as {rate, base, quote}, weaker-per-stronger.
  * @exports isLiabilityAccount - Whether an account subtracts from net worth / available balance (loans, credit cards, money borrowed).
@@ -44,14 +44,14 @@ export function isPayeeRequired(type: TransactionType): boolean {
 
 /**
  * Formats an account's `cardLastFour` value for display, masking each comma-separated
- * group individually (e.g. "1234,5678" → "•••• 1234, •••• 5678"). A card can carry more
+ * group individually and showing only its last 4 characters (e.g. "1234,5678" → "•••• 1234, •••• 5678"). A card can carry more
  * than one last-4 when it's also loaded into Apple Pay/Google Pay, since phone payments
  * can bill under a different suffix than the physical card.
  */
 export function formatCardLastFour(cardLastFour: string): string {
   return cardLastFour
     .split(',')
-    .map(digits => `•••• ${digits.trim()}`)
+    .map(digits => `•••• ${digits.trim().slice(-4)}`)
     .join(', ');
 }
 
@@ -90,11 +90,10 @@ export function isLiabilityAccount(type: AccountType, direction?: LentDirection 
 /** The stored details that tell which bank account a message or statement is about; only the ones that are set. */
 export function getAccountIdentity(
   details: unknown,
-): Partial<Record<'bankName' | 'accountNumber' | 'cardLastFour' | 'cardName', string>> {
+): Partial<Record<'bankName' | 'cardLastFour' | 'cardName', string>> {
   const d = (details ?? {}) as Record<string, string | undefined>;
   return omitUndefined({
     bankName: d.bankName || undefined,
-    accountNumber: d.accountNumber || undefined,
     cardLastFour: d.cardLastFour || undefined,
     cardName: d.cardName || undefined,
   });

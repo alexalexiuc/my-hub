@@ -48,7 +48,6 @@ export const accountDetailsSchema = z.discriminatedUnion('type', [
     cardLastFour: z.string().regex(CARD_LAST_FOUR_PATTERN).optional(),
     cardName: z.string().optional(),
     bankName: z.string().trim().optional(),
-    accountNumber: z.string().trim().optional(),
   }),
   z.object({ type: z.literal(AccountTypes.Cash), savingsTarget: z.number().optional() }),
   z.object({
@@ -58,7 +57,6 @@ export const accountDetailsSchema = z.discriminatedUnion('type', [
     cardLastFour: z.string().regex(CARD_LAST_FOUR_PATTERN).optional(),
     cardName: z.string().optional(),
     bankName: z.string().trim().optional(),
-    accountNumber: z.string().trim().optional(),
   }),
   z.object({ type: z.literal(AccountTypes.Investment), deposited: z.number() }),
   z.object({
@@ -102,7 +100,6 @@ export const accountItemSchema = z
     cardLastFour: z.string().optional(),
     cardName: z.string().optional(),
     bankName: z.string().optional(),
-    accountNumber: z.string().optional(),
     targetAmount: z.number().optional(),
     deposited: z.number().optional(),
     principal: z.number().optional(),
@@ -189,7 +186,6 @@ function flattenDetails(type: string, details: unknown): Partial<AccountItem> {
         cardLastFour: d.cardLastFour,
         cardName: d.cardName,
         bankName: d.bankName,
-        accountNumber: d.accountNumber,
       };
     }
     case AccountTypes.CreditCard: {
@@ -200,7 +196,6 @@ function flattenDetails(type: string, details: unknown): Partial<AccountItem> {
         cardLastFour: d.cardLastFour,
         cardName: d.cardName,
         bankName: d.bankName,
-        accountNumber: d.accountNumber,
       };
     }
     case AccountTypes.Goal: {

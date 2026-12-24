@@ -30,14 +30,13 @@ export interface BankAccountDetails extends BaseAccountDetails {
   /**
    * Last 4 digits of the card, comma-separated when the same underlying card shows
    * multiple statement suffixes — e.g. the physical card and a tokenized Apple Pay/Google Pay
-   * wallet version can each print a different last-4 on statements. Example: "1234,5678".
+   * wallet version can each print a different last-4 on statements. Account numbers (IBAN or internal) go in the same list, for
+   * accounts without a card. Example: "1234,5678" or "1234,22500012345".
    */
   cardLastFour?: string;
   cardName?: string;
-  /** Bank that holds the account, e.g. "maib". With the card or account number it identifies the account in bank messages. */
+  /** Bank that holds the account, e.g. "maib". With `cardLastFour` it identifies the account in bank messages. */
   bankName?: string;
-  /** Account number as the bank prints it (IBAN or internal number); the only identifier of accounts without a card. */
-  accountNumber?: string;
 }
 
 export interface CashAccountDetails extends BaseAccountDetails {
@@ -52,14 +51,13 @@ export interface CreditCardAccountDetails extends BaseAccountDetails {
   /**
    * Last 4 digits of the card, comma-separated when the same underlying card shows
    * multiple statement suffixes — e.g. the physical card and a tokenized Apple Pay/Google Pay
-   * wallet version can each print a different last-4 on statements. Example: "1234,5678".
+   * wallet version can each print a different last-4 on statements. Account numbers (IBAN or internal) go in the same list, for
+   * accounts without a card. Example: "1234,5678" or "1234,22500012345".
    */
   cardLastFour?: string;
   cardName?: string;
-  /** Bank that holds the account, e.g. "maib". With the card or account number it identifies the account in bank messages. */
+  /** Bank that holds the account, e.g. "maib". With `cardLastFour` it identifies the account in bank messages. */
   bankName?: string;
-  /** Account number as the bank prints it (IBAN or internal number); the only identifier of accounts without a card. */
-  accountNumber?: string;
 }
 
 export interface InvestmentAccountDetails extends BaseAccountDetails {

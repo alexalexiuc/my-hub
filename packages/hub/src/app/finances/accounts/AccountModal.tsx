@@ -56,22 +56,6 @@ function TypeSpecificFields({
 }) {
   return (
     <>
-      {(type === AccountTypes.Bank || type === AccountTypes.CreditCard) && (
-        <div className="grid grid-cols-2 gap-2">
-          <FinFieldCard label="Bank (optional)">
-            <Input {...register('bankName')} placeholder="maib" variant="ghost" className={ghostInputClass} />
-          </FinFieldCard>
-          <FinFieldCard label="Account No. (optional)">
-            <Input
-              {...register('accountNumber')}
-              placeholder="IBAN or number"
-              variant="ghost"
-              className={ghostInputClass}
-            />
-          </FinFieldCard>
-        </div>
-      )}
-
       {type === AccountTypes.CreditCard && (
         <>
           <FinFieldCard label="Credit Limit">
@@ -105,9 +89,19 @@ function TypeSpecificFields({
               />
             </FinFieldCard>
           </div>
-          <FinFieldCard label="Card Name (optional)">
-            <Input {...register('cardName')} placeholder="Visa Platinum" variant="ghost" className={ghostInputClass} />
-          </FinFieldCard>
+          <div className="grid grid-cols-2 gap-2">
+            <FinFieldCard label="Bank (optional)">
+              <Input {...register('bankName')} placeholder="maib" variant="ghost" className={ghostInputClass} />
+            </FinFieldCard>
+            <FinFieldCard label="Card Name (optional)">
+              <Input
+                {...register('cardName')}
+                placeholder="Visa Platinum"
+                variant="ghost"
+                className={ghostInputClass}
+              />
+            </FinFieldCard>
+          </div>
           <SubText className="block">
             If the card is also added to Apple Pay/Google Pay, add both suffixes comma-separated — phone payments can
             bill under a different last-4.
@@ -117,31 +111,30 @@ function TypeSpecificFields({
 
       {type === AccountTypes.Bank && (
         <>
-          <div className="flex gap-2">
-            <div className="flex-1">
-              <FinFieldCard label="Last 4 Digits (optional)">
-                <Input
-                  {...register('bankCardLastFour')}
-                  placeholder="1234 or 1234,5678"
-                  variant="ghost"
-                  className={ghostInputClass}
-                />
-              </FinFieldCard>
-            </div>
-            <div className="flex-2">
-              <FinFieldCard label="Card Name (optional)">
-                <Input
-                  {...register('bankCardName')}
-                  placeholder="Debit card"
-                  variant="ghost"
-                  className={ghostInputClass}
-                />
-              </FinFieldCard>
-            </div>
+          <div className="grid grid-cols-2 gap-2">
+            <FinFieldCard label="Bank (optional)">
+              <Input {...register('bankName')} placeholder="maib" variant="ghost" className={ghostInputClass} />
+            </FinFieldCard>
+            <FinFieldCard label="Card Name (optional)">
+              <Input
+                {...register('bankCardName')}
+                placeholder="Debit card"
+                variant="ghost"
+                className={ghostInputClass}
+              />
+            </FinFieldCard>
           </div>
+          <FinFieldCard label="Card (last 4) or Account No. (optional)">
+            <Input
+              {...register('bankCardLastFour')}
+              placeholder="1234,5678 or account number"
+              variant="ghost"
+              className={ghostInputClass}
+            />
+          </FinFieldCard>
           <SubText className="block">
-            If the card is also added to Apple Pay/Google Pay, add both suffixes comma-separated — phone payments can
-            bill under a different last-4.
+            Separate several with commas. If the card is also added to Apple Pay/Google Pay, add both endings — phone
+            payments can bill under a different last-4. Never enter a full card number.
           </SubText>
         </>
       )}
