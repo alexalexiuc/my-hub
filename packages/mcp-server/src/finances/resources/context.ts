@@ -9,6 +9,8 @@ import {
   getDepositSummaryForAccount,
 } from '@my-hub/shared/services';
 import { AccountTypes } from '@my-hub/shared/constants';
+import { getAccountIdentity } from '@my-hub/shared/utils';
+
 export const getFinancesContextResource: ResourceHandler = async (uri, context) => {
   const { userId } = context;
 
@@ -27,7 +29,7 @@ export const getFinancesContextResource: ResourceHandler = async (uri, context) 
 
   const accountsOut = await Promise.all(
     accounts.map(async acct => {
-      const details = acct.details as { cardLastFour?: string; cardName?: string; targetAmount?: number } | null;
+      const details = acct.details as { targetAmount?: number } | null;
       const loanSummary =
         acct.type === AccountTypes.Loan ? await getLoanSummaryForAccount(userId, budget.id, acct) : null;
       const depositSummary =
@@ -39,8 +41,7 @@ export const getFinancesContextResource: ResourceHandler = async (uri, context) 
         currency: acct.currency,
         balance: acct.balance,
         isArchived: acct.archived,
-        ...(details?.cardLastFour ? { cardLastFour: details.cardLastFour } : {}),
-        ...(details?.cardName ? { cardName: details.cardName } : {}),
+        ...getAccountIdentity(acct.details),
         ...(details?.targetAmount != null ? { targetAmount: String(details.targetAmount) } : {}),
         ...(loanSummary ? { loanSummary } : {}),
         ...(depositSummary ? { depositSummary } : {}),

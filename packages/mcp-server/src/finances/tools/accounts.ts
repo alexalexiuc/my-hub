@@ -31,6 +31,10 @@ import { supportedCurrencySchema } from '../../shared/schemas';
 
 // ─── upsert_account ───────────────────────────────────────────────────────────
 
+const bankIdentityFields = {
+  bankName: z.string().trim().min(1).optional().describe('Bank that holds the account, e.g. "maib".'),
+};
+
 export const UpsertAccountSchema = z.object({
   id: z.number().int().positive().optional().describe('Omit to create a new account.'),
   name: z.string().trim().min(1).optional().describe('Account display name. Required when creating.'),
@@ -67,11 +71,13 @@ export const UpsertAccountSchema = z.object({
           .regex(CARD_LAST_FOUR_PATTERN)
           .optional()
           .describe(
-            'Last four digits of the card. If the card was added to Apple Pay/Google Pay, ' +
+            'Last four digits of the card, and/or account numbers (IBAN or internal, no spaces) for accounts ' +
+              'without a card. Never a full card number. If the card was added to Apple Pay/Google Pay, ' +
               'purchases made by phone can show a different last-4 on the statement — provide ' +
-              'each value comma-separated, e.g. "1234,5678".',
+              'each value comma-separated, e.g. "1234,5678" or "1234,22500012345".',
           ),
         cardName: z.string().optional().describe('Card label or nickname.'),
+        ...bankIdentityFields,
       }),
       z.object({
         type: z.literal('cash'),
@@ -86,11 +92,13 @@ export const UpsertAccountSchema = z.object({
           .regex(CARD_LAST_FOUR_PATTERN)
           .optional()
           .describe(
-            'Last four digits of the card. If the card was added to Apple Pay/Google Pay, ' +
+            'Last four digits of the card, and/or account numbers (IBAN or internal, no spaces) for accounts ' +
+              'without a card. Never a full card number. If the card was added to Apple Pay/Google Pay, ' +
               'purchases made by phone can show a different last-4 on the statement — provide ' +
-              'each value comma-separated, e.g. "1234,5678".',
+              'each value comma-separated, e.g. "1234,5678" or "1234,22500012345".',
           ),
         cardName: z.string().optional().describe('Card label or nickname.'),
+        ...bankIdentityFields,
       }),
       z.object({
         type: z.literal('investment'),
@@ -152,7 +160,8 @@ export const UpsertAccountSchema = z.object({
     .optional()
     .describe(
       'Type-specific account details. The "type" field must match the account type. ' +
-        'Deposits: edit-only and partial (only the fields you pass change) — create with finances_add_deposit. ' +
+        'Bank, credit card and deposit edits are partial: only the fields you pass change. ' +
+        'Deposits are edit-only: create with finances_add_deposit. ' +
         'Required for: loan (principal, interestRate, termMonths, firstPaymentDate), ' +
         'credit_card (creditLimit, statementDay), ' +
         'borrowed_lent (counterpartyName, direction), ' +
@@ -185,7 +194,7 @@ export const upsertAccountTool: ToolHandler<typeof UpsertAccountSchema.shape> = 
     const existing = await getAccountById(userId, budget.id, input.id);
     if (!existing) throw new HandledError(`Account id ${input.id} not found`);
 
-    // A partial deposit variant is replaced by the merged full deposit below; all others are complete.
+    // Partial deposit, bank and credit card details are merged onto the stored ones below; all others are complete.
     let details = input.details as AccountDetails | undefined;
     if (input.details?.type === AccountTypes.Deposit) {
       const current = getAccountDetails('deposit', existing.details);
@@ -199,6 +208,9 @@ export const upsertAccountTool: ToolHandler<typeof UpsertAccountSchema.shape> = 
       const merged = { ...current, ...omitUndefined(input.details) };
       await validateDepositDetails(userId, budget.id, merged);
       details = merged;
+    } else if (input.details?.type === AccountTypes.Bank || input.details?.type === AccountTypes.CreditCard) {
+      const current = getAccountDetails(input.details.type, existing.details);
+      details = { ...current, ...omitUndefined(input.details) } as AccountDetails;
     }
 
     account = await updateAccount(userId, budget.id, input.id, {

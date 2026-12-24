@@ -20,6 +20,7 @@ function buildPrompt(
 
   for (const acct of accounts) {
     let entry = `[${acct.id}] ${acct.name} — ${acct.type}, ${acct.currency}`;
+    if (acct.bankName) entry += `, bank ${acct.bankName}`;
     if (acct.cardLastFour) {
       // Multiple comma-separated suffixes (e.g. physical card + Apple/Google Pay token) are
       // joined with "/" here rather than "," so they don't read as separate entry fields.

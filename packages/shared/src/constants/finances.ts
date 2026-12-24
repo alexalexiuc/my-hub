@@ -232,12 +232,14 @@ export const ACCOUNT_TYPE_NAMES: Record<AccountType, string> = {
 };
 
 /**
- * Matches the `cardLastFour` account detail format: one or more comma-separated groups of
- * exactly 4 digits (e.g. "1234" or "1234,5678"). Multiple groups cover cards that show a
- * different last-4 on statements depending on how they were charged — the physical card vs.
- * a tokenized Apple Pay/Google Pay wallet version.
+ * Matches the `cardLastFour` account detail: comma-separated card endings (exactly 4 digits) and account
+ * numbers (IBAN or internal, no spaces), e.g. "1234", "1234,5678" or "1234,22500012345". Several endings cover
+ * cards that show a different last-4 on statements depending on how they were charged — the physical card vs.
+ * a tokenized Apple Pay/Google Pay wallet version. A 16-digit number is refused: it is most likely a full card
+ * number, which must not be stored.
  */
-export const CARD_LAST_FOUR_PATTERN = /^\d{4}(,\d{4})*$/;
+export const CARD_LAST_FOUR_PATTERN =
+  /^(?:\d{4}|(?!\d{16}(?:,|$))[A-Z0-9]{5,34})(?:,(?:\d{4}|(?!\d{16}(?:,|$))[A-Z0-9]{5,34}))*$/;
 
 /** Account types treated as liabilities — their balance subtracts from net worth and available balance. */
 export const LIABILITY_ACCOUNT_TYPES = new Set<AccountType>([AccountTypes.CreditCard, AccountTypes.Loan]);

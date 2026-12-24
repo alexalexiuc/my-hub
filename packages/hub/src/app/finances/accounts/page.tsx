@@ -45,7 +45,11 @@ function AccountCard({
           <div className="h-2 w-2 shrink-0 rounded-full bg-[var(--muted)]" />
           <div className="min-w-0">
             <div className="text-sm font-semibold text-[var(--text)] truncate">{acc.name}</div>
-            {acc.cardLastFour && <SubText className="block">{formatCardLastFour(acc.cardLastFour)}</SubText>}
+            {(acc.bankName || acc.cardLastFour) && (
+              <SubText className="block">
+                {[acc.bankName, acc.cardLastFour && formatCardLastFour(acc.cardLastFour)].filter(Boolean).join(' · ')}
+              </SubText>
+            )}
             {acc.type === 'deposit' && acc.depositSummary && (
               <SubText className="block">
                 {acc.interestRate}% ·{' '}
