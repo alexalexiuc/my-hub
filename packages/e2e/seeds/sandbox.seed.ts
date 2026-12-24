@@ -476,6 +476,12 @@ export async function seedSandboxFixtures(monthsOfHistory = 21): Promise<{ budge
     type: AccountTypes.Bank,
     currency: 'EUR',
     balance: 0,
+    details: {
+      type: AccountTypes.Bank,
+      bankName: 'Revolut',
+      accountNumber: 'LT00 0000 0000 0000 0001',
+      cardLastFour: '1234,5678',
+    },
   });
   const savings = await createAccount(user.id, budget.id, {
     name: 'Savings Pot',

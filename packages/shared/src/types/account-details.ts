@@ -34,6 +34,10 @@ export interface BankAccountDetails extends BaseAccountDetails {
    */
   cardLastFour?: string;
   cardName?: string;
+  /** Bank that holds the account, e.g. "maib". With the card or account number it identifies the account in bank messages. */
+  bankName?: string;
+  /** Account number as the bank prints it (IBAN or internal number); the only identifier of accounts without a card. */
+  accountNumber?: string;
 }
 
 export interface CashAccountDetails extends BaseAccountDetails {
@@ -52,6 +56,10 @@ export interface CreditCardAccountDetails extends BaseAccountDetails {
    */
   cardLastFour?: string;
   cardName?: string;
+  /** Bank that holds the account, e.g. "maib". With the card or account number it identifies the account in bank messages. */
+  bankName?: string;
+  /** Account number as the bank prints it (IBAN or internal number); the only identifier of accounts without a card. */
+  accountNumber?: string;
 }
 
 export interface InvestmentAccountDetails extends BaseAccountDetails {

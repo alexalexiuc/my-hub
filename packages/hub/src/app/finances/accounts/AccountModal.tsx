@@ -56,6 +56,22 @@ function TypeSpecificFields({
 }) {
   return (
     <>
+      {(type === AccountTypes.Bank || type === AccountTypes.CreditCard) && (
+        <div className="grid grid-cols-2 gap-2">
+          <FinFieldCard label="Bank (optional)">
+            <Input {...register('bankName')} placeholder="maib" variant="ghost" className={ghostInputClass} />
+          </FinFieldCard>
+          <FinFieldCard label="Account No. (optional)">
+            <Input
+              {...register('accountNumber')}
+              placeholder="IBAN or number"
+              variant="ghost"
+              className={ghostInputClass}
+            />
+          </FinFieldCard>
+        </div>
+      )}
+
       {type === AccountTypes.CreditCard && (
         <>
           <FinFieldCard label="Credit Limit">

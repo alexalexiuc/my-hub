@@ -16,6 +16,7 @@ import {
   SupportedCurrencies,
   TransactionTypes,
 } from '@my-hub/shared/constants';
+import { omitUndefined } from '@my-hub/shared/utils';
 
 // --- Add Group ---
 
@@ -128,6 +129,9 @@ export const AddAccountSchema = z.object({
   // Bank
   bankCardLastFour: z.string(),
   bankCardName: z.string(),
+  // Bank and Credit Card
+  bankName: z.string(),
+  accountNumber: z.string(),
   // Goal
   targetAmount: z.string(),
   // Investment
@@ -173,6 +177,8 @@ export const defaultAddAccountValues: AddAccountValues = {
   cardName: '',
   bankCardLastFour: '',
   bankCardName: '',
+  bankName: '',
+  accountNumber: '',
   targetAmount: '',
   deposited: '0',
   principal: '',
@@ -227,6 +233,13 @@ function depositDetailsFromForm(
   };
 }
 
+function bankIdentityFromForm(values: Pick<AddAccountValues, 'bankName' | 'accountNumber'>) {
+  return omitUndefined({
+    bankName: values.bankName.trim() || undefined,
+    accountNumber: values.accountNumber.trim() || undefined,
+  });
+}
+
 export function formToAccountDetails(values: AddAccountValues): AccountDetails | null {
   switch (values.type) {
     case AccountTypes.Bank:
@@ -234,6 +247,7 @@ export function formToAccountDetails(values: AddAccountValues): AccountDetails |
         type: AccountTypes.Bank,
         ...(values.bankCardLastFour ? { cardLastFour: values.bankCardLastFour } : {}),
         ...(values.bankCardName ? { cardName: values.bankCardName } : {}),
+        ...bankIdentityFromForm(values),
       };
     case AccountTypes.CreditCard:
       return {
@@ -242,6 +256,7 @@ export function formToAccountDetails(values: AddAccountValues): AccountDetails |
         statementDay: parseInt(values.statementDay) || 1,
         ...(values.cardLastFour ? { cardLastFour: values.cardLastFour } : {}),
         ...(values.cardName ? { cardName: values.cardName } : {}),
+        ...bankIdentityFromForm(values),
       };
     case AccountTypes.Goal:
       return { type: AccountTypes.Goal, targetAmount: parseFloat(values.targetAmount) || 0 };
@@ -285,6 +300,8 @@ export function accountToEditValues(acc: {
   statementDay?: number;
   cardLastFour?: string;
   cardName?: string;
+  bankName?: string;
+  accountNumber?: string;
   targetAmount?: number;
   deposited?: number;
   principal?: number;
@@ -317,6 +334,8 @@ export function accountToEditValues(acc: {
     cardName: acc.cardName ?? '',
     bankCardLastFour: acc.type === AccountTypes.Bank ? (acc.cardLastFour ?? '') : '',
     bankCardName: acc.type === AccountTypes.Bank ? (acc.cardName ?? '') : '',
+    bankName: acc.bankName ?? '',
+    accountNumber: acc.accountNumber ?? '',
     targetAmount: String(acc.targetAmount ?? ''),
     deposited: String(acc.deposited ?? '0'),
     principal: String(acc.principal ?? ''),
@@ -360,6 +379,7 @@ export function formToEditDetails(
         type: AccountTypes.Bank,
         ...(values.bankCardLastFour ? { cardLastFour: values.bankCardLastFour } : {}),
         ...(values.bankCardName ? { cardName: values.bankCardName } : {}),
+        ...bankIdentityFromForm(values),
       };
     case AccountTypes.CreditCard:
       return {
@@ -368,6 +388,7 @@ export function formToEditDetails(
         statementDay: parseInt(values.statementDay) || 1,
         ...(values.cardLastFour ? { cardLastFour: values.cardLastFour } : {}),
         ...(values.cardName ? { cardName: values.cardName } : {}),
+        ...bankIdentityFromForm(values),
       };
     case AccountTypes.Goal:
       return { type: AccountTypes.Goal, targetAmount: parseFloat(values.targetAmount) || 0 };

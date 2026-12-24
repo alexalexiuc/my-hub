@@ -47,6 +47,8 @@ export const accountDetailsSchema = z.discriminatedUnion('type', [
     savingsGoal: z.number().optional(),
     cardLastFour: z.string().regex(CARD_LAST_FOUR_PATTERN).optional(),
     cardName: z.string().optional(),
+    bankName: z.string().trim().optional(),
+    accountNumber: z.string().trim().optional(),
   }),
   z.object({ type: z.literal(AccountTypes.Cash), savingsTarget: z.number().optional() }),
   z.object({
@@ -55,6 +57,8 @@ export const accountDetailsSchema = z.discriminatedUnion('type', [
     statementDay: z.number().int().min(1).max(31),
     cardLastFour: z.string().regex(CARD_LAST_FOUR_PATTERN).optional(),
     cardName: z.string().optional(),
+    bankName: z.string().trim().optional(),
+    accountNumber: z.string().trim().optional(),
   }),
   z.object({ type: z.literal(AccountTypes.Investment), deposited: z.number() }),
   z.object({
@@ -97,6 +101,8 @@ export const accountItemSchema = z
     statementDay: z.number().optional(),
     cardLastFour: z.string().optional(),
     cardName: z.string().optional(),
+    bankName: z.string().optional(),
+    accountNumber: z.string().optional(),
     targetAmount: z.number().optional(),
     deposited: z.number().optional(),
     principal: z.number().optional(),
@@ -179,7 +185,12 @@ function flattenDetails(type: string, details: unknown): Partial<AccountItem> {
   switch (type) {
     case AccountTypes.Bank: {
       const d = details as BankAccountDetails;
-      return { cardLastFour: d.cardLastFour, cardName: d.cardName };
+      return {
+        cardLastFour: d.cardLastFour,
+        cardName: d.cardName,
+        bankName: d.bankName,
+        accountNumber: d.accountNumber,
+      };
     }
     case AccountTypes.CreditCard: {
       const d = details as CreditCardAccountDetails;
@@ -188,6 +199,8 @@ function flattenDetails(type: string, details: unknown): Partial<AccountItem> {
         statementDay: d.statementDay,
         cardLastFour: d.cardLastFour,
         cardName: d.cardName,
+        bankName: d.bankName,
+        accountNumber: d.accountNumber,
       };
     }
     case AccountTypes.Goal: {

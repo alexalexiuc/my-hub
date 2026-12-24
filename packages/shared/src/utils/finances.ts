@@ -3,6 +3,7 @@
  *
  * @exports getCurrencySymbol - Returns the display symbol for a currency code (e.g. 'USD' → '$').
  * @exports isPayeeRequired - Returns whether a transaction type should involve payee selection.
+ * @exports getAccountIdentity - Bank, account number and card details that identify an account in bank messages.
  * @exports formatCardLastFour - Formats a (possibly comma-separated) cardLastFour value for display.
  * @exports quoteTransferRate - Effective rate of a cross-currency transfer as {rate, base, quote}, weaker-per-stronger.
  * @exports isLiabilityAccount - Whether an account subtracts from net worth / available balance (loans, credit cards, money borrowed).
@@ -17,6 +18,7 @@ import {
   type LentDirection,
   type TransactionType,
 } from '../constants/finances';
+import { omitUndefined } from './objects';
 
 const CURRENCY_SYMBOLS: Record<string, string> = {
   USD: '$',
@@ -83,4 +85,17 @@ export function quoteTransferRate(
 export function isLiabilityAccount(type: AccountType, direction?: LentDirection | null): boolean {
   if (type === AccountTypes.BorrowedLent) return direction === LentDirections.Received;
   return LIABILITY_ACCOUNT_TYPES.has(type);
+}
+
+/** The stored details that tell which bank account a message or statement is about; only the ones that are set. */
+export function getAccountIdentity(
+  details: unknown,
+): Partial<Record<'bankName' | 'accountNumber' | 'cardLastFour' | 'cardName', string>> {
+  const d = (details ?? {}) as Record<string, string | undefined>;
+  return omitUndefined({
+    bankName: d.bankName || undefined,
+    accountNumber: d.accountNumber || undefined,
+    cardLastFour: d.cardLastFour || undefined,
+    cardName: d.cardName || undefined,
+  });
 }

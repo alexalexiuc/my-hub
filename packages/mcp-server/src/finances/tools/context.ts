@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { ToolHandler } from '../../shared/types';
 import { toolResponse } from '../../shared/toolsUtils';
 import { AccountTypes } from '@my-hub/shared/constants';
+import { getAccountIdentity } from '@my-hub/shared/utils';
 import {
   getUserActiveBudget,
   getAccounts,
@@ -57,6 +58,7 @@ export const listContextTool: ToolHandler<typeof ListContextSchema.shape> = asyn
         currency: account.currency,
         balance: getLoanDisplayBalance(account, loanSnapshot),
         archived: account.archived,
+        ...getAccountIdentity(account.details),
         ...(loanSnapshot ? { amortizationSummary: loanSnapshot.amortizationSummary } : {}),
         ...(loanSummary ? { loanSummary } : {}),
         ...(depositSummary ? { depositSummary } : {}),

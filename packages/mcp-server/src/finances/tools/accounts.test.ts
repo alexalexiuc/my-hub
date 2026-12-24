@@ -197,6 +197,29 @@ describe('upsertAccountTool', () => {
     expect(payload.name).toBe('New Name');
   });
 
+  it('keeps stored bank details that a partial edit does not mention', async () => {
+    const stored = { id: 3, name: 'Salary', type: 'bank', currency: 'MDL', balance: 0, archived: false };
+    vi.mocked(getAccountById).mockResolvedValue({
+      ...stored,
+      details: { type: 'bank', cardLastFour: '1234', interestRate: 2 },
+    } as never);
+    vi.mocked(updateAccount).mockResolvedValue(stored as never);
+
+    await upsertAccountTool(
+      { ...baseInput, id: 3, details: { type: 'bank', bankName: 'maib', accountNumber: '2250001' } },
+      financesContext,
+    );
+
+    expect(updateAccount).toHaveBeenCalledWith(
+      'user-1',
+      1,
+      3,
+      expect.objectContaining({
+        details: { type: 'bank', cardLastFour: '1234', interestRate: 2, bankName: 'maib', accountNumber: '2250001' },
+      }),
+    );
+  });
+
   it('throws when updating an account that does not exist', async () => {
     vi.mocked(getAccountById).mockResolvedValue(null as never);
 
