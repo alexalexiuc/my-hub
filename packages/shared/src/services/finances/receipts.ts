@@ -288,6 +288,11 @@ export async function addDueReceiptPayments(): Promise<void> {
   }
 }
 
+function readingOf(receipt: FinanceReceipt): Omit<ReceiptInput, 'id'> {
+  const { date, time, total, currency, shop, company, paidInCash, needsReview, details } = receipt;
+  return { date, time, total, currency, shop, company, paidInCash, needsReview, details };
+}
+
 /** Stores one reading. A receipt read again (another part was added) replaces what it wrote to its payment before. */
 async function saveReceipt(
   userId: string,
@@ -309,11 +314,22 @@ async function saveReceipt(
     }
     const [current] = await tx.select().from(financeReceipts).where(eq(financeReceipts.id, id));
     if (!current) return null;
+    // The user only said it is right: the payment stays as it is, with their own edits.
+    if (isDeepStrictEqual({ ...readingOf(current), needsReview: false }, { ...reading, needsReview: false })) {
+      await tx.update(financeReceipts).set(reading).where(eq(financeReceipts.id, id));
+      return null;
+    }
     const own = current.paymentAdded ? current.transactionId : null;
     if (own === null) await unlink(tx, current, current.linkedBy);
     await tx.update(financeReceipts).set(reading).where(eq(financeReceipts.id, id));
-    if (own === null && current.transactionId !== null && current.linkedBy === ReceiptLinkSources.User) {
-      await link(tx, { id, details: reading.details }, current.transactionId, ReceiptLinkSources.User);
+    // The match still holds when only the items changed.
+    const samePurchase = isDeepStrictEqual(
+      [current.date, current.time, current.total, current.currency],
+      [reading.date, reading.time, reading.total, reading.currency],
+    );
+    const keep = current.linkedBy === ReceiptLinkSources.User || samePurchase;
+    if (own === null && current.transactionId !== null && keep) {
+      await link(tx, { id, details: reading.details }, current.transactionId, current.linkedBy);
     }
     return own;
   });
@@ -351,9 +367,7 @@ export async function syncReceipts(userId: string, receipts: ReceiptInput[]): Pr
     const changed = receipts.filter(({ id, ...reading }) => {
       const old = byId.get(id);
       if (!old) return true;
-      const { date, time, total, currency, shop, company, paidInCash, needsReview, details } = old;
-      const before = { date, time, total, currency, shop, company, paidInCash, needsReview, details };
-      return old.userId === userId && !isDeepStrictEqual(before, reading);
+      return old.userId === userId && !isDeepStrictEqual(readingOf(old), reading);
     });
     if (changed.length === 0) return;
     const budget = await getUserActiveBudget(userId);

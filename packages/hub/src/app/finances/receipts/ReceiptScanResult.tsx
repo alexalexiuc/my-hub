@@ -1,9 +1,11 @@
-import { formatReceiptAmount } from './receipt-scan.utils';
+import { Card } from '@/components';
+import { ReceiptCheck } from './ReceiptCheck';
+import { formatReceiptAmount, mergeSameItems } from './receipt-scan.utils';
 import type { FinishedReceiptScan } from './receipt-scan.schema';
 
-type ReceiptScanResultProps = { scan: FinishedReceiptScan };
+type ReceiptScanResultProps = { scan: FinishedReceiptScan; onChanged: (scan: FinishedReceiptScan) => void };
 
-export function ReceiptScanResult({ scan }: ReceiptScanResultProps) {
+export function ReceiptScanResult({ scan, onChanged }: ReceiptScanResultProps) {
   const { receipt } = scan;
   const money = (value: number) => formatReceiptAmount(value, receipt.currency);
 
@@ -27,20 +29,11 @@ export function ReceiptScanResult({ scan }: ReceiptScanResultProps) {
         {scan.source === 'qr' ? 'Numbers confirmed by the tax service' : 'Read from the photo'}
       </div>
 
-      {scan.needsReview && (
-        <div className="rounded-[10px] border border-[var(--amber)] px-3 py-2">
-          <div className="font-semibold">Please check</div>
-          {scan.reasons.map(reason => (
-            <div key={reason} className="text-[var(--muted)]">
-              {reason}
-            </div>
-          ))}
-        </div>
-      )}
+      <ReceiptCheck scan={scan} onChanged={onChanged} />
 
       {receipt.items.length > 0 && (
-        <div className="divide-y divide-[var(--border)] rounded-[10px] border border-[var(--border)] bg-[var(--card2)] px-3">
-          {receipt.items.map((item, i) => (
+        <Card className="divide-y divide-[var(--border)] bg-[var(--card2)] py-0">
+          {mergeSameItems(receipt.items).map((item, i) => (
             <div key={i} className="flex items-start gap-3 py-1.5">
               <div className="min-w-0 flex-1 wrap-break-word">
                 {item.name ?? 'Unnamed item'}
@@ -65,7 +58,7 @@ export function ReceiptScanResult({ scan }: ReceiptScanResultProps) {
               <span className="tabular-nums">{money(receipt.extra_charge)}</span>
             </div>
           )}
-        </div>
+        </Card>
       )}
     </div>
   );

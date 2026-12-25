@@ -17,6 +17,7 @@ export type BottomNavItem = {
 export type BottomNavFab = {
   /** Icon rendered inside the FAB circle — defaults to PlusOutlineIcon */
   icon?: React.ReactNode;
+  /** Not shown; read out by screen readers. */
   label: string;
   onClick: () => void;
 };
@@ -27,6 +28,8 @@ export type BottomNavProps = {
   /** Items shown in the "More" bottom sheet when there are too many to fit in the tab bar */
   moreItems?: BottomNavItem[];
   fab?: BottomNavFab;
+  /** Turns the FAB into a pill of two halves; this is the right one. */
+  secondFab?: BottomNavFab;
   className?: string;
 };
 
@@ -87,6 +90,25 @@ function MoreSheet({ items, onClose }: { items: BottomNavItem[]; onClose: () => 
   );
 }
 
+function FabHalf({ fab, icon, className }: { fab: BottomNavFab; icon: React.ReactNode; className: string }) {
+  return (
+    <button
+      onClick={fab.onClick}
+      aria-label={fab.label}
+      className="relative flex cursor-pointer flex-col items-center border-none bg-transparent pt-1"
+    >
+      <div
+        className={cn(
+          '-mt-5 flex h-11 w-12 items-center justify-center bg-[var(--accent)] text-[var(--on-accent)]',
+          className,
+        )}
+      >
+        {icon}
+      </div>
+    </button>
+  );
+}
+
 /**
  * Fixed bottom tab bar: nav items either side of an optional FAB, plus an optional "More"
  * sheet for the destinations that don't fit.
@@ -98,9 +120,9 @@ function MoreSheet({ items, onClose }: { items: BottomNavItem[]; onClose: () => 
  *
  * Break it and the FAB sits half a cell off centre. Note that moving a single destination into
  * `moreItems` does not change the count: the "More" button takes the cell it vacated, so
- * rebalancing means moving two.
+ * rebalancing means moving two. A pill (`secondFab`) is one wider cell, so the same rule centres it.
  */
-export function BottomNav({ leftItems, rightItems = [], moreItems = [], fab, className }: BottomNavProps) {
+export function BottomNav({ leftItems, rightItems = [], moreItems = [], fab, secondFab, className }: BottomNavProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [showMore, setShowMore] = useState(false);
@@ -138,15 +160,31 @@ export function BottomNav({ leftItems, rightItems = [], moreItems = [], fab, cla
           );
         })}
 
-        {fab && (
+        {fab && secondFab && (
+          <div className="relative mx-1 flex flex-none">
+            {/* One shadow for the whole pill, so neither half darkens the other. */}
+            <div className="absolute inset-x-0 -top-4 h-11 rounded-full shadow-[0_4px_12px_var(--accent-shadow)]" />
+            <FabHalf
+              fab={fab}
+              icon={fab.icon ?? <PlusOutlineIcon className="size-5" />}
+              className="rounded-l-full pl-1"
+            />
+            <FabHalf
+              fab={secondFab}
+              icon={secondFab.icon}
+              className="rounded-r-full border-l border-[color-mix(in_srgb,var(--on-accent)_35%,transparent)] pr-1"
+            />
+          </div>
+        )}
+        {fab && !secondFab && (
           <button
             onClick={fab.onClick}
+            aria-label={fab.label}
             className="flex flex-1 cursor-pointer flex-col items-center border-none bg-transparent pt-1"
           >
             <div className="-mt-5 flex h-11 w-11 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)] shadow-[0_4px_12px_var(--accent-shadow)]">
               {fab.icon ?? <PlusOutlineIcon className="size-5" />}
             </div>
-            <span className="mt-1 text-[9px] text-[var(--subtle)]">{fab.label}</span>
           </button>
         )}
 

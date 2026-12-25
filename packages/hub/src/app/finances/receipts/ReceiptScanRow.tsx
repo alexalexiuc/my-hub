@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils';
 import { SpinnerIcon } from '@/components/icons';
 import { ReceiptScanStatuses } from '@my-hub/shared/constants';
-import { describeScan, formatReceiptAmount } from './receipt-scan.utils';
+import { describeScan, formatReceiptAmount, photoVersion } from './receipt-scan.utils';
 import type { FinishedReceiptScan, RecentReceiptScan } from './receipt-scan.schema';
 
 type ReceiptScanRowProps = {
@@ -9,21 +9,26 @@ type ReceiptScanRowProps = {
   onOpen: (scan: FinishedReceiptScan) => void;
   /** Shows a small picture of the receipt. */
   picture?: boolean;
+  /** Without it a receipt that could not be read does not open. */
+  onOpenFailed?: (scan: RecentReceiptScan) => void;
 };
 
-export function ReceiptScanRow({ scan, onOpen, picture = false }: ReceiptScanRowProps) {
+export function ReceiptScanRow({ scan, onOpen, picture = false, onOpenFailed }: ReceiptScanRowProps) {
   const done = scan.status === ReceiptScanStatuses.Done ? scan : null;
+  let open: (() => void) | undefined;
+  if (done) open = () => onOpen(done);
+  else if (scan.status === ReceiptScanStatuses.Failed && onOpenFailed) open = () => onOpenFailed(scan);
   return (
     <button
       type="button"
-      disabled={!done}
-      onClick={() => done && onOpen(done)}
-      className="flex w-full items-center gap-3 px-3 py-2 text-left text-[13px] text-[var(--text)] enabled:cursor-pointer"
+      disabled={!open}
+      onClick={open}
+      className="flex w-full items-center gap-3 py-2 text-left text-[13px] text-[var(--text)] enabled:cursor-pointer"
     >
       {picture && (
         // eslint-disable-next-line @next/next/no-img-element -- a private per-user photo
         <img
-          src={`/api/finances/receipts/${scan.id}/thumb`}
+          src={`/api/finances/receipts/${scan.id}/thumb${photoVersion(scan)}`}
           alt=""
           loading="lazy"
           className="h-12 w-9 shrink-0 rounded-[6px] bg-[var(--border)] object-cover"

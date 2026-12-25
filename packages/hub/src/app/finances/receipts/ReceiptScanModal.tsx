@@ -5,31 +5,20 @@ import { toast } from 'sonner';
 import { apiFetch } from '@/lib/utils';
 import { Button, Modal } from '@/components';
 import { SpinnerIcon } from '@/components/icons';
-import { RECEIPT_MAX_PHOTOS, RECEIPT_PHOTO_MAX_BYTES, ReceiptScanStatuses } from '@my-hub/shared/constants';
+import { RECEIPT_MAX_PHOTOS, ReceiptScanStatuses } from '@my-hub/shared/constants';
 import { ReceiptPayment } from './ReceiptPayment';
 import { ReceiptPhotos, receiptPhotoUrls } from './ReceiptPhotos';
 import { ReceiptScanResult } from './ReceiptScanResult';
 import { RecentReceiptScans } from './RecentReceiptScans';
 import { RECEIPT_SCANNED_EVENT } from './receiptScanEvents';
+import { photoErrorMessage, sendReceiptPhoto } from './sendReceiptPhoto';
 import type { FinishedReceiptScan, ReceiptScan } from './receipt-scan.schema';
 
 const POLL_MS = 2000;
 const GIVE_UP_MS = 120_000;
-const LATER = 'Receipt saved and approved by default. You can review it later under Scan receipt.';
+const LATER = 'Receipt saved and approved by default. You can review it later under Receipts.';
 const API = '/api/finances/receipts';
 const HISTORY_PATH = '/finances/receipts';
-
-const messageOf = (err: unknown) => (err instanceof Error ? err.message : 'The photo could not be sent.');
-
-/** Returns the scan's id. */
-async function send(url: string, file: File): Promise<string> {
-  if (file.size > RECEIPT_PHOTO_MAX_BYTES) throw new Error('The photo is too large.');
-  const body = new FormData();
-  body.append('photo', file);
-  const { id } = await apiFetch<{ id: string }>(url, { method: 'POST', body, silentToast: true });
-  window.dispatchEvent(new Event(RECEIPT_SCANNED_EVENT));
-  return id;
-}
 
 type ReceiptScanModalProps = { onClose: () => void };
 
@@ -107,9 +96,9 @@ export function ReceiptScanModal({ onClose }: ReceiptScanModalProps) {
     for (const [i, file] of files.entries()) {
       if (!closed.current) setState({ step: 'uploading', n: i + 1, of: files.length });
       try {
-        ids.push(await send(API, file));
+        ids.push(await sendReceiptPhoto(API, file));
       } catch (err) {
-        errors.push(messageOf(err));
+        errors.push(photoErrorMessage(err));
       }
     }
     const problem =
@@ -131,11 +120,11 @@ export function ReceiptScanModal({ onClose }: ReceiptScanModalProps) {
     setPreview(URL.createObjectURL(file));
     setState({ step: 'uploading', n: 1, of: 1 });
     try {
-      await send(`${API}/${current.id}/parts`, file);
+      await sendReceiptPhoto(`${API}/${current.id}/parts`, file);
       if (closed.current) toast.success(LATER);
       else setState({ step: 'reading', id: current.id, photos: current.photos + 1 });
     } catch (err) {
-      const message = `This part was not added: ${messageOf(err)}`;
+      const message = `This part was not added: ${photoErrorMessage(err)}`;
       if (closed.current) toast.error(message);
       else setState({ step: 'error', message });
     }
@@ -155,6 +144,11 @@ export function ReceiptScanModal({ onClose }: ReceiptScanModalProps) {
   function openRecent(scan: FinishedReceiptScan) {
     setPreview(null);
     setState({ step: 'done', scan });
+  }
+
+  function showChange(scan: FinishedReceiptScan) {
+    setState({ step: 'done', scan });
+    window.dispatchEvent(new Event(RECEIPT_SCANNED_EVENT)); // a list behind this window
   }
 
   const uploading = state.step === 'uploading';
@@ -229,15 +223,8 @@ export function ReceiptScanModal({ onClose }: ReceiptScanModalProps) {
         )}
         {state.step === 'done' && (
           <>
-            <ReceiptScanResult scan={state.scan} />
-            <ReceiptPayment
-              key={state.scan.id}
-              scan={state.scan}
-              onChanged={scan => {
-                setState({ step: 'done', scan });
-                window.dispatchEvent(new Event(RECEIPT_SCANNED_EVENT)); // a list behind this window
-              }}
-            />
+            <ReceiptScanResult scan={state.scan} onChanged={showChange} />
+            <ReceiptPayment key={state.scan.id} scan={state.scan} onChanged={showChange} />
           </>
         )}
 

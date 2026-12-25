@@ -1,5 +1,6 @@
 import { isIsoDateStr, omitUndefined } from '@my-hub/shared/utils';
 import type { ReceiptInput } from '@my-hub/shared/services';
+import { mergeSameItems } from './receipt-scan.utils';
 import type { FinishedReceiptScan } from './receipt-scan.schema';
 
 const cents = (value: number) => Math.round(value * 100) / 100;
@@ -10,7 +11,7 @@ const sum = (values: (number | null)[]) =>
 
 /** A scan as Finances stores it. The date, time and currency were read from a photo, so nonsense becomes null. */
 export function toReceiptInput({ id, receipt, needsReview }: FinishedReceiptScan): ReceiptInput {
-  const items = receipt.items.map(item => ({
+  const items = mergeSameItems(receipt.items).map(item => ({
     name: item.name?.trim() || 'Unnamed item',
     ...omitUndefined({
       quantity: positive(item.qty),

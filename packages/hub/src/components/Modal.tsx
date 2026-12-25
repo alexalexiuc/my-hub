@@ -195,7 +195,8 @@ export function Modal({
           <div
             className={cn(
               'modal-card relative flex-1 bg-[var(--card)]',
-              scrollable ? 'overflow-y-auto p-4' : 'flex flex-col',
+              // Cards inside bleed by exactly this padding on phones.
+              scrollable ? 'overflow-y-auto p-4 [--page-gutter:1rem]' : 'flex flex-col',
               'md:flex-none md:w-full md:max-h-[90vh] md:overflow-y-auto md:rounded-[14px] md:border md:border-[var(--border)] md:p-5',
               className,
             )}

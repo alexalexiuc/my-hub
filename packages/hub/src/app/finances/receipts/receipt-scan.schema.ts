@@ -42,7 +42,12 @@ const receiptPaymentSchema = z.object({
 });
 
 /** `photos`: more than one for a long receipt taken in parts. */
-const scanBase = { id: z.uuid(), photos: z.number().int().positive() };
+const scanBase = {
+  id: z.uuid(),
+  photos: z.number().int().positive(),
+  /** Changes when the photo is retaken. */
+  photo: z.string().optional(),
+};
 
 export const receiptScanSchema = z.discriminatedUnion('status', [
   z.object({ ...scanBase, status: z.literal(ReceiptScanStatuses.Reading) }),
@@ -71,6 +76,7 @@ export const recentReceiptScansSchema = z.object({
 });
 
 export type ScannedReceipt = z.infer<typeof scannedReceiptSchema>;
+export type ReceiptItem = z.infer<typeof receiptItemSchema>;
 export type ReceiptScan = z.infer<typeof receiptScanSchema>;
 export type RecentReceiptScans = z.infer<typeof recentReceiptScansSchema>;
 export type RecentReceiptScan = RecentReceiptScans['scans'][number];

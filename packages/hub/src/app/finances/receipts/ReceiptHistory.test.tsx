@@ -76,6 +76,44 @@ describe('ReceiptHistory', () => {
     expect(within(screen.getByRole('dialog')).getByAltText('Your receipt')).toBeTruthy();
   });
 
+  it('retakes an older receipt and shows it as being read until it is done', async () => {
+    pages(
+      { scans: [done(3, 'C')], more: true },
+      { scans: [{ ...reading(1), status: 'failed' }], more: false },
+      { id: 'r1' },
+      { scans: [done(3, 'C')], more: true },
+      { scans: [done(3, 'C')], more: true },
+      done(1, 'New photo'),
+    );
+    render(<ReceiptHistory />);
+    await tick();
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    await tick();
+    fireEvent.click(screen.getByRole('button', { name: /Could not be read/ }));
+    expect(screen.getByRole('button', { name: 'Retake photo' })).toBeTruthy();
+    const photo = new File(['x'], 'r.jpg', { type: 'image/jpeg' });
+    fireEvent.change(screen.getByLabelText('Take a new photo of the receipt'), { target: { files: [photo] } });
+    await tick();
+    expect(vi.mocked(apiFetch).mock.calls[2]?.[0]).toBe('/api/finances/receipts/r1/retake');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(within(screen.getByRole('region', { name: 'Being read' })).getAllByText('Reading…')).toHaveLength(1);
+    await tick(5000);
+    expect(screen.queryByRole('region', { name: 'Being read' })).toBeNull();
+    expect(screen.getByText('New photo')).toBeTruthy();
+  });
+
+  it('marks a doubtful receipt as checked', async () => {
+    pages({ scans: [{ ...done(1, 'Linella'), needsReview: true, reasons: ['odd'] }], more: false }, done(1, 'Linella'));
+    render(<ReceiptHistory />);
+    await tick();
+    fireEvent.click(screen.getByRole('button', { name: /Worth a look/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Looks right' }));
+    await tick();
+    expect(vi.mocked(apiFetch).mock.calls[1]?.[0]).toBe('/api/finances/receipts/r1/checked');
+    expect(screen.queryByText('Please check')).toBeNull();
+    expect(screen.queryByText(/Worth a look/)).toBeNull();
+  });
+
   it('says when the list could not be loaded', async () => {
     vi.mocked(apiFetch).mockRejectedValueOnce(new Error('down'));
     render(<ReceiptHistory />);

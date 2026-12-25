@@ -1,11 +1,16 @@
+import { photoVersion } from './receipt-scan.utils';
+
 type ReceiptPhotosProps = {
   urls: string[];
   /** Shown when the only photo does not load. */
   fallback?: string | null;
 };
 
-export const receiptPhotoUrls = (scan: { id: string; photos: number }) =>
-  Array.from({ length: scan.photos }, (_, i) => `/api/finances/receipts/${scan.id}/photo/${i + 1}`);
+export const receiptPhotoUrls = (scan: { id: string; photos: number; photo?: string }) =>
+  Array.from(
+    { length: scan.photos },
+    (_, i) => `/api/finances/receipts/${scan.id}/photo/${i + 1}${photoVersion(scan)}`,
+  );
 
 /** A receipt's photos side by side: several for a long receipt. */
 export function ReceiptPhotos({ urls, fallback }: ReceiptPhotosProps) {

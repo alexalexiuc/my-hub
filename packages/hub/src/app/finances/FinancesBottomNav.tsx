@@ -3,9 +3,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/utils';
 import { BottomNav } from '@/components';
+import { CameraOutlineIcon } from '@/components/icons';
 import type { BottomNavItem } from '@/components';
 import { TransactionModal } from './transactions/TransactionModal';
 import { transactionEvents } from './transactions/transactionEvents';
+import { ReceiptScanModal } from './receipts/ReceiptScanModal';
 import { useReceiptScanEnabled } from './receipts/useReceiptScanEnabled';
 import type { BudgetDetailResponse } from '@/app/api/finances/budget/route';
 
@@ -39,6 +41,7 @@ type FinancesBottomNavProps = {
 export function FinancesBottomNav({ className }: FinancesBottomNavProps) {
   const canScan = useReceiptScanEnabled();
   const [showAddTx, setShowAddTx] = useState(false);
+  const [showScan, setShowScan] = useState(false);
   const [hasBudget, setHasBudget] = useState<boolean | null>(null);
 
   const fetchBudget = useCallback(() => {
@@ -66,11 +69,17 @@ export function FinancesBottomNav({ className }: FinancesBottomNavProps) {
           }}
         />
       )}
+      {showScan && <ReceiptScanModal onClose={() => setShowScan(false)} />}
       <BottomNav
         leftItems={LEFT_ITEMS}
         rightItems={RIGHT_ITEMS}
         moreItems={MORE_ITEMS.filter(item => item.id !== 'receipts' || canScan)}
         fab={{ label: 'Add', onClick: () => setShowAddTx(true) }}
+        secondFab={
+          canScan
+            ? { label: 'Scan', icon: <CameraOutlineIcon className="size-5" />, onClick: () => setShowScan(true) }
+            : undefined
+        }
         className={className}
       />
     </>
