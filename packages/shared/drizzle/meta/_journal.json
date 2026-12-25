@@ -302,6 +302,13 @@
       "when": 1798183739446,
       "tag": "0042_clammy_husk",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798189267623,
+      "tag": "0043_sad_mentallo",
+      "breakpoints": true
     }
   ]
 }

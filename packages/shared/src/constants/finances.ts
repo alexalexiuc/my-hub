@@ -354,3 +354,13 @@ export const ReceiptScanStatuses = {
   Failed: 'failed',
 } as const;
 export type ReceiptScanStatus = (typeof ReceiptScanStatuses)[keyof typeof ReceiptScanStatuses];
+
+/** Who decided which payment a scanned receipt belongs to. */
+export const ReceiptLinkSources = {
+  Auto: 'auto',
+  User: 'user',
+} as const;
+export type ReceiptLinkSource = (typeof ReceiptLinkSources)[keyof typeof ReceiptLinkSources];
+
+/** A receipt and a payment of the same amount are the same purchase only when their times are at most this far apart. */
+export const RECEIPT_MATCH_MAX_MINUTES = 30;

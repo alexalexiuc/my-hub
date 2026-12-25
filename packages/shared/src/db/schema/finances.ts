@@ -28,8 +28,9 @@ import type {
   PortfolioNoteKind,
   TickerPriceSource,
   ExchangeRateProvider,
+  ReceiptLinkSource,
 } from '../../constants/finances';
-import type { TransactionDetails } from '../../types/transaction-details';
+import type { ReceiptFields, TransactionDetails } from '../../types/transaction-details';
 import type { AccountDetails } from '../../types/account-details';
 
 // ─── Budget (household) ───────────────────────────────────────────────────
@@ -320,6 +321,42 @@ export const financeTransactions = pgTable(
     index('idx_finance_txns_is_correction')
       .on(table.isCorrection)
       .where(sql`${table.isCorrection} IS TRUE`),
+  ],
+);
+
+// ─── Scanned receipts ─────────────────────────────────────────────────────
+// What the receipt reader read, kept here so it can be matched to its payment whichever of the two comes first.
+// The photos stay with the reader.
+
+export const financeReceipts = pgTable(
+  'finance_receipts',
+  {
+    /** The reader's scan id. */
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    budgetId: integer('budget_id')
+      .notNull()
+      .references(() => financeBudgets.id, { onDelete: 'cascade' }),
+    date: date('date'), // YYYY-MM-DD as printed
+    time: text('time'), // HH:MM as printed
+    total: numericCasted('total', { precision: 18, scale: 4 }),
+    currency: text('currency'),
+    /** What is added to the payment. */
+    details: jsonb('details').$type<ReceiptFields>().notNull(),
+    transactionId: integer('transaction_id').references(() => financeTransactions.id, { onDelete: 'set null' }),
+    /** 'user' without a transaction: the user removed the link, so it is never matched automatically again. */
+    linkedBy: text('linked_by').$type<ReceiptLinkSource>(),
+    /** Whether `details` were written to the payment, which then had no items of its own. */
+    itemsAdded: boolean('items_added').notNull().default(false),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  table => [
+    uniqueIndex('uq_finance_receipts_transaction').on(table.transactionId),
+    index('idx_finance_receipts_user').on(table.userId),
+    index('idx_finance_receipts_budget_date').on(table.budgetId, table.date),
   ],
 );
 

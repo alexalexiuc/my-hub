@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils';
 import { SpinnerIcon } from '@/components/icons';
 import { ReceiptScanStatuses } from '@my-hub/shared/constants';
-import { formatReceiptAmount } from './receipt-scan.utils';
+import { describeScan, formatReceiptAmount } from './receipt-scan.utils';
 import type { FinishedReceiptScan, RecentReceiptScan } from './receipt-scan.schema';
 
 type ReceiptScanRowProps = {
@@ -47,7 +47,7 @@ export function ReceiptScanRow({ scan, onOpen, picture = false }: ReceiptScanRow
             </>
           )}
           {scan.status === ReceiptScanStatuses.Failed && 'Could not be read'}
-          {done && (done.needsReview ? 'Approved, worth a look' : 'Approved')}
+          {done && <span className="truncate">{describeScan(done)}</span>}
         </span>
       </span>
       <span className="shrink-0 text-right">

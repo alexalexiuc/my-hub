@@ -79,6 +79,7 @@ export type {
   TransactionDetails,
   ManualTransactionDetails,
   ReceiptTransactionDetails,
+  ReceiptFields,
   ReceiptLineItem,
   BaseTransactionDetails,
   DepositInterestTransactionDetails,
@@ -97,6 +98,7 @@ import type {
   financeLabels,
   financeImportBatches,
   financeTransactions,
+  financeReceipts,
   financeCurrencyRates,
   financeNetWorthSnapshots,
   financeMonthlyPlans,
@@ -140,6 +142,7 @@ export type FinanceImportBatch = InferSelectModel<typeof financeImportBatches>;
 export type NewFinanceImportBatch = InferInsertModel<typeof financeImportBatches>;
 export type FinanceTransaction = InferSelectModel<typeof financeTransactions>;
 export type NewFinanceTransaction = InferInsertModel<typeof financeTransactions>;
+export type FinanceReceipt = InferSelectModel<typeof financeReceipts>;
 export type FinanceCurrencyRate = InferSelectModel<typeof financeCurrencyRates>;
 export type NewFinanceCurrencyRate = InferInsertModel<typeof financeCurrencyRates>;
 export type FinanceNetWorthSnapshot = InferSelectModel<typeof financeNetWorthSnapshots>;

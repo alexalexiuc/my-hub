@@ -62,6 +62,12 @@ export interface ReceiptTransactionDetails extends TransactionDetails {
   items?: ReceiptLineItem[];
 }
 
+/** The part of a receipt's details that comes from the receipt itself. */
+export type ReceiptFields = Pick<
+  ReceiptTransactionDetails,
+  'payeeAddress' | 'receiptNumber' | 'taxAmount' | 'discountAmount'
+> & { items: ReceiptLineItem[] };
+
 export interface ReceiptLineItem {
   name: string;
   quantity?: number;

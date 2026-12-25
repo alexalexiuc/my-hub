@@ -3,6 +3,7 @@ export * from './accounts';
 export * from './categories';
 export * from './transactions';
 export * from './refunds';
+export * from './receipts';
 export * from './transaction-money';
 export * from './payees';
 export * from './exchangeRates';

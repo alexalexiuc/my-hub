@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Button, Modal } from '@/components';
 import { ReceiptScanStatuses } from '@my-hub/shared/constants';
+import { ReceiptPayment } from './ReceiptPayment';
 import { ReceiptPhotos, receiptPhotoUrls } from './ReceiptPhotos';
 import { ReceiptScanResult } from './ReceiptScanResult';
 import { ReceiptScanRow } from './ReceiptScanRow';
@@ -11,7 +12,7 @@ import type { FinishedReceiptScan, RecentReceiptScan } from './receipt-scan.sche
 
 /** Every receipt the user has scanned, with the ones still being read on top. */
 export function ReceiptHistory() {
-  const { scans, more, failed, loadingMore, loadMore } = useReceiptScans();
+  const { scans, more, failed, loadingMore, loadMore, update } = useReceiptScans();
   const [open, setOpen] = useState<FinishedReceiptScan | null>(null);
 
   if (!scans) {
@@ -57,6 +58,14 @@ export function ReceiptHistory() {
           <div className="flex flex-col gap-4">
             <ReceiptPhotos urls={receiptPhotoUrls(open)} />
             <ReceiptScanResult scan={open} />
+            <ReceiptPayment
+              key={open.id}
+              scan={open}
+              onChanged={scan => {
+                setOpen(scan);
+                update(scan);
+              }}
+            />
           </div>
         </Modal>
       )}

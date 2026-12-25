@@ -28,6 +28,17 @@ export const scannedReceiptSchema = z.object({
   total: number,
   currency: text,
   payment_method: text,
+  receipt_no: text.optional(),
+  vat: z.array(z.object({ amount: number })).optional(),
+});
+
+/** The payment in Finances this receipt belongs to. */
+const receiptPaymentSchema = z.object({
+  id: z.number().int(),
+  date: z.string(),
+  amount: z.number(),
+  currency: z.string(),
+  name: text,
 });
 
 /** `photos`: more than one for a long receipt taken in parts. */
@@ -44,6 +55,8 @@ export const receiptScanSchema = z.discriminatedUnion('status', [
     needsReview: z.boolean(),
     reasons: z.array(z.string()),
     receipt: scannedReceiptSchema,
+    /** Added by the Hub, not by the reader. */
+    payment: receiptPaymentSchema.nullable().optional(),
   }),
 ]);
 
@@ -58,3 +71,4 @@ export type ReceiptScan = z.infer<typeof receiptScanSchema>;
 export type RecentReceiptScans = z.infer<typeof recentReceiptScansSchema>;
 export type RecentReceiptScan = RecentReceiptScans['scans'][number];
 export type FinishedReceiptScan = Extract<ReceiptScan, { status: 'done' }>;
+export type LinkedPayment = z.infer<typeof receiptPaymentSchema>;

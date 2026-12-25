@@ -3,7 +3,7 @@ import { apiFetch } from '@/lib/utils';
 import { ReceiptScanStatuses } from '@my-hub/shared/constants';
 import { mergeScans } from './receipt-scan.utils';
 import { RECEIPT_SCANNED_EVENT } from './receiptScanEvents';
-import type { RecentReceiptScan, RecentReceiptScans } from './receipt-scan.schema';
+import type { FinishedReceiptScan, RecentReceiptScan, RecentReceiptScans } from './receipt-scan.schema';
 
 const REFRESH_MS = 5000;
 const URL = '/api/finances/receipts/recent';
@@ -57,5 +57,14 @@ export function useReceiptScans() {
     }
   }, [before]);
 
-  return { scans, more, failed, loadingMore, loadMore };
+  /** Shows a change the user made to one scan. */
+  const update = useCallback(
+    (changed: FinishedReceiptScan) =>
+      setScans(
+        old => old?.map(scan => (scan.id === changed.id ? { ...changed, scannedAt: scan.scannedAt } : scan)) ?? old,
+      ),
+    [],
+  );
+
+  return { scans, more, failed, loadingMore, loadMore, update };
 }

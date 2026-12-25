@@ -13,6 +13,7 @@ vi.mock('./budgets.js', () => ({
   getBudgetDefaultCurrency: vi.fn().mockResolvedValue('USD'),
 }));
 vi.mock('./exchangeRates.js', () => ({ getExchangeRate: vi.fn(), getExchangeRateQuote: vi.fn() }));
+vi.mock('./receipts.js', () => ({ matchReceipts: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('./monthly-plans.js', () => ({
   syncTransactionWithPlan: vi.fn().mockResolvedValue(undefined),
 }));

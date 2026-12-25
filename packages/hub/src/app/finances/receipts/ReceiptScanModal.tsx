@@ -6,6 +6,7 @@ import { apiFetch } from '@/lib/utils';
 import { Button, Modal } from '@/components';
 import { SpinnerIcon } from '@/components/icons';
 import { RECEIPT_MAX_PHOTOS, RECEIPT_PHOTO_MAX_BYTES, ReceiptScanStatuses } from '@my-hub/shared/constants';
+import { ReceiptPayment } from './ReceiptPayment';
 import { ReceiptPhotos, receiptPhotoUrls } from './ReceiptPhotos';
 import { ReceiptScanResult } from './ReceiptScanResult';
 import { RecentReceiptScans } from './RecentReceiptScans';
@@ -226,7 +227,19 @@ export function ReceiptScanModal({ onClose }: ReceiptScanModalProps) {
             later.
           </div>
         )}
-        {state.step === 'done' && <ReceiptScanResult scan={state.scan} />}
+        {state.step === 'done' && (
+          <>
+            <ReceiptScanResult scan={state.scan} />
+            <ReceiptPayment
+              key={state.scan.id}
+              scan={state.scan}
+              onChanged={scan => {
+                setState({ step: 'done', scan });
+                window.dispatchEvent(new Event(RECEIPT_SCANNED_EVENT)); // a list behind this window
+              }}
+            />
+          </>
+        )}
 
         {finished && (
           <Button variant="accent" onClick={close} className="w-full">
