@@ -57,6 +57,10 @@ export const receiptScanSchema = z.discriminatedUnion('status', [
     receipt: scannedReceiptSchema,
     /** Added by the Hub, not by the reader. */
     payment: receiptPaymentSchema.nullable().optional(),
+    /** The payment was made from this receipt. */
+    paymentAdded: z.boolean().optional(),
+    /** No payment yet; one is added by itself if the bank doesn't report it. */
+    waiting: z.boolean().optional(),
   }),
 ]);
 

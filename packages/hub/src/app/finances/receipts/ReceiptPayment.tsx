@@ -3,17 +3,20 @@
 import { useState } from 'react';
 import { formatMoney } from '@my-hub/shared/utils';
 import { apiFetch } from '@/lib/utils';
-import { Button } from '@/components';
+import { Button, Select } from '@/components';
 import type { FinishedReceiptScan, LinkedPayment } from './receipt-scan.schema';
+
+type Options = { payments: LinkedPayment[]; accounts: { id: number; name: string }[]; accountId: number | null };
 
 type ReceiptPaymentProps = { scan: FinishedReceiptScan; onChanged: (scan: FinishedReceiptScan) => void };
 
-/** The payment this receipt was added to, and choosing another one. */
+/** The payment this receipt was added to, and choosing another one or adding a new one. */
 export function ReceiptPayment({ scan, onChanged }: ReceiptPaymentProps) {
-  const [options, setOptions] = useState<LinkedPayment[] | null>(null);
+  const [options, setOptions] = useState<Options | null>(null);
+  const [accountId, setAccountId] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const url = `/api/finances/receipts/${scan.id}/payment`;
-  const { payment } = scan;
+  const { payment, paymentAdded, waiting } = scan;
 
   // Not known: matching failed, or this Hub's answer came without it.
   if (payment === undefined) return null;
@@ -28,12 +31,17 @@ export function ReceiptPayment({ scan, onChanged }: ReceiptPaymentProps) {
       setBusy(false);
     }
   }
-  const choose = () => run(async () => setOptions((await apiFetch<{ payments: LinkedPayment[] }>(url)).payments));
-  const save = (transactionId: number | null) =>
+  const choose = () =>
     run(async () => {
-      const res = await apiFetch<{ payment: LinkedPayment | null }>(url, { method: 'PUT', body: { transactionId } });
+      const loaded = await apiFetch<Options>(url);
+      setOptions(loaded);
+      setAccountId(loaded.accountId);
+    });
+  const save = (method: 'PUT' | 'POST', body: { transactionId: number | null } | { accountId: number }) =>
+    run(async () => {
+      const res = await apiFetch<{ payment: LinkedPayment | null }>(url, { method, body });
       setOptions(null);
-      onChanged({ ...scan, payment: res.payment });
+      onChanged({ ...scan, payment: res.payment, paymentAdded: method === 'POST', waiting: false });
     });
 
   const describe = (p: LinkedPayment) => (
@@ -48,28 +56,59 @@ export function ReceiptPayment({ scan, onChanged }: ReceiptPaymentProps) {
 
   return (
     <section aria-label="Payment" className="flex flex-col gap-1.5 text-[13px] text-[var(--text)]">
-      <h3 className="text-xs font-semibold text-[var(--muted)]">{payment ? 'Added to this payment' : 'Payment'}</h3>
+      <h3 className="text-xs font-semibold text-[var(--muted)]">
+        {!payment ? 'Payment' : paymentAdded ? 'Added as a new payment' : 'Added to this payment'}
+      </h3>
       {payment ? (
         <div className="flex rounded-[10px] border border-[var(--border)] bg-[var(--card2)] px-3 py-2">
           {describe(payment)}
         </div>
       ) : (
-        <div className="text-[var(--muted)]">This receipt is not added to a payment.</div>
+        <div className="text-[var(--muted)]">
+          {waiting
+            ? 'Waiting for the bank’s message. If none comes within an hour, a payment is added from this receipt.'
+            : 'This receipt has no payment yet.'}
+        </div>
       )}
       {options ? (
         <>
-          <h3 className="mt-1.5 text-xs font-semibold text-[var(--muted)]">Choose the payment</h3>
-          {options.length === 0 && (
+          {!payment && (
+            <>
+              <h3 className="mt-1.5 text-xs font-semibold text-[var(--muted)]">Add a new payment</h3>
+              <div className="flex gap-2">
+                <Select
+                  aria-label="Account"
+                  className="min-w-0 flex-1"
+                  value={accountId ?? ''}
+                  onChange={event => setAccountId(Number(event.target.value) || null)}
+                  options={options.accounts.map(account => ({ value: account.id, label: account.name }))}
+                >
+                  <option value="">Choose the account</option>
+                </Select>
+                <Button
+                  variant="accent"
+                  disabled={busy || accountId === null}
+                  onClick={() => accountId !== null && save('POST', { accountId })}
+                >
+                  Add
+                </Button>
+              </div>
+            </>
+          )}
+          <h3 className="mt-1.5 text-xs font-semibold text-[var(--muted)]">
+            {payment ? 'Choose another payment' : 'Or choose one that is already there'}
+          </h3>
+          {options.payments.length === 0 && (
             <div className="text-[var(--muted)]">No payments without a receipt around this date.</div>
           )}
-          {options.length > 0 && (
+          {options.payments.length > 0 && (
             <div className="divide-y divide-[var(--border)] rounded-[10px] border border-[var(--border)] bg-[var(--card2)]">
-              {options.map(option => (
+              {options.payments.map(option => (
                 <button
                   key={option.id}
                   type="button"
                   disabled={busy}
-                  onClick={() => save(option.id)}
+                  onClick={() => save('PUT', { transactionId: option.id })}
                   className="flex w-full cursor-pointer px-3 py-2 text-left disabled:opacity-50"
                 >
                   {describe(option)}
@@ -84,11 +123,11 @@ export function ReceiptPayment({ scan, onChanged }: ReceiptPaymentProps) {
       ) : (
         <div className="flex gap-2">
           <Button variant="neutral" size="sm" onClick={choose} disabled={busy}>
-            {payment ? 'Change' : 'Choose payment'}
+            {payment ? 'Change' : 'Add or choose payment'}
           </Button>
           {payment && (
-            <Button variant="ghost" size="sm" onClick={() => save(null)} disabled={busy}>
-              Remove
+            <Button variant="ghost" size="sm" onClick={() => save('PUT', { transactionId: null })} disabled={busy}>
+              {paymentAdded ? 'Delete payment' : 'Remove'}
             </Button>
           )}
         </div>

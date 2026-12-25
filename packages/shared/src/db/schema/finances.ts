@@ -61,6 +61,13 @@ export const financeBudgetMembers = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     joinedAt: timestamp('joined_at').notNull().defaultNow(),
     isActive: boolean('is_active').notNull().default(false),
+    /** Where this member's scanned receipts are added when there is no payment yet; the last account they chose. */
+    receiptCardAccountId: integer('receipt_card_account_id').references((): AnyPgColumn => financeAccounts.id, {
+      onDelete: 'set null',
+    }),
+    receiptCashAccountId: integer('receipt_cash_account_id').references((): AnyPgColumn => financeAccounts.id, {
+      onDelete: 'set null',
+    }),
   },
   table => [
     primaryKey({ columns: [table.budgetId, table.userId] }),
@@ -343,6 +350,11 @@ export const financeReceipts = pgTable(
     time: text('time'), // HH:MM as printed
     total: numericCasted('total', { precision: 18, scale: 4 }),
     currency: text('currency'),
+    shop: text('shop'),
+    company: text('company'),
+    paidInCash: boolean('paid_in_cash').notNull(),
+    /** The reading has something doubtful in it. */
+    needsReview: boolean('needs_review').notNull(),
     /** What is added to the payment. */
     details: jsonb('details').$type<ReceiptFields>().notNull(),
     transactionId: integer('transaction_id').references(() => financeTransactions.id, { onDelete: 'set null' }),
@@ -350,6 +362,8 @@ export const financeReceipts = pgTable(
     linkedBy: text('linked_by').$type<ReceiptLinkSource>(),
     /** Whether `details` were written to the payment, which then had no items of its own. */
     itemsAdded: boolean('items_added').notNull().default(false),
+    /** The payment was made from this receipt. Stays true when the user deletes that payment, so it isn't made again. */
+    paymentAdded: boolean('payment_added').notNull().default(false),
     createdAt: timestamp('created_at').notNull().defaultNow(),
     updatedAt: timestamp('updated_at').notNull().defaultNow(),
   },

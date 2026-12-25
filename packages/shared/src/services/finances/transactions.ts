@@ -29,7 +29,7 @@ import { users } from '../../db/schema/users';
 import { logger, omitUndefined } from '../../utils';
 import { getBudgetDefaultCurrency, hasAccessToBudget } from './budgets';
 import { syncTransactionWithPlan } from './monthly-plans';
-import { matchReceipts } from './receipts';
+import { matchReceipts, type ReplacedPayment } from './receipt-links';
 import { resolveTransactionMoney, round4, transferToAmount, withConversion } from './transaction-money';
 import {
   assertNoRefundsLinked,
@@ -456,9 +456,11 @@ export async function addTransaction(
     logger.error('Error syncing plan items after transaction insert:', err);
   });
   if (result.type === TransactionTypes.Expense && !result.isCorrection) {
-    matchReceipts(budgetId, result.date).catch(err => {
-      logger.error('Error matching receipts after transaction insert:', err);
-    });
+    matchReceipts(budgetId, result.date)
+      .then(replaced => deleteReplacedPayments(budgetId, replaced))
+      .catch(err => {
+        logger.error('Error matching receipts after transaction insert:', err);
+      });
   }
   return result;
 }
@@ -985,4 +987,9 @@ export async function deleteTransaction(
   });
 
   return { accountBalanceAfter: result.accountBalanceAfter };
+}
+
+/** Deletes payments made from a receipt whose real entry has arrived (see matchReceipts). */
+export async function deleteReplacedPayments(budgetId: number, replaced: ReplacedPayment[]): Promise<void> {
+  for (const { userId, transactionId } of replaced) await deleteTransaction(userId, budgetId, transactionId);
 }

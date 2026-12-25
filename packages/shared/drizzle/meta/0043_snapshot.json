@@ -1,5 +1,5 @@
 {
-  "id": "8bb2432e-8bbe-4237-bace-638bd9945afb",
+  "id": "0964e878-64e5-405c-8430-ada7cff21a3f",
   "prevId": "886bcb26-ee07-4218-ad23-5be1c1761d6c",
   "version": "7",
   "dialect": "postgresql",
@@ -3526,6 +3526,18 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "receipt_card_account_id": {
+          "name": "receipt_card_account_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "receipt_cash_account_id": {
+          "name": "receipt_cash_account_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -3585,6 +3597,32 @@
             "id"
           ],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "finance_budget_members_receipt_card_account_id_finance_accounts_id_fk": {
+          "name": "finance_budget_members_receipt_card_account_id_finance_accounts_id_fk",
+          "tableFrom": "finance_budget_members",
+          "tableTo": "finance_accounts",
+          "columnsFrom": [
+            "receipt_card_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "finance_budget_members_receipt_cash_account_id_finance_accounts_id_fk": {
+          "name": "finance_budget_members_receipt_cash_account_id_finance_accounts_id_fk",
+          "tableFrom": "finance_budget_members",
+          "tableTo": "finance_accounts",
+          "columnsFrom": [
+            "receipt_cash_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -5347,6 +5385,30 @@
           "primaryKey": false,
           "notNull": false
         },
+        "shop": {
+          "name": "shop",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "company": {
+          "name": "company",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "paid_in_cash": {
+          "name": "paid_in_cash",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "needs_review": {
+          "name": "needs_review",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
         "details": {
           "name": "details",
           "type": "jsonb",
@@ -5367,6 +5429,13 @@
         },
         "items_added": {
           "name": "items_added",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "payment_added": {
+          "name": "payment_added",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,

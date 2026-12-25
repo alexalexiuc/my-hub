@@ -9,7 +9,7 @@ const sum = (values: (number | null)[]) =>
   positive(cents(values.reduce<number>((all, value) => all + (value ?? 0), 0)));
 
 /** A scan as Finances stores it. The date, time and currency were read from a photo, so nonsense becomes null. */
-export function toReceiptInput({ id, receipt }: FinishedReceiptScan): ReceiptInput {
+export function toReceiptInput({ id, receipt, needsReview }: FinishedReceiptScan): ReceiptInput {
   const items = receipt.items.map(item => ({
     name: item.name?.trim() || 'Unnamed item',
     ...omitUndefined({
@@ -26,6 +26,10 @@ export function toReceiptInput({ id, receipt }: FinishedReceiptScan): ReceiptInp
     time: receipt.time && /^([01]\d|2[0-3]):[0-5]\d$/.test(receipt.time) ? receipt.time : null,
     total: receipt.total === null ? null : cents(receipt.total),
     currency: receipt.currency && /^[A-Z]{3}$/.test(receipt.currency) ? receipt.currency : null,
+    shop: receipt.shop,
+    company: receipt.company,
+    paidInCash: receipt.payment_method === 'cash',
+    needsReview,
     details: {
       items,
       ...omitUndefined({

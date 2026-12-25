@@ -13,6 +13,7 @@ import { snapshotFinanceNetWorth } from './finance-networth-snapshot.js';
 import { sendFinanceMonthlyReports } from './finance-monthly-report.js';
 import { sendFinanceYearlyReports } from './finance-yearly-report.js';
 import { sendFinanceDepositAlerts } from './finance-deposit-alerts.js';
+import { addDueReceiptPayments } from '@my-hub/shared/services';
 import { sendDealsListAlerts } from './deals-list-alerts.js';
 import { deactivateInactiveUsers } from './inactive-user-deactivation.js';
 
@@ -95,6 +96,12 @@ export const tasks: Task[] = [
     name: 'deals-list-alerts',
     cron: '*/15 * * * *', // every 15 minutes
     fn: sendDealsListAlerts,
+  },
+  {
+    // A receipt scanned in the Hub whose card payment the bank has not reported within an hour becomes a payment.
+    name: 'receipt-payments',
+    cron: '*/10 * * * *', // every 10 minutes
+    fn: addDueReceiptPayments,
   },
   {
     // No Hub/MCP request for 3 months → account off (data kept) + one email saying where to write to get it back.

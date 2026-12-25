@@ -14,8 +14,10 @@ export function formatReceiptAmount(value: number, currency: string | null): str
 }
 
 /** One line on what became of a scan. */
-export function describeScan({ needsReview, payment }: FinishedReceiptScan): string {
-  const state =
-    payment === undefined ? 'Approved' : payment ? `Added to ${payment.name ?? 'a payment'}` : 'No payment found';
+export function describeScan({ needsReview, payment, paymentAdded, waiting }: FinishedReceiptScan): string {
+  let state = 'No payment found';
+  if (payment === undefined) state = 'Approved';
+  else if (payment) state = paymentAdded ? 'Added as a new payment' : `Added to ${payment.name ?? 'a payment'}`;
+  else if (waiting) state = 'Waiting for the bank';
   return needsReview ? `Worth a look · ${state}` : state;
 }

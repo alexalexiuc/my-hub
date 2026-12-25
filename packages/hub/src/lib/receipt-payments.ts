@@ -16,9 +16,9 @@ const GIVE_UP_MS = 5 * 60_000;
 export async function withPayments<T extends ReceiptScan>(userId: string, scans: T[]): Promise<T[]> {
   try {
     const receipts = scans.flatMap(scan => (scan.status === ReceiptScanStatuses.Done ? [toReceiptInput(scan)] : []));
-    const payments = await syncReceipts(userId, receipts);
+    const states = await syncReceipts(userId, receipts);
     return scans.map(scan =>
-      scan.status === ReceiptScanStatuses.Done ? { ...scan, payment: payments.get(scan.id) ?? null } : scan,
+      scan.status === ReceiptScanStatuses.Done ? { ...scan, payment: null, ...states.get(scan.id) } : scan,
     );
   } catch (err) {
     logger.error('Matching receipts to payments failed:', err);
