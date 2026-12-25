@@ -4,6 +4,7 @@ import { request } from 'node:http';
 import { z } from 'zod';
 import { hubEnvConfig } from '@/config/env';
 import { findUserById } from '@my-hub/shared/services';
+import type { User } from '@my-hub/shared/types';
 import {
   receiptScanSchema,
   recentReceiptScansSchema,
@@ -16,9 +17,13 @@ const TIMEOUT_MS = 30_000;
 export type ScanReply<T> = { ok: true; data: T } | { ok: false; status: number; error: string };
 
 /** Whether this user may scan receipts: allowed in the database, and the receipt reader is there. */
+export function mayScanReceipts(user: Pick<User, 'receiptScanEnabled'> | null | undefined): boolean {
+  return user?.receiptScanEnabled === true && existsSync(hubEnvConfig.RECEIPT_SCAN_SOCKET);
+}
+
+/** The same, read from the database now: `getAuthUser` may be a minute old. */
 export async function canScanReceipts(userId: string): Promise<boolean> {
-  if (!existsSync(hubEnvConfig.RECEIPT_SCAN_SOCKET)) return false;
-  return (await findUserById(userId))?.receiptScanEnabled === true;
+  return mayScanReceipts(await findUserById(userId));
 }
 
 const toJson = (answer: Buffer): unknown => JSON.parse(answer.toString('utf8'));

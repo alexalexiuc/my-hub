@@ -5,7 +5,9 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { Providers } from '@/components';
 import type { ThemeOverrides } from '@/components';
+import { ReceiptScanAccess } from '@/app/finances/receipts/ReceiptScanAccess';
 import { getAuthUser } from '@/lib/auth-user';
+import { mayScanReceipts } from '@/lib/receipt-scan';
 import { getUserThemePreferences } from '@my-hub/shared/services';
 import { DEFAULT_THEME_BY_SCOPE, themeClassName } from '@my-hub/shared/constants';
 
@@ -42,6 +44,15 @@ async function readThemeOverrides(): Promise<ThemeOverrides> {
   }
 }
 
+/** Whether to show the scan buttons, false on any failure. Read here because the home page has one too. */
+async function readReceiptScan(): Promise<boolean> {
+  try {
+    return mayScanReceipts(await getAuthUser());
+  } catch {
+    return false;
+  }
+}
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // Opts the layout into dynamic rendering so Next.js can read the x-nonce
   // request header (set by proxy.ts) and inject it into its inline bootstrap scripts.
@@ -52,6 +63,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const themeOverrides = await readThemeOverrides();
   const globalTheme = themeOverrides.global ?? DEFAULT_THEME_BY_SCOPE.global;
 
+  const receiptScan = await readReceiptScan();
+
   // Resolved server-side and seeded into SessionProvider so useSession() knows the real status on
   // the very first client render, instead of starting at 'loading' on every page load.
   const session = await getServerSession(authOptions);
@@ -60,7 +73,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="en">
       <body className={`${themeClassName(globalTheme)} min-h-screen bg-[var(--bg)] text-[var(--text)]`}>
         <Providers themeOverrides={themeOverrides} session={session}>
-          {children}
+          <ReceiptScanAccess enabled={receiptScan}>{children}</ReceiptScanAccess>
         </Providers>
       </body>
     </html>
