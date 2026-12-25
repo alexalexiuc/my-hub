@@ -72,6 +72,8 @@ export const receiptScanSchema = z.discriminatedUnion('status', [
 export const recentReceiptScansSchema = z.object({
   /** Whether there are older ones. */
   more: z.boolean(),
+  /** Only with a filter: where the next page starts. */
+  next: z.number().int().optional(),
   scans: z.array(receiptScanSchema.and(z.object({ scannedAt: z.iso.datetime() }))),
 });
 

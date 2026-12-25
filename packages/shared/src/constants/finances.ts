@@ -376,3 +376,7 @@ export const RECEIPT_MATCH_MAX_MINUTES = 15;
 
 /** Up to this far apart they may still be the same purchase, so no second payment is added without asking. */
 export const RECEIPT_MAYBE_KNOWN_MINUTES = 30;
+
+/** What the receipts page can show only: doubtful ones the user has not checked, or ones without a payment. */
+export const ReceiptFilterStates = { Check: 'check', Unpaid: 'unpaid' } as const;
+export type ReceiptFilterState = (typeof ReceiptFilterStates)[keyof typeof ReceiptFilterStates];

@@ -75,6 +75,9 @@ mostly through the Finances MCP; the Hub is for looking, correcting and planning
   afterwards. _Rejected:_ asking what the photos are first, because most receipts fit in one photo.
 - **Scanned receipts have their own page, with the ones still being read on top.** It is in the menu only for users who
   may scan.
+- **The receipts page can be searched and filtered** by shop or item, date, not checked yet, and without a payment. The
+  search also knows the payee's name, because a receipt often shows only the company. The filters stay on top while the
+  list scrolls.
 - **A doubtful receipt stays marked until the user says it is right.** Nothing depends on it: the payment is added
   either way and is not changed by the check.
 - **A bad photo can be retaken after opening the receipt,** also one that could not be read. The new photo takes the old one's place, and the receipt is read again.
