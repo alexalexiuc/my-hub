@@ -210,7 +210,7 @@ export function ReceiptScanModal({ onClose }: ReceiptScanModalProps) {
           <div role="status" className="flex items-center justify-center gap-2 text-[13px] text-[var(--muted)]">
             <SpinnerIcon />
             {state.step === 'reading'
-              ? 'Saved. Reading the receipt, about 10–20 seconds…'
+              ? `Saved. Reading the receipt, ${state.photos > 1 ? 'up to a minute' : 'about 10–20 seconds'}…`
               : state.of === 1
                 ? 'Sending the photo…'
                 : `Sending photo ${state.n} of ${state.of}…`}

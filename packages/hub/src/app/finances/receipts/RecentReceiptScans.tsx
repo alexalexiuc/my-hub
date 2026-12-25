@@ -75,7 +75,7 @@ export function RecentReceiptScans({ onOpen }: RecentReceiptScansProps) {
                   </span>
                 )}
                 <span className="block text-xs text-[var(--muted)]">
-                  {done?.receipt.date ?? scan.scannedAt.slice(0, 10)}
+                  {done ? (done.receipt.date ?? 'No date') : scan.scannedAt.slice(0, 10)}
                 </span>
               </span>
             </button>
