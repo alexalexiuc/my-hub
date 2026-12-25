@@ -67,6 +67,9 @@ mostly through the Finances MCP; the Hub is for looking, correcting and planning
   service on the host over a unix socket and shows what it read; nothing is written to the ledger yet. The reader stays
   out of this repo, and each photo costs a paid reading, so scanning is off for every user and turned on per user only in
   the database (`users.receipt_scan_enabled`). _Rejected:_ a setting in the Hub, because a user could turn it on.
+- **Scanning a receipt never makes the user wait.** On a phone the button opens the camera; once the photo is sent the
+  window can be closed. The reading is approved by default and stays in the recent list to look over, with doubtful ones
+  marked. _Rejected:_ asking for a confirmation on every scan, because it costs more effort than the rare mistake.
 - **Payees have aliases.** Card statements name the same shop many ways; a payee matches by name or any
   alias before a new one is created.
 - **The monthly plan tracks itself.** Income to the plan's income account raises what's available, and

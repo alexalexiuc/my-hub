@@ -5,7 +5,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { findUserById } from '@my-hub/shared/services';
-import { canScanReceipts, getReceiptPhoto, getReceiptScan, startReceiptScan } from './receipt-scan';
+import {
+  canScanReceipts,
+  getReceiptPhoto,
+  getReceiptScan,
+  getRecentReceiptScans,
+  startReceiptScan,
+} from './receipt-scan';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@my-hub/shared/services', () => ({ findUserById: vi.fn() }));
@@ -66,6 +72,13 @@ describe('receipt reader client', () => {
     answer = { status: 200, body: 'jpeg bytes' };
     expect(await getReceiptPhoto('u', ID)).toEqual({ ok: true, data: Buffer.from('jpeg bytes') });
     expect(seen.url).toBe(`/scans/${ID}/photo`);
+  });
+
+  it('lists the latest scans', async () => {
+    const scan = { id: ID, status: 'reading', scannedAt: '2026-12-20T09:02:00.000Z' };
+    answer = { status: 200, body: JSON.stringify({ scans: [scan] }) };
+    expect(await getRecentReceiptScans('u')).toEqual({ ok: true, data: { scans: [scan] } });
+    expect(seen.url).toBe('/scans');
   });
 
   it('rejects an answer it does not understand', async () => {

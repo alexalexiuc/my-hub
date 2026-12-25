@@ -4,7 +4,12 @@ import { request } from 'node:http';
 import { z } from 'zod';
 import { hubEnvConfig } from '@/config/env';
 import { findUserById } from '@my-hub/shared/services';
-import { receiptScanSchema, type ReceiptScan } from '@/app/finances/receipts/receipt-scan.schema';
+import {
+  receiptScanSchema,
+  recentReceiptScansSchema,
+  type ReceiptScan,
+  type RecentReceiptScan,
+} from '@/app/finances/receipts/receipt-scan.schema';
 
 const TIMEOUT_MS = 30_000;
 
@@ -62,6 +67,11 @@ export function startReceiptScan(userId: string, photo: Buffer): Promise<ScanRep
 /** A scan's state and, once read, what is on the receipt. Only the user who sent it can get it. */
 export function getReceiptScan(userId: string, id: string): Promise<ScanReply<ReceiptScan>> {
   return callReader(answer => receiptScanSchema.parse(toJson(answer)), userId, 'GET', `/scans/${id}`);
+}
+
+/** The user's latest scans, newest first. */
+export function getRecentReceiptScans(userId: string): Promise<ScanReply<{ scans: RecentReceiptScan[] }>> {
+  return callReader(answer => recentReceiptScansSchema.parse(toJson(answer)), userId, 'GET', '/scans');
 }
 
 /** The scanned photo for viewing (JPEG): straightened and trimmed to the paper when it was found. */

@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { toast } from 'sonner';
 import { apiFetch } from '@/lib/utils';
 import { ReceiptScanButton } from './ReceiptScanButton';
 
 vi.mock('@/lib/utils', async original => ({ ...(await original<typeof import('@/lib/utils')>()), apiFetch: vi.fn() }));
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const DONE = {
@@ -29,10 +32,11 @@ const DONE = {
 };
 
 /** Answers the calls the feature makes: allowed, upload, then the scan states in order. */
-function answer(enabled: boolean, states: object[] = []) {
+function answer(enabled: boolean, states: object[] = [], recent: object[] = []) {
   vi.mocked(apiFetch).mockImplementation(async (url, options) => {
     if (options?.method === 'POST') return { id: ID };
     if (url === '/api/finances/receipts') return { enabled };
+    if (url === '/api/finances/receipts/recent') return { scans: recent };
     return states.length > 1 ? states.shift() : states[0];
   });
 }
@@ -50,6 +54,7 @@ async function scan() {
 describe('ReceiptScanButton', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.clearAllMocks();
     URL.createObjectURL = vi.fn(() => 'blob:receipt');
     URL.revokeObjectURL = vi.fn();
   });
@@ -73,6 +78,55 @@ describe('ReceiptScanButton', () => {
     expect(screen.getByAltText('Your receipt').getAttribute('src')).toBe(`/api/finances/receipts/${ID}/photo`);
     expect(screen.getByText('Lapte')).toBeTruthy();
     expect(screen.getByText('items add up to 10.00, total is 11.00')).toBeTruthy();
+  });
+
+  it('lets the user leave while the receipt is read, and says it can be reviewed later', async () => {
+    answer(true, [{ id: ID, status: 'reading' }]);
+    await scan();
+    fireEvent.click(screen.getByRole('button', { name: 'Review later' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(vi.mocked(toast.success).mock.calls[0]?.[0]).toContain('approved by default');
+  });
+
+  it('says so when the window was closed and the photo then could not be sent', async () => {
+    let fail = (_: Error) => {};
+    answer(true);
+    const others = vi.mocked(apiFetch).getMockImplementation()!;
+    vi.mocked(apiFetch).mockImplementation((url, options) =>
+      options?.method === 'POST' ? new Promise((_, reject) => (fail = reject)) : others(url, options),
+    );
+    await scan();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fail(new Error('No connection'));
+    await tick();
+    expect(vi.mocked(toast.error).mock.calls[0]?.[0]).toContain('No connection');
+  });
+
+  it('lists recent receipts and opens one', async () => {
+    const scannedAt = '2026-12-20T09:02:00.000Z';
+    const reading = { id: ID.replace(/^1/, '2'), status: 'reading', scannedAt };
+    answer(true, [], [reading, { ...DONE, scannedAt }]);
+    render(<ReceiptScanButton />);
+    await tick();
+    fireEvent.click(screen.getByRole('button', { name: 'Scan receipt' }));
+    await tick();
+    expect(screen.getByText('Reading…')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Linella/ }));
+    expect(screen.getByText('Lapte')).toBeTruthy();
+    expect(screen.getByAltText('Your receipt').getAttribute('src')).toBe(`/api/finances/receipts/${ID}/photo`);
+  });
+
+  it.each([true, false])('opens the camera at once only on a touch screen (%s)', async touch => {
+    vi.stubGlobal('matchMedia', () => ({ matches: touch, addEventListener() {}, removeEventListener() {} }));
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+    answer(true);
+    render(<ReceiptScanButton />);
+    await tick();
+    fireEvent.click(screen.getByRole('button', { name: 'Scan receipt' }));
+    expect(click).toHaveBeenCalledTimes(touch ? 1 : 0);
+    click.mockRestore();
+    vi.unstubAllGlobals();
   });
 
   it('says when the receipt could not be read', async () => {
