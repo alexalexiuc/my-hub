@@ -64,7 +64,7 @@ mostly through the Finances MCP; the Hub is for looking, correcting and planning
   (add transactions, itemize) tell Claude to check off the bought items on the Shopping & Deals lists when that
   connector is on (`feature-deals.md`); items it is unsure about stay open.
 - **A receipt can be scanned from the Hub, but the reading happens outside it.** The Hub passes the photo to a private
-  service on the host over a unix socket and shows what it read; nothing is written to the ledger yet. The reader stays
+  service on the host over a unix socket and shows what it read. The reader stays
   out of this repo, and each photo costs a paid reading, so scanning is off for every user and turned on per user only in
   the database (`users.receipt_scan_enabled`). _Rejected:_ a setting in the Hub, because a user could turn it on.
 - **Scanning a receipt never makes the user wait.** On a phone the button opens the camera; once the photo is sent the
@@ -72,6 +72,22 @@ mostly through the Finances MCP; the Hub is for looking, correcting and planning
   marked. _Rejected:_ asking for a confirmation on every scan, because it costs more effort than the rare mistake.
 - **Several photos chosen together are separate receipts.** A receipt too long for one photo gets its other parts added
   afterwards. _Rejected:_ asking what the photos are first, because most receipts fit in one photo.
+- **Scanned receipts have their own page, with the ones still being read on top.** It is in the menu only for users who
+  may scan.
+- **A scanned receipt finds its payment by itself, whichever comes first.** It is matched when it is read and again when
+  an expense is added: same day, same amount, and at most 30 minutes apart when both have a time. Shop names are not
+  compared, because a receipt often has the company's name and the bank the shop's. The items are added to the payment;
+  if it already has items, only the link is made.
+- **A receipt without a payment adds one itself.** Cash is added at once, because no bank will ever report it. A card
+  receipt waits an hour for the bank's entry first; if that arrives later still, it replaces the payment made from the
+  receipt. Cash goes to the only cash account in the receipt's currency; otherwise the account the user chose last is
+  used, and until there is one the receipt asks. The category is the shop's usual one, and an unsure one gets the label
+  `check`. Nothing is added by itself when the same purchase may already be there, when the receipt is over 7 days old,
+  or when the user removed or deleted the payment before. _Rejected:_ adding card payments at once, because the bank's
+  entry usually comes within minutes and names the right card.
+- **When two could fit, nothing is matched and the user picks.** The user can also change or remove a match, and a receipt
+  they have decided about is never matched automatically again. _Rejected:_ taking the closest one, because a wrong match
+  is harder to notice than a missing one.
 - **Payees have aliases.** Card statements name the same shop many ways; a payee matches by name or any
   alias before a new one is created.
 - **The monthly plan tracks itself.** Income to the plan's income account raises what's available, and
@@ -92,6 +108,7 @@ mostly through the Finances MCP; the Hub is for looking, correcting and planning
 | R-06 | Every figure the Hub explains ("How is this calculated?") lists the same rows the figure uses.                   | An explanation from a second source drifts and stops being true.            |
 | R-07 | Only income can be a refund, of a non-correction expense; an expense with refunds cannot be deleted or retyped.  | A refund must never end up linked to nothing or counted twice.              |
 | R-08 | The receipt reader gets the user id from the session only, and answers only for that user's own scans.           | The reader trusts the Hub; a client-sent id would open other users' photos. |
+| R-09 | A scanned receipt never changes the amount, date, category or payee of a payment it did not make.                | The bank's record is the truth; the receipt only explains it.               |
 
 ## Scenarios
 

@@ -37,7 +37,7 @@ function answer(enabled: boolean, states: object[] = [], recent: object[] = []) 
   vi.mocked(apiFetch).mockImplementation(async (url, options) => {
     if (options?.method === 'POST') return { id: ID };
     if (url === '/api/finances/receipts') return { enabled };
-    if (url === '/api/finances/receipts/recent') return { scans: recent };
+    if (url === '/api/finances/receipts/recent') return { scans: recent, more: false };
     return states.length > 1 ? states.shift() : states[0];
   });
 }
@@ -79,6 +79,9 @@ describe('ReceiptScanButton', () => {
     expect(screen.getByAltText('Your receipt').getAttribute('src')).toBe(`/api/finances/receipts/${ID}/photo/1`);
     expect(screen.getByText('Lapte')).toBeTruthy();
     expect(screen.getByText('items add up to 10.00, total is 11.00')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it('lets the user leave while the receipt is read, and says it can be reviewed later', async () => {
@@ -137,6 +140,7 @@ describe('ReceiptScanButton', () => {
     await tick();
     expect(posts).toEqual(Array(3).fill('/api/finances/receipts'));
     expect(screen.getByRole('status').textContent).toContain('3 receipts saved');
+    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
 
     failing = true;
     posts.length = 0;

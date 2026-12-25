@@ -8,7 +8,7 @@ import {
   receiptScanSchema,
   recentReceiptScansSchema,
   type ReceiptScan,
-  type RecentReceiptScan,
+  type RecentReceiptScans,
 } from '@/app/finances/receipts/receipt-scan.schema';
 
 const TIMEOUT_MS = 30_000;
@@ -75,9 +75,15 @@ export function getReceiptScan(userId: string, id: string): Promise<ScanReply<Re
   return callReader(answer => receiptScanSchema.parse(toJson(answer)), userId, 'GET', `/scans/${id}`);
 }
 
-/** The user's latest scans, newest first. */
-export function getRecentReceiptScans(userId: string): Promise<ScanReply<{ scans: RecentReceiptScan[] }>> {
-  return callReader(answer => recentReceiptScansSchema.parse(toJson(answer)), userId, 'GET', '/scans');
+/** One page of the user's scans, newest first; `before` is the `scannedAt` of the last one already shown. */
+export function getRecentReceiptScans(userId: string, before?: string): Promise<ScanReply<RecentReceiptScans>> {
+  const path = before ? `/scans?${new URLSearchParams({ before })}` : '/scans';
+  return callReader(answer => recentReceiptScansSchema.parse(toJson(answer)), userId, 'GET', path);
+}
+
+/** A small picture of the receipt for lists (JPEG). */
+export function getReceiptThumb(userId: string, id: string): Promise<ScanReply<Buffer>> {
+  return callReader(answer => answer, userId, 'GET', `/scans/${id}/thumb`);
 }
 
 /** One of a scan's photos, counted from 1, for viewing (JPEG): straightened and trimmed to the paper when it was found. */
