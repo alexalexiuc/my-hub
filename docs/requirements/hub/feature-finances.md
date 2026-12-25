@@ -63,6 +63,10 @@ mostly through the Finances MCP; the Hub is for looking, correcting and planning
 - **A logged shop purchase checks off the shopping list.** Finances has no server instructions, so the receipt tools
   (add transactions, itemize) tell Claude to check off the bought items on the Shopping & Deals lists when that
   connector is on (`feature-deals.md`); items it is unsure about stay open.
+- **A receipt can be scanned from the Hub, but the reading happens outside it.** The Hub passes the photo to a private
+  service on the host over a unix socket and shows what it read; nothing is written to the ledger yet. The reader stays
+  out of this repo, and each photo costs a paid reading, so scanning is off for every user and turned on per user only in
+  the database (`users.receipt_scan_enabled`). _Rejected:_ a setting in the Hub, because a user could turn it on.
 - **Payees have aliases.** Card statements name the same shop many ways; a payee matches by name or any
   alias before a new one is created.
 - **The monthly plan tracks itself.** Income to the plan's income account raises what's available, and
@@ -82,6 +86,7 @@ mostly through the Finances MCP; the Hub is for looking, correcting and planning
 | R-05 | Duplicate detection warns, never blocks.                                                                         | Two identical coffees on one day are real; Claude asks instead of refusing. |
 | R-06 | Every figure the Hub explains ("How is this calculated?") lists the same rows the figure uses.                   | An explanation from a second source drifts and stops being true.            |
 | R-07 | Only income can be a refund, of a non-correction expense; an expense with refunds cannot be deleted or retyped.  | A refund must never end up linked to nothing or counted twice.              |
+| R-08 | The receipt reader gets the user id from the session only, and answers only for that user's own scans.           | The reader trusts the Hub; a client-sent id would open other users' photos. |
 
 ## Scenarios
 

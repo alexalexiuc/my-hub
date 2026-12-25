@@ -2,6 +2,7 @@ import { FeatureTheme } from '@/components';
 import Link from 'next/link';
 import { FinancesSidebar } from './FinancesSidebar';
 import { FinancesBottomNav } from './FinancesBottomNav';
+import { ReceiptScanButton } from './receipts/ReceiptScanButton';
 
 export default function FinancesLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -20,6 +21,9 @@ export default function FinancesLayout({ children }: { children: React.ReactNode
           >
             Finances
           </Link>
+          <div className="ml-auto flex">
+            <ReceiptScanButton />
+          </div>
         </div>
       </div>
 

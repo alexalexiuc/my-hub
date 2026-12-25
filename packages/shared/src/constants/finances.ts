@@ -337,3 +337,17 @@ export const DrawdownThresholds = {
   red: -0.08,
 } as const;
 export type DrawdownLevel = 'neutral' | 'amber' | 'red';
+
+/** Where the Hub looks for the receipt reader's unix socket when `RECEIPT_SCAN_SOCKET` is not set. */
+export const RECEIPT_SCAN_SOCKET_DEFAULT = '/data/receipts/scan.sock';
+
+/** Largest receipt photo the Hub accepts. */
+export const RECEIPT_PHOTO_MAX_BYTES = 20 * 1024 * 1024;
+
+/** Where a scanned receipt is: still being read, read, or not readable. */
+export const ReceiptScanStatuses = {
+  Reading: 'reading',
+  Done: 'done',
+  Failed: 'failed',
+} as const;
+export type ReceiptScanStatus = (typeof ReceiptScanStatuses)[keyof typeof ReceiptScanStatuses];

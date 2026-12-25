@@ -52,3 +52,4 @@ export { TrendingUpOutlineIcon } from './TrendingUpOutlineIcon';
 export { ClocheIcon } from './ClocheIcon';
 export { ShareOutlineIcon } from './ShareOutlineIcon';
 export { BellOutlineIcon } from './BellOutlineIcon';
+export { ReceiptOutlineIcon } from './ReceiptOutlineIcon';
