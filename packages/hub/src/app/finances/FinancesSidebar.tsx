@@ -5,6 +5,7 @@ import { apiFetch } from '@/lib/utils';
 import { Sidebar, Button } from '@/components';
 import type { SidebarNavItem } from '@/components';
 import { TransactionModal } from './transactions/TransactionModal';
+import { useReceiptScanEnabled } from './receipts/useReceiptScanEnabled';
 import type { BudgetDetailResponse } from '@/app/api/finances/budget/route';
 
 const NAV_ITEMS: SidebarNavItem[] = [
@@ -17,6 +18,7 @@ const NAV_ITEMS: SidebarNavItem[] = [
   { id: 'budget', label: 'Budget', icon: '', path: '/finances/budget' },
   { id: 'cashflow', label: 'Cashflow', icon: '', path: '/finances/cashflow' },
   { id: 'payees', label: 'Payees', icon: '', path: '/finances/payees' },
+  { id: 'receipts', label: 'Receipts', icon: '', path: '/finances/receipts' },
   { id: 'networth', label: 'Net Worth', icon: '', path: '/finances/networth' },
   { id: 'portfolio', label: 'Portfolio', icon: '◍', path: '/finances/portfolio' },
   { id: 'monthly-plan', label: 'Monthly Plan', icon: '⊟', path: '/finances/monthly-plan', dividerBefore: true },
@@ -24,6 +26,7 @@ const NAV_ITEMS: SidebarNavItem[] = [
 ];
 
 export function FinancesSidebar() {
+  const canScan = useReceiptScanEnabled();
   const [showAddTx, setShowAddTx] = useState(false);
   const [budgetName, setBudgetName] = useState<string | null>(null);
   const [currency, setCurrency] = useState<string | null>(null);
@@ -53,7 +56,7 @@ export function FinancesSidebar() {
         <TransactionModal onCloseAction={() => setShowAddTx(false)} onSavedAction={() => setShowAddTx(false)} />
       )}
       <Sidebar
-        items={NAV_ITEMS}
+        items={NAV_ITEMS.filter(item => item.id !== 'receipts' || canScan)}
         header={
           <div data-testid="sidebar-budget-name" className="text-base font-bold tracking-[-0.02em] text-[var(--text)]">
             {currency && <span className="text-[var(--accent)]">{currency} </span>}

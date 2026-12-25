@@ -6,14 +6,17 @@ import { apiFetch } from '@/lib/utils';
 import { Button, Modal } from '@/components';
 import { SpinnerIcon } from '@/components/icons';
 import { RECEIPT_MAX_PHOTOS, RECEIPT_PHOTO_MAX_BYTES, ReceiptScanStatuses } from '@my-hub/shared/constants';
+import { ReceiptPhotos, receiptPhotoUrls } from './ReceiptPhotos';
 import { ReceiptScanResult } from './ReceiptScanResult';
 import { RecentReceiptScans } from './RecentReceiptScans';
+import { RECEIPT_SCANNED_EVENT } from './receiptScanEvents';
 import type { FinishedReceiptScan, ReceiptScan } from './receipt-scan.schema';
 
 const POLL_MS = 2000;
 const GIVE_UP_MS = 120_000;
 const LATER = 'Receipt saved and approved by default. You can review it later under Scan receipt.';
 const API = '/api/finances/receipts';
+const HISTORY_PATH = '/finances/receipts';
 
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : 'The photo could not be sent.');
 
@@ -22,7 +25,9 @@ async function send(url: string, file: File): Promise<string> {
   if (file.size > RECEIPT_PHOTO_MAX_BYTES) throw new Error('The photo is too large.');
   const body = new FormData();
   body.append('photo', file);
-  return (await apiFetch<{ id: string }>(url, { method: 'POST', body, silentToast: true })).id;
+  const { id } = await apiFetch<{ id: string }>(url, { method: 'POST', body, silentToast: true });
+  window.dispatchEvent(new Event(RECEIPT_SCANNED_EVENT));
+  return id;
 }
 
 type ReceiptScanModalProps = { onClose: () => void };
@@ -140,20 +145,24 @@ export function ReceiptScanModal({ onClose }: ReceiptScanModalProps) {
     onClose();
   }
 
+  function seeAll() {
+    if (window.location.pathname === HISTORY_PATH) return close();
+    // A full page load: a closing window steps back in the history, which would undo an in-app navigation.
+    window.location.assign(HISTORY_PATH);
+  }
+
   function openRecent(scan: FinishedReceiptScan) {
     setPreview(null);
     setState({ step: 'done', scan });
   }
 
   const uploading = state.step === 'uploading';
+  /** Nothing left to wait for: closing is the likely next step. */
+  const finished = state.step === 'done' || (state.step === 'pick' && !!state.sent);
   /** The receipt on screen, which can still get another part. */
   const current = state.step === 'reading' ? state : state.step === 'done' ? state.scan : null;
   const photos =
-    state.step === 'done'
-      ? Array.from({ length: state.scan.photos }, (_, i) => `${API}/${state.scan.id}/photo/${i + 1}`)
-      : state.step !== 'pick' && preview
-        ? [preview]
-        : [];
+    state.step === 'done' ? receiptPhotoUrls(state.scan) : state.step !== 'pick' && preview ? [preview] : [];
 
   return (
     <Modal title="Scan receipt" onClose={close} className="md:max-w-[460px]">
@@ -186,25 +195,7 @@ export function ReceiptScanModal({ onClose }: ReceiptScanModalProps) {
           onChange={handlePart}
         />
 
-        {photos.length > 0 && (
-          <div className="flex justify-center-safe gap-2 overflow-x-auto">
-            {photos.map((photo, i) => (
-              // eslint-disable-next-line @next/next/no-img-element -- a local blob URL, or a private per-user photo
-              <img
-                key={photo}
-                src={photo}
-                onError={event => {
-                  // The trimmed copy is a nicety: fall back to the photo as it was taken.
-                  if (photos.length === 1 && preview && event.currentTarget.src !== preview) {
-                    event.currentTarget.src = preview;
-                  }
-                }}
-                alt={photos.length === 1 ? 'Your receipt' : `Your receipt, part ${i + 1}`}
-                className="max-h-[220px] shrink-0 rounded-[10px] border border-[var(--border)] object-contain"
-              />
-            ))}
-          </div>
-        )}
+        <ReceiptPhotos urls={photos} fallback={preview} />
 
         {(uploading || state.step === 'reading') && (
           <div role="status" className="flex items-center justify-center gap-2 text-[13px] text-[var(--muted)]">
@@ -237,9 +228,14 @@ export function ReceiptScanModal({ onClose }: ReceiptScanModalProps) {
         )}
         {state.step === 'done' && <ReceiptScanResult scan={state.scan} />}
 
+        {finished && (
+          <Button variant="accent" onClick={close} className="w-full">
+            Done
+          </Button>
+        )}
         {!uploading && (
           <div className="flex flex-wrap justify-center gap-2">
-            <Button variant="accent" onClick={() => cameraRef.current?.click()}>
+            <Button variant={finished ? 'neutral' : 'accent'} onClick={() => cameraRef.current?.click()}>
               {state.step === 'pick' ? 'Take photo' : 'Next receipt'}
             </Button>
             {current && current.photos < RECEIPT_MAX_PHOTOS && (
@@ -259,7 +255,7 @@ export function ReceiptScanModal({ onClose }: ReceiptScanModalProps) {
             )}
           </div>
         )}
-        {state.step === 'pick' && <RecentReceiptScans onOpen={openRecent} />}
+        {state.step === 'pick' && <RecentReceiptScans onOpen={openRecent} onSeeAll={seeAll} />}
       </div>
     </Modal>
   );

@@ -83,9 +83,11 @@ describe('receipt reader client', () => {
 
   it('lists the latest scans', async () => {
     const scan = { id: ID, status: 'reading', photos: 1, scannedAt: '2026-12-20T09:02:00.000Z' };
-    answer = { status: 200, body: JSON.stringify({ scans: [scan] }) };
-    expect(await getRecentReceiptScans('u')).toEqual({ ok: true, data: { scans: [scan] } });
+    answer = { status: 200, body: JSON.stringify({ more: true, scans: [scan] }) };
+    expect(await getRecentReceiptScans('u')).toEqual({ ok: true, data: { more: true, scans: [scan] } });
     expect(seen.url).toBe('/scans');
+    await getRecentReceiptScans('u', scan.scannedAt);
+    expect(seen.url).toBe('/scans?before=2026-12-20T09%3A02%3A00.000Z');
   });
 
   it('rejects an answer it does not understand', async () => {

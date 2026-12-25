@@ -6,6 +6,7 @@ import { BottomNav } from '@/components';
 import type { BottomNavItem } from '@/components';
 import { TransactionModal } from './transactions/TransactionModal';
 import { transactionEvents } from './transactions/transactionEvents';
+import { useReceiptScanEnabled } from './receipts/useReceiptScanEnabled';
 import type { BudgetDetailResponse } from '@/app/api/finances/budget/route';
 
 const LEFT_ITEMS: BottomNavItem[] = [
@@ -25,6 +26,7 @@ const MORE_ITEMS: BottomNavItem[] = [
   { id: 'budget', icon: '▦', label: 'Budget', path: '/finances/budget' },
   { id: 'cashflow', icon: '⟳', label: 'Cashflow', path: '/finances/cashflow' },
   { id: 'payees', icon: '◉', label: 'Payees', path: '/finances/payees' },
+  { id: 'receipts', icon: '▤', label: 'Receipts', path: '/finances/receipts' },
   { id: 'networth', icon: '▲', label: 'Net Worth', path: '/finances/networth' },
   { id: 'portfolio', icon: '◍', label: 'Portfolio', path: '/finances/portfolio' },
   { id: 'settings', icon: '⚙', label: 'Settings', path: '/finances/settings' },
@@ -35,6 +37,7 @@ type FinancesBottomNavProps = {
 };
 
 export function FinancesBottomNav({ className }: FinancesBottomNavProps) {
+  const canScan = useReceiptScanEnabled();
   const [showAddTx, setShowAddTx] = useState(false);
   const [hasBudget, setHasBudget] = useState<boolean | null>(null);
 
@@ -66,7 +69,7 @@ export function FinancesBottomNav({ className }: FinancesBottomNavProps) {
       <BottomNav
         leftItems={LEFT_ITEMS}
         rightItems={RIGHT_ITEMS}
-        moreItems={MORE_ITEMS}
+        moreItems={MORE_ITEMS.filter(item => item.id !== 'receipts' || canScan)}
         fab={{ label: 'Add', onClick: () => setShowAddTx(true) }}
         className={className}
       />

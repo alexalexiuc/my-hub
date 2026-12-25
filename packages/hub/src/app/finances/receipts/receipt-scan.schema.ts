@@ -48,10 +48,13 @@ export const receiptScanSchema = z.discriminatedUnion('status', [
 ]);
 
 export const recentReceiptScansSchema = z.object({
+  /** Whether there are older ones. */
+  more: z.boolean(),
   scans: z.array(receiptScanSchema.and(z.object({ scannedAt: z.iso.datetime() }))),
 });
 
 export type ScannedReceipt = z.infer<typeof scannedReceiptSchema>;
 export type ReceiptScan = z.infer<typeof receiptScanSchema>;
-export type RecentReceiptScan = z.infer<typeof recentReceiptScansSchema>['scans'][number];
+export type RecentReceiptScans = z.infer<typeof recentReceiptScansSchema>;
+export type RecentReceiptScan = RecentReceiptScans['scans'][number];
 export type FinishedReceiptScan = Extract<ReceiptScan, { status: 'done' }>;
