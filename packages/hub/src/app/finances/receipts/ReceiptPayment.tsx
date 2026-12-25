@@ -6,7 +6,8 @@ import { apiFetch } from '@/lib/utils';
 import { Button, Card, Select } from '@/components';
 import type { FinishedReceiptScan, LinkedPayment } from './receipt-scan.schema';
 
-type Options = { payments: LinkedPayment[]; accounts: { id: number; name: string }[]; accountId: number | null };
+type PaymentOption = LinkedPayment & { hasReceipt: boolean };
+type Options = { payments: PaymentOption[]; accounts: { id: number; name: string }[]; accountId: number | null };
 
 type ReceiptPaymentProps = { scan: FinishedReceiptScan; onChanged: (scan: FinishedReceiptScan) => void };
 
@@ -44,11 +45,11 @@ export function ReceiptPayment({ scan, onChanged }: ReceiptPaymentProps) {
       onChanged({ ...scan, payment: res.payment, paymentAdded: method === 'POST', waiting: false });
     });
 
-  const describe = (p: LinkedPayment) => (
+  const describe = (p: LinkedPayment, hint?: string) => (
     <span className="flex min-w-0 flex-1 items-start justify-between gap-3">
       <span className="min-w-0">
         <span className="block truncate">{p.name ?? 'Payment'}</span>
-        <span className="block text-xs text-[var(--muted)]">{p.date}</span>
+        <span className="block text-xs text-[var(--muted)]">{[p.date, hint].filter(Boolean).join(' · ')}</span>
       </span>
       <span className="shrink-0 tabular-nums">{formatMoney(p.amount, p.currency)}</span>
     </span>
@@ -96,9 +97,7 @@ export function ReceiptPayment({ scan, onChanged }: ReceiptPaymentProps) {
           <h3 className="mt-1.5 text-xs font-semibold text-[var(--muted)]">
             {payment ? 'Choose another payment' : 'Or choose one that is already there'}
           </h3>
-          {options.payments.length === 0 && (
-            <div className="text-[var(--muted)]">No payments without a receipt around this date.</div>
-          )}
+          {options.payments.length === 0 && <div className="text-[var(--muted)]">No payments around this date.</div>}
           {options.payments.length > 0 && (
             <Card className="divide-y divide-[var(--border)] bg-[var(--card2)] p-0">
               {options.payments.map(option => (
@@ -109,7 +108,7 @@ export function ReceiptPayment({ scan, onChanged }: ReceiptPaymentProps) {
                   onClick={() => save('PUT', { transactionId: option.id })}
                   className="flex w-full cursor-pointer px-4 py-2 text-left disabled:opacity-50"
                 >
-                  {describe(option)}
+                  {describe(option, option.hasReceipt ? 'has a receipt' : undefined)}
                 </button>
               ))}
             </Card>

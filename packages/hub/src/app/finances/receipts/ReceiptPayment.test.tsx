@@ -7,7 +7,14 @@ import type { FinishedReceiptScan } from './receipt-scan.schema';
 vi.mock('@/lib/utils', async original => ({ ...(await original<typeof import('@/lib/utils')>()), apiFetch: vi.fn() }));
 
 const payment = { id: 7, date: '2026-12-20', amount: 94, currency: 'MDL', name: 'Con Gusto' };
-const options = { payments: [payment], accounts: [{ id: 3, name: 'Wallet' }], accountId: null };
+const options = {
+  payments: [
+    { ...payment, hasReceipt: false },
+    { ...payment, id: 8, name: 'The Kebab Shop', hasReceipt: true },
+  ],
+  accounts: [{ id: 3, name: 'Wallet' }],
+  accountId: null,
+};
 const scan = { id: 'r1', payment: null } as FinishedReceiptScan;
 
 describe('ReceiptPayment', () => {
@@ -26,6 +33,15 @@ describe('ReceiptPayment', () => {
       '/api/finances/receipts/r1/payment',
       { method: 'PUT', body: { transactionId: 7 } },
     ]);
+  });
+
+  it('also offers a payment that has a receipt, and says so', async () => {
+    vi.mocked(apiFetch).mockResolvedValueOnce(options).mockResolvedValueOnce({ payment });
+    render(<ReceiptPayment scan={scan} onChanged={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add or choose payment' }));
+    expect((await screen.findByRole('button', { name: /Con Gusto/ })).textContent).not.toContain('has a receipt');
+    fireEvent.click(screen.getByRole('button', { name: /The Kebab Shop.*has a receipt/ }));
+    await vi.waitFor(() => expect(vi.mocked(apiFetch).mock.calls[1]?.[1]?.body).toEqual({ transactionId: 8 }));
   });
 
   it('adds a new payment to the chosen account', async () => {

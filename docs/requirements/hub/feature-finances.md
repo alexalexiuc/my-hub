@@ -82,19 +82,24 @@ mostly through the Finances MCP; the Hub is for looking, correcting and planning
 - **The same item at the same price is one line with a count,** on the receipt and on its payment, even when the till
   printed it several times. Weighed items stay apart.
 - **A scanned receipt finds its payment by itself, whichever comes first.** It is matched when it is read and again when
-  an expense is added: same day, same amount, and at most 30 minutes apart when both have a time. Shop names are not
-  compared, because a receipt often has the company's name and the bank the shop's. The items are added to the payment;
-  if it already has items, only the link is made.
+  an expense is added: same day, same amount, and at most 15 minutes apart when both have a time.
+  A till's clock can be ten minutes off, while an order bill is often printed longer than that before paying. Shop names
+  are not compared, because a receipt often has the company's name and the bank the shop's. The items are added to the
+  payment; if it already has items, only the link is made.
 - **A receipt without a payment adds one itself.** Cash is added at once, because no bank will ever report it. A card
   receipt waits an hour for the bank's entry first; if that arrives later still, it replaces the payment made from the
   receipt. Cash goes to the only cash account in the receipt's currency; otherwise the account the user chose last is
   used, and until there is one the receipt asks. The category is the shop's usual one, and an unsure one gets the label
-  `check`. Nothing is added by itself when the same purchase may already be there, when the receipt is over 7 days old,
-  or when the user removed or deleted the payment before. _Rejected:_ adding card payments at once, because the bank's
+  `check`. Nothing is added by itself when the same purchase may already be there (within 30 minutes),
+  when the receipt is over 7 days old, or when the user removed or deleted the payment before. _Rejected:_ adding card payments at once, because the bank's
   entry usually comes within minutes and names the right card.
 - **When two could fit, nothing is matched and the user picks.** The user can also change or remove a match, and a receipt
   they have decided about is never matched automatically again. _Rejected:_ taking the closest one, because a wrong match
   is harder to notice than a missing one.
+- **The user can link several receipts to one payment,** because one purchase can come with two papers: a restaurant's
+  order bill and the fiscal receipt. The list of payments says which ones already have a receipt. The items stay those
+  of the first one. Matching never adds a second receipt by itself. _Rejected:_ moving the payment to the new receipt,
+  because the other one would look unpaid.
 - **Payees have aliases.** Card statements name the same shop many ways; a payee matches by name or any
   alias before a new one is created.
 - **The monthly plan tracks itself.** Income to the plan's income account raises what's available, and

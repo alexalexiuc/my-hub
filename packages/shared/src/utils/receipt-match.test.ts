@@ -12,7 +12,10 @@ describe('isSamePurchase', () => {
   it('needs the same day and amount, and a close time when both have one', () => {
     expect(isSamePurchase(purchase(), purchase({ time: '10:23' }))).toBe(true);
     expect(isSamePurchase(purchase(), purchase({ time: null }))).toBe(true);
-    expect(isSamePurchase(purchase(), purchase({ time: '12:23' }))).toBe(false);
+    expect(isSamePurchase(purchase(), purchase({ time: '10:39' }))).toBe(true);
+    // An order bill printed long before paying.
+    expect(isSamePurchase(purchase(), purchase({ time: '10:49' }))).toBe(false);
+    expect(isSamePurchase(purchase(), purchase({ time: '10:49' }), 30)).toBe(true);
     expect(isSamePurchase(purchase(), purchase({ date: '2026-12-21' }))).toBe(false);
     expect(isSamePurchase(purchase({ date: null }), purchase({ date: null }))).toBe(false);
     expect(isSamePurchase(purchase(), purchase({ amounts: [{ value: 414.65, currency: 'MDL' }] }))).toBe(false);
