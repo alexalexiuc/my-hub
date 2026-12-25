@@ -8,7 +8,7 @@ import type { BottomNavItem } from '@/components';
 import { TransactionModal } from './transactions/TransactionModal';
 import { transactionEvents } from './transactions/transactionEvents';
 import { ReceiptScanModal } from './receipts/ReceiptScanModal';
-import { useReceiptScanEnabled } from './receipts/useReceiptScanEnabled';
+import { useReceiptScanEnabled } from './receipts/ReceiptScanAccess';
 import type { BudgetDetailResponse } from '@/app/api/finances/budget/route';
 
 const LEFT_ITEMS: BottomNavItem[] = [

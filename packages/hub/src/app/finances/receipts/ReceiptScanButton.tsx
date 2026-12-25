@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Button } from '@/components';
 import { ReceiptOutlineIcon } from '@/components/icons';
 import { ReceiptScanModal } from './ReceiptScanModal';
-import { useReceiptScanEnabled } from './useReceiptScanEnabled';
+import { useReceiptScanEnabled } from './ReceiptScanAccess';
 
 /** Shown only to users allowed to scan; everyone else sees nothing. */
 export function ReceiptScanButton() {

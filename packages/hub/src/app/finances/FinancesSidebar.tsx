@@ -5,7 +5,7 @@ import { apiFetch } from '@/lib/utils';
 import { Sidebar, Button } from '@/components';
 import type { SidebarNavItem } from '@/components';
 import { TransactionModal } from './transactions/TransactionModal';
-import { useReceiptScanEnabled } from './receipts/useReceiptScanEnabled';
+import { useReceiptScanEnabled } from './receipts/ReceiptScanAccess';
 import type { BudgetDetailResponse } from '@/app/api/finances/budget/route';
 
 const NAV_ITEMS: SidebarNavItem[] = [
