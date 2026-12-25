@@ -70,9 +70,20 @@ export function addReceiptPart(userId: string, id: string, photo: Buffer): Promi
   return callReader(parse, userId, 'POST', `/scans/${id}/parts`, photo);
 }
 
+/** Replaces the photo(s) of a scan with a better one, which is then read. */
+export function retakeReceipt(userId: string, id: string, photo: Buffer): Promise<ScanReply<{ id: string }>> {
+  const parse = (answer: Buffer) => z.object({ id: z.uuid() }).parse(toJson(answer));
+  return callReader(parse, userId, 'POST', `/scans/${id}/retake`, photo);
+}
+
 /** A scan's state and, once read, what is on the receipt. Only the user who sent it can get it. */
 export function getReceiptScan(userId: string, id: string): Promise<ScanReply<ReceiptScan>> {
   return callReader(answer => receiptScanSchema.parse(toJson(answer)), userId, 'GET', `/scans/${id}`);
+}
+
+/** Marks a doubtful receipt as checked by the user. */
+export function confirmReceipt(userId: string, id: string): Promise<ScanReply<ReceiptScan>> {
+  return callReader(answer => receiptScanSchema.parse(toJson(answer)), userId, 'POST', `/scans/${id}/checked`);
 }
 
 /** One page of the user's scans, newest first; `before` is the `scannedAt` of the last one already shown. */

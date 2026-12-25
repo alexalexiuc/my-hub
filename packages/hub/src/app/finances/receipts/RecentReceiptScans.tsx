@@ -1,6 +1,6 @@
 'use client';
 
-import { Button } from '@/components';
+import { Button, Card } from '@/components';
 import { ReceiptScanRow } from './ReceiptScanRow';
 import { useReceiptScans } from './useReceiptScans';
 import type { FinishedReceiptScan } from './receipt-scan.schema';
@@ -19,11 +19,11 @@ export function RecentReceiptScans({ onOpen, onSeeAll }: RecentReceiptScansProps
   return (
     <section aria-label="Recent receipts" className="flex flex-col gap-1.5">
       <h3 className="text-xs font-semibold text-[var(--muted)]">Recent receipts</h3>
-      <div className="divide-y divide-[var(--border)] rounded-[10px] border border-[var(--border)] bg-[var(--card2)]">
+      <Card className="divide-y divide-[var(--border)] bg-[var(--card2)] py-0">
         {scans.slice(0, SHOWN).map(scan => (
           <ReceiptScanRow key={scan.id} scan={scan} onOpen={onOpen} />
         ))}
-      </div>
+      </Card>
       <Button variant="ghost" size="sm" onClick={onSeeAll} className="self-center">
         See all receipts
       </Button>

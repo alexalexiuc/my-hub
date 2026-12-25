@@ -74,6 +74,12 @@ mostly through the Finances MCP; the Hub is for looking, correcting and planning
   afterwards. _Rejected:_ asking what the photos are first, because most receipts fit in one photo.
 - **Scanned receipts have their own page, with the ones still being read on top.** It is in the menu only for users who
   may scan.
+- **A doubtful receipt stays marked until the user says it is right.** Nothing depends on it: the payment is added
+  either way and is not changed by the check.
+- **A bad photo can be retaken from the list.** The new photo takes the old one's place, and the receipt is read again.
+- **On phones scanning is half of the bottom bar's add button,** for users who may scan; others keep the plain one.
+- **The same item at the same price is one line with a count,** on the receipt and on its payment, even when the till
+  printed it several times. Weighed items stay apart.
 - **A scanned receipt finds its payment by itself, whichever comes first.** It is matched when it is read and again when
   an expense is added: same day, same amount, and at most 30 minutes apart when both have a time. Shop names are not
   compared, because a receipt often has the company's name and the bank the shop's. The items are added to the payment;

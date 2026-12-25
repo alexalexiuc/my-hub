@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
+import { CameraOutlineIcon } from '../icons';
 import { BottomNav } from '../BottomNav';
 
 const leftItems = [
@@ -27,6 +28,13 @@ export const WithFab: Story = {
   args: {
     rightItems: [],
     fab: { label: 'Add', onClick: () => undefined },
+  },
+};
+
+export const WithTwoFabs: Story = {
+  args: {
+    fab: { label: 'Add', onClick: () => undefined },
+    secondFab: { label: 'Scan', icon: <CameraOutlineIcon className="size-5" />, onClick: () => undefined },
   },
 };
 

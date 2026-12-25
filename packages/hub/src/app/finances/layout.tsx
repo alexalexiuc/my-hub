@@ -21,7 +21,8 @@ export default function FinancesLayout({ children }: { children: React.ReactNode
           >
             Finances
           </Link>
-          <div className="ml-auto flex">
+          {/* On phones it is in the bottom bar. */}
+          <div data-layout="desktop" className="ml-auto hidden md:flex">
             <ReceiptScanButton />
           </div>
         </div>

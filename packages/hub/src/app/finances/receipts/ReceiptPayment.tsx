@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { formatMoney } from '@my-hub/shared/utils';
 import { apiFetch } from '@/lib/utils';
-import { Button, Select } from '@/components';
+import { Button, Card, Select } from '@/components';
 import type { FinishedReceiptScan, LinkedPayment } from './receipt-scan.schema';
 
 type Options = { payments: LinkedPayment[]; accounts: { id: number; name: string }[]; accountId: number | null };
@@ -60,9 +60,7 @@ export function ReceiptPayment({ scan, onChanged }: ReceiptPaymentProps) {
         {!payment ? 'Payment' : paymentAdded ? 'Added as a new payment' : 'Added to this payment'}
       </h3>
       {payment ? (
-        <div className="flex rounded-[10px] border border-[var(--border)] bg-[var(--card2)] px-3 py-2">
-          {describe(payment)}
-        </div>
+        <Card className="flex bg-[var(--card2)] py-2">{describe(payment)}</Card>
       ) : (
         <div className="text-[var(--muted)]">
           {waiting
@@ -102,19 +100,19 @@ export function ReceiptPayment({ scan, onChanged }: ReceiptPaymentProps) {
             <div className="text-[var(--muted)]">No payments without a receipt around this date.</div>
           )}
           {options.payments.length > 0 && (
-            <div className="divide-y divide-[var(--border)] rounded-[10px] border border-[var(--border)] bg-[var(--card2)]">
+            <Card className="divide-y divide-[var(--border)] bg-[var(--card2)] p-0">
               {options.payments.map(option => (
                 <button
                   key={option.id}
                   type="button"
                   disabled={busy}
                   onClick={() => save('PUT', { transactionId: option.id })}
-                  className="flex w-full cursor-pointer px-3 py-2 text-left disabled:opacity-50"
+                  className="flex w-full cursor-pointer px-4 py-2 text-left disabled:opacity-50"
                 >
                   {describe(option)}
                 </button>
               ))}
-            </div>
+            </Card>
           )}
           <Button variant="ghost" size="sm" onClick={() => setOptions(null)} className="self-start">
             Cancel

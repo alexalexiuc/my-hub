@@ -40,6 +40,22 @@ describe('BottomNav', () => {
     expect(onFabClick).toHaveBeenCalledOnce();
   });
 
+  it('splits the FAB into two halves when there is a second action', () => {
+    const [onAdd, onScan] = [vi.fn(), vi.fn()];
+    render(
+      <BottomNav
+        leftItems={leftItems}
+        fab={{ label: 'Add', onClick: onAdd }}
+        secondFab={{ label: 'Scan', icon: <svg />, onClick: onScan }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Scan' }));
+    expect(onScan).toHaveBeenCalledOnce();
+    expect(onAdd).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(onAdd).toHaveBeenCalledOnce();
+  });
+
   it('renders a More button when moreItems is provided', () => {
     const moreItems = [{ id: 'reports', icon: '📊', label: 'Reports', path: '/reports' }];
     render(<BottomNav leftItems={leftItems} moreItems={moreItems} />);
