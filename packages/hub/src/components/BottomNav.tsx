@@ -95,11 +95,11 @@ function FabHalf({ fab, icon, className }: { fab: BottomNavFab; icon: React.Reac
     <button
       onClick={fab.onClick}
       aria-label={fab.label}
-      className="relative flex cursor-pointer flex-col items-center border-none bg-transparent pt-1"
+      className="relative flex cursor-pointer items-center border-none bg-transparent"
     >
       <div
         className={cn(
-          '-mt-5 flex h-11 w-12 items-center justify-center bg-[var(--accent)] text-[var(--on-accent)]',
+          'flex h-11 w-12 items-center justify-center bg-[var(--accent)] text-[var(--on-accent)]',
           className,
         )}
       >
@@ -163,7 +163,7 @@ export function BottomNav({ leftItems, rightItems = [], moreItems = [], fab, sec
         {fab && secondFab && (
           <div className="relative mx-1 flex flex-none">
             {/* One shadow for the whole pill, so neither half darkens the other. */}
-            <div className="absolute inset-x-0 -top-4 h-11 rounded-full shadow-[0_4px_12px_var(--accent-shadow)]" />
+            <div className="absolute inset-x-0 top-1/2 h-11 -translate-y-1/2 rounded-full shadow-[0_4px_12px_var(--accent-shadow)]" />
             <FabHalf
               fab={fab}
               icon={fab.icon ?? <PlusOutlineIcon className="size-5" />}
@@ -180,9 +180,9 @@ export function BottomNav({ leftItems, rightItems = [], moreItems = [], fab, sec
           <button
             onClick={fab.onClick}
             aria-label={fab.label}
-            className="flex flex-1 cursor-pointer flex-col items-center border-none bg-transparent pt-1"
+            className="flex flex-1 cursor-pointer items-center justify-center border-none bg-transparent"
           >
-            <div className="-mt-5 flex h-11 w-11 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)] shadow-[0_4px_12px_var(--accent-shadow)]">
+            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)] shadow-[0_4px_12px_var(--accent-shadow)]">
               {fab.icon ?? <PlusOutlineIcon className="size-5" />}
             </div>
           </button>
