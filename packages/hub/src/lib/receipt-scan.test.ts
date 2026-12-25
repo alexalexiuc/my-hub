@@ -6,6 +6,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { findUserById } from '@my-hub/shared/services';
 import {
+  addReceiptPart,
   canScanReceipts,
   getReceiptPhoto,
   getReceiptScan,
@@ -59,6 +60,12 @@ describe('receipt reader client', () => {
     expect(seen).toEqual({ method: 'POST', url: '/scans', user: 'u', body: 'photo' });
   });
 
+  it('sends another part of a long receipt', async () => {
+    answer = { status: 201, body: JSON.stringify({ id: ID }) };
+    expect(await addReceiptPart('u', ID, Buffer.from('bottom'))).toEqual({ ok: true, data: { id: ID } });
+    expect(seen).toEqual({ method: 'POST', url: `/scans/${ID}/parts`, user: 'u', body: 'bottom' });
+  });
+
   it('passes on the reader’s own errors', async () => {
     answer = { status: 429, body: JSON.stringify({ error: 'At most 50 receipts a day.' }) };
     expect(await startReceiptScan('u', Buffer.from('x'))).toEqual({
@@ -70,12 +77,12 @@ describe('receipt reader client', () => {
 
   it('returns the photo as it is', async () => {
     answer = { status: 200, body: 'jpeg bytes' };
-    expect(await getReceiptPhoto('u', ID)).toEqual({ ok: true, data: Buffer.from('jpeg bytes') });
-    expect(seen.url).toBe(`/scans/${ID}/photo`);
+    expect(await getReceiptPhoto('u', ID, 2)).toEqual({ ok: true, data: Buffer.from('jpeg bytes') });
+    expect(seen.url).toBe(`/scans/${ID}/photo/2`);
   });
 
   it('lists the latest scans', async () => {
-    const scan = { id: ID, status: 'reading', scannedAt: '2026-12-20T09:02:00.000Z' };
+    const scan = { id: ID, status: 'reading', photos: 1, scannedAt: '2026-12-20T09:02:00.000Z' };
     answer = { status: 200, body: JSON.stringify({ scans: [scan] }) };
     expect(await getRecentReceiptScans('u')).toEqual({ ok: true, data: { scans: [scan] } });
     expect(seen.url).toBe('/scans');

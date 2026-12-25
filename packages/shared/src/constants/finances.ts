@@ -344,6 +344,9 @@ export const RECEIPT_SCAN_SOCKET_DEFAULT = '/data/receipts/scan.sock';
 /** Largest receipt photo the Hub accepts. */
 export const RECEIPT_PHOTO_MAX_BYTES = 20 * 1024 * 1024;
 
+/** Most photos of one long receipt; the receipt reader has the same limit. */
+export const RECEIPT_MAX_PHOTOS = 4;
+
 /** Where a scanned receipt is: still being read, read, or not readable. */
 export const ReceiptScanStatuses = {
   Reading: 'reading',

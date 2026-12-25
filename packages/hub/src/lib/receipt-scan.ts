@@ -64,6 +64,12 @@ export function startReceiptScan(userId: string, photo: Buffer): Promise<ScanRep
   return callReader(answer => z.object({ id: z.uuid() }).parse(toJson(answer)), userId, 'POST', '/scans', photo);
 }
 
+/** Adds another photo to a scan of a long receipt, which is then read again. */
+export function addReceiptPart(userId: string, id: string, photo: Buffer): Promise<ScanReply<{ id: string }>> {
+  const parse = (answer: Buffer) => z.object({ id: z.uuid() }).parse(toJson(answer));
+  return callReader(parse, userId, 'POST', `/scans/${id}/parts`, photo);
+}
+
 /** A scan's state and, once read, what is on the receipt. Only the user who sent it can get it. */
 export function getReceiptScan(userId: string, id: string): Promise<ScanReply<ReceiptScan>> {
   return callReader(answer => receiptScanSchema.parse(toJson(answer)), userId, 'GET', `/scans/${id}`);
@@ -74,7 +80,7 @@ export function getRecentReceiptScans(userId: string): Promise<ScanReply<{ scans
   return callReader(answer => recentReceiptScansSchema.parse(toJson(answer)), userId, 'GET', '/scans');
 }
 
-/** The scanned photo for viewing (JPEG): straightened and trimmed to the paper when it was found. */
-export function getReceiptPhoto(userId: string, id: string): Promise<ScanReply<Buffer>> {
-  return callReader(answer => answer, userId, 'GET', `/scans/${id}/photo`);
+/** One of a scan's photos, counted from 1, for viewing (JPEG): straightened and trimmed to the paper when it was found. */
+export function getReceiptPhoto(userId: string, id: string, n: number): Promise<ScanReply<Buffer>> {
+  return callReader(answer => answer, userId, 'GET', `/scans/${id}/photo/${n}`);
 }

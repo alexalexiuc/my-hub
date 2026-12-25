@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { apiFetch } from '@/lib/utils';
 import { Button, Modal } from '@/components';
 import { SpinnerIcon } from '@/components/icons';
-import { RECEIPT_PHOTO_MAX_BYTES, ReceiptScanStatuses } from '@my-hub/shared/constants';
+import { RECEIPT_MAX_PHOTOS, RECEIPT_PHOTO_MAX_BYTES, ReceiptScanStatuses } from '@my-hub/shared/constants';
 import { ReceiptScanResult } from './ReceiptScanResult';
 import { RecentReceiptScans } from './RecentReceiptScans';
 import type { FinishedReceiptScan, ReceiptScan } from './receipt-scan.schema';
@@ -13,25 +13,39 @@ import type { FinishedReceiptScan, ReceiptScan } from './receipt-scan.schema';
 const POLL_MS = 2000;
 const GIVE_UP_MS = 120_000;
 const LATER = 'Receipt saved and approved by default. You can review it later under Scan receipt.';
+const API = '/api/finances/receipts';
+
+const messageOf = (err: unknown) => (err instanceof Error ? err.message : 'The photo could not be sent.');
+
+/** Returns the scan's id. */
+async function send(url: string, file: File): Promise<string> {
+  if (file.size > RECEIPT_PHOTO_MAX_BYTES) throw new Error('The photo is too large.');
+  const body = new FormData();
+  body.append('photo', file);
+  return (await apiFetch<{ id: string }>(url, { method: 'POST', body, silentToast: true })).id;
+}
 
 type ReceiptScanModalProps = { onClose: () => void };
 
 type State =
-  | { step: 'pick' }
-  | { step: 'uploading' }
-  | { step: 'reading'; id: string }
+  /** `sent`: how many receipts were just sent together. */
+  | { step: 'pick'; sent?: number }
+  | { step: 'uploading'; n: number; of: number }
+  | { step: 'reading'; id: string; photos: number }
   | { step: 'done'; scan: FinishedReceiptScan }
   | { step: 'error'; message: string };
 
 /**
  * On a phone the camera opens at once. Once the photo is sent the user can wait for the result or leave: reading goes on
- * without the window, and the receipt is in the recent list later.
+ * without the window, and the receipt is in the recent list later. Several chosen photos are separate receipts; a receipt
+ * too long for one photo gets the other parts added to it.
  */
 export function ReceiptScanModal({ onClose }: ReceiptScanModalProps) {
   const [state, setState] = useState<State>({ step: 'pick' });
   const [preview, setPreview] = useState<string | null>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const partRef = useRef<HTMLInputElement>(null);
   const cameraOpened = useRef(false);
   const closed = useRef(false);
   const scanId = state.step === 'reading' ? state.id : null;
@@ -56,7 +70,7 @@ export function ReceiptScanModal({ onClose }: ReceiptScanModalProps) {
     async function poll() {
       let scan: ReceiptScan | null = null;
       try {
-        scan = await apiFetch<ReceiptScan>(`/api/finances/receipts/${scanId}`, { silentToast: true });
+        scan = await apiFetch<ReceiptScan>(`${API}/${scanId}`, { silentToast: true });
       } catch {
         // A dropped connection is common on a phone; keep asking until the time is up.
       }
@@ -77,26 +91,46 @@ export function ReceiptScanModal({ onClose }: ReceiptScanModalProps) {
     };
   }, [scanId]);
 
-  async function handleFile(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+  async function handleReceipts(event: React.ChangeEvent<HTMLInputElement>) {
+    const files = [...(event.target.files ?? [])];
     event.target.value = ''; // so the same photo can be picked again
-    if (!file) return;
-    if (file.size > RECEIPT_PHOTO_MAX_BYTES) return setState({ step: 'error', message: 'The photo is too large.' });
+    if (!files[0]) return;
+    setPreview(files.length === 1 ? URL.createObjectURL(files[0]) : null);
+    const ids: string[] = [];
+    const errors: string[] = [];
+    for (const [i, file] of files.entries()) {
+      if (!closed.current) setState({ step: 'uploading', n: i + 1, of: files.length });
+      try {
+        ids.push(await send(API, file));
+      } catch (err) {
+        errors.push(messageOf(err));
+      }
+    }
+    const problem =
+      files.length === 1 ? errors[0] : `${errors.length} of ${files.length} photos were not sent. ${errors[0]}`;
+    if (closed.current) {
+      if (errors.length > 0) toast.error(`Not saved: ${problem}`);
+      else toast.success(files.length === 1 ? LATER : `${files.length} receipts saved and approved by default.`);
+      return;
+    }
+    if (errors.length > 0 && problem) setState({ step: 'error', message: problem });
+    else if (files.length === 1 && ids[0]) setState({ step: 'reading', id: ids[0], photos: 1 });
+    else setState({ step: 'pick', sent: ids.length });
+  }
+
+  async function handlePart(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !current) return;
     setPreview(URL.createObjectURL(file));
-    setState({ step: 'uploading' });
-    const body = new FormData();
-    body.append('photo', file);
+    setState({ step: 'uploading', n: 1, of: 1 });
     try {
-      const { id } = await apiFetch<{ id: string }>('/api/finances/receipts', {
-        method: 'POST',
-        body,
-        silentToast: true,
-      });
+      await send(`${API}/${current.id}/parts`, file);
       if (closed.current) toast.success(LATER);
-      else setState({ step: 'reading', id });
+      else setState({ step: 'reading', id: current.id, photos: current.photos + 1 });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'The photo could not be sent.';
-      if (closed.current) toast.error(`The receipt was not saved: ${message}`);
+      const message = `This part was not added: ${messageOf(err)}`;
+      if (closed.current) toast.error(message);
       else setState({ step: 'error', message });
     }
   }
@@ -111,10 +145,15 @@ export function ReceiptScanModal({ onClose }: ReceiptScanModalProps) {
     setState({ step: 'done', scan });
   }
 
-  const busy = state.step === 'uploading' || state.step === 'reading';
-
-  const photo =
-    state.step === 'pick' ? null : state.step === 'done' ? `/api/finances/receipts/${state.scan.id}/photo` : preview;
+  const uploading = state.step === 'uploading';
+  /** The receipt on screen, which can still get another part. */
+  const current = state.step === 'reading' ? state : state.step === 'done' ? state.scan : null;
+  const photos =
+    state.step === 'done'
+      ? Array.from({ length: state.scan.photos }, (_, i) => `${API}/${state.scan.id}/photo/${i + 1}`)
+      : state.step !== 'pick' && preview
+        ? [preview]
+        : [];
 
   return (
     <Modal title="Scan receipt" onClose={close} className="md:max-w-[460px]">
@@ -126,35 +165,55 @@ export function ReceiptScanModal({ onClose }: ReceiptScanModalProps) {
           capture="environment"
           aria-label="Take a photo of the receipt"
           className="hidden"
-          onChange={handleFile}
+          onChange={handleReceipts}
         />
         <input
           ref={fileRef}
           type="file"
           accept="image/*"
-          aria-label="Choose a photo of the receipt"
+          multiple
+          aria-label="Choose photos of receipts"
           className="hidden"
-          onChange={handleFile}
+          onChange={handleReceipts}
+        />
+        <input
+          ref={partRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          aria-label="Take a photo of another part of this receipt"
+          className="hidden"
+          onChange={handlePart}
         />
 
-        {photo && (
-          // eslint-disable-next-line @next/next/no-img-element -- a local blob URL, or a private per-user photo
-          <img
-            key={photo}
-            src={photo}
-            onError={event => {
-              // The trimmed copy is a nicety: fall back to the photo as it was taken.
-              if (preview && event.currentTarget.src !== preview) event.currentTarget.src = preview;
-            }}
-            alt="Your receipt"
-            className="max-h-[220px] self-center rounded-[10px] border border-[var(--border)] object-contain"
-          />
+        {photos.length > 0 && (
+          <div className="flex justify-center-safe gap-2 overflow-x-auto">
+            {photos.map((photo, i) => (
+              // eslint-disable-next-line @next/next/no-img-element -- a local blob URL, or a private per-user photo
+              <img
+                key={photo}
+                src={photo}
+                onError={event => {
+                  // The trimmed copy is a nicety: fall back to the photo as it was taken.
+                  if (photos.length === 1 && preview && event.currentTarget.src !== preview) {
+                    event.currentTarget.src = preview;
+                  }
+                }}
+                alt={photos.length === 1 ? 'Your receipt' : `Your receipt, part ${i + 1}`}
+                className="max-h-[220px] shrink-0 rounded-[10px] border border-[var(--border)] object-contain"
+              />
+            ))}
+          </div>
         )}
 
-        {busy && (
+        {(uploading || state.step === 'reading') && (
           <div role="status" className="flex items-center justify-center gap-2 text-[13px] text-[var(--muted)]">
             <SpinnerIcon />
-            {state.step === 'uploading' ? 'Sending the photo…' : 'Saved. Reading the receipt, about 10–20 seconds…'}
+            {state.step === 'reading'
+              ? 'Saved. Reading the receipt, about 10–20 seconds…'
+              : state.of === 1
+                ? 'Sending the photo…'
+                : `Sending photo ${state.n} of ${state.of}…`}
           </div>
         )}
         {state.step === 'reading' && (
@@ -170,16 +229,29 @@ export function ReceiptScanModal({ onClose }: ReceiptScanModalProps) {
             {state.message}
           </div>
         )}
+        {state.step === 'pick' && state.sent && (
+          <div role="status" className="text-center text-[13px] text-[var(--muted)]">
+            {state.sent} receipts saved. You don’t have to wait: they are approved by default, and you can review them
+            later.
+          </div>
+        )}
         {state.step === 'done' && <ReceiptScanResult scan={state.scan} />}
 
-        {!busy && (
-          <div className="flex justify-center gap-2">
+        {!uploading && (
+          <div className="flex flex-wrap justify-center gap-2">
             <Button variant="accent" onClick={() => cameraRef.current?.click()}>
-              {state.step === 'pick' ? 'Take photo' : 'Scan another'}
+              {state.step === 'pick' ? 'Take photo' : 'Next receipt'}
             </Button>
-            <Button variant="neutral" onClick={() => fileRef.current?.click()}>
-              Choose photo
-            </Button>
+            {current && current.photos < RECEIPT_MAX_PHOTOS && (
+              <Button variant="neutral" onClick={() => partRef.current?.click()}>
+                Add another part
+              </Button>
+            )}
+            {!current && (
+              <Button variant="neutral" onClick={() => fileRef.current?.click()}>
+                Choose photos
+              </Button>
+            )}
             {state.step !== 'pick' && (
               <Button variant="neutral" onClick={() => setState({ step: 'pick' })}>
                 Recent

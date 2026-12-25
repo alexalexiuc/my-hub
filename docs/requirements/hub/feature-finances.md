@@ -70,6 +70,8 @@ mostly through the Finances MCP; the Hub is for looking, correcting and planning
 - **Scanning a receipt never makes the user wait.** On a phone the button opens the camera; once the photo is sent the
   window can be closed. The reading is approved by default and stays in the recent list to look over, with doubtful ones
   marked. _Rejected:_ asking for a confirmation on every scan, because it costs more effort than the rare mistake.
+- **Several photos chosen together are separate receipts.** A receipt too long for one photo gets its other parts added
+  afterwards. _Rejected:_ asking what the photos are first, because most receipts fit in one photo.
 - **Payees have aliases.** Card statements name the same shop many ways; a payee matches by name or any
   alias before a new one is created.
 - **The monthly plan tracks itself.** Income to the plan's income account raises what's available, and

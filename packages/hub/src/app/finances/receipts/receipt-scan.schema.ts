@@ -30,11 +30,14 @@ export const scannedReceiptSchema = z.object({
   payment_method: text,
 });
 
+/** `photos`: more than one for a long receipt taken in parts. */
+const scanBase = { id: z.uuid(), photos: z.number().int().positive() };
+
 export const receiptScanSchema = z.discriminatedUnion('status', [
-  z.object({ id: z.uuid(), status: z.literal(ReceiptScanStatuses.Reading) }),
-  z.object({ id: z.uuid(), status: z.literal(ReceiptScanStatuses.Failed) }),
+  z.object({ ...scanBase, status: z.literal(ReceiptScanStatuses.Reading) }),
+  z.object({ ...scanBase, status: z.literal(ReceiptScanStatuses.Failed) }),
   z.object({
-    id: z.uuid(),
+    ...scanBase,
     status: z.literal(ReceiptScanStatuses.Done),
     /** `qr`: the numbers come from the official tax service page. */
     source: z.enum(['qr', 'claude', 'manual']),
