@@ -17,6 +17,7 @@ export type BottomNavItem = {
 export type BottomNavFab = {
   /** Icon rendered inside the FAB circle — defaults to PlusOutlineIcon */
   icon?: React.ReactNode;
+  /** Not shown; read out by screen readers. */
   label: string;
   onClick: () => void;
 };
@@ -93,6 +94,7 @@ function FabHalf({ fab, icon, className }: { fab: BottomNavFab; icon: React.Reac
   return (
     <button
       onClick={fab.onClick}
+      aria-label={fab.label}
       className="relative flex cursor-pointer flex-col items-center border-none bg-transparent pt-1"
     >
       <div
@@ -103,7 +105,6 @@ function FabHalf({ fab, icon, className }: { fab: BottomNavFab; icon: React.Reac
       >
         {icon}
       </div>
-      <span className="mt-1 text-[9px] text-[var(--subtle)]">{fab.label}</span>
     </button>
   );
 }
@@ -178,12 +179,12 @@ export function BottomNav({ leftItems, rightItems = [], moreItems = [], fab, sec
         {fab && !secondFab && (
           <button
             onClick={fab.onClick}
+            aria-label={fab.label}
             className="flex flex-1 cursor-pointer flex-col items-center border-none bg-transparent pt-1"
           >
             <div className="-mt-5 flex h-11 w-11 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)] shadow-[0_4px_12px_var(--accent-shadow)]">
               {fab.icon ?? <PlusOutlineIcon className="size-5" />}
             </div>
-            <span className="mt-1 text-[9px] text-[var(--subtle)]">{fab.label}</span>
           </button>
         )}
 

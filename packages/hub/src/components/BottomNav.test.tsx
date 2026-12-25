@@ -28,15 +28,15 @@ describe('BottomNav', () => {
     expect(push).toHaveBeenCalledWith('/budget');
   });
 
-  it('renders a FAB with its label when the fab prop is provided', () => {
+  it('renders a FAB named by its label when the fab prop is provided', () => {
     render(<BottomNav leftItems={leftItems} fab={{ label: 'Add', onClick: vi.fn() }} />);
-    expect(screen.getByText('Add')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add' })).toBeTruthy();
   });
 
   it('calls fab.onClick when the FAB button is clicked', () => {
     const onFabClick = vi.fn();
     render(<BottomNav leftItems={leftItems} fab={{ label: 'Add', onClick: onFabClick }} />);
-    fireEvent.click(screen.getByText('Add').closest('button')!);
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     expect(onFabClick).toHaveBeenCalledOnce();
   });
 
@@ -76,6 +76,6 @@ describe('BottomNav', () => {
     );
     const cells = [...container.querySelectorAll(':scope > div > button')];
     expect(cells).toHaveLength(5);
-    expect(cells[2]).toBe(screen.getByText('Add').closest('button'));
+    expect(cells[2]).toBe(screen.getByRole('button', { name: 'Add' }));
   });
 });

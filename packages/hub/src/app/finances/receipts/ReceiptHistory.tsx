@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button, Card, Modal } from '@/components';
+import { CameraOutlineIcon } from '@/components/icons';
 import { ReceiptScanStatuses } from '@my-hub/shared/constants';
 import { ReceiptPayment } from './ReceiptPayment';
 import { ReceiptPhotos, receiptPhotoUrls } from './ReceiptPhotos';
@@ -10,30 +11,25 @@ import { ReceiptScanResult } from './ReceiptScanResult';
 import { ReceiptScanRow } from './ReceiptScanRow';
 import { photoErrorMessage, sendReceiptPhoto } from './sendReceiptPhoto';
 import { useReceiptScans } from './useReceiptScans';
-import type { FinishedReceiptScan, RecentReceiptScan } from './receipt-scan.schema';
+import type { FinishedReceiptScan, ReceiptScan, RecentReceiptScan } from './receipt-scan.schema';
 
 /** Every receipt the user has scanned, with the ones still being read on top. */
 export function ReceiptHistory() {
   const { scans, more, failed, loadingMore, loadMore, update, showReading } = useReceiptScans();
-  const [open, setOpen] = useState<FinishedReceiptScan | null>(null);
+  const [open, setOpen] = useState<ReceiptScan | null>(null);
   const retakeRef = useRef<HTMLInputElement>(null);
-  const retakeId = useRef<string | null>(null);
 
   function showChange(scan: FinishedReceiptScan) {
     setOpen(scan);
     update(scan);
   }
 
-  function askRetake(id: string) {
-    retakeId.current = id;
-    retakeRef.current?.click();
-  }
-
   async function handleRetake(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = ''; // so the same photo can be picked again
-    const id = retakeId.current;
-    if (!file || !id) return;
+    if (!file || !open) return;
+    const { id } = open;
+    setOpen(null);
     const sending = toast.loading('Sending the new photo…');
     try {
       await sendReceiptPhoto(`/api/finances/receipts/${id}/retake`, file);
@@ -56,7 +52,7 @@ export function ReceiptHistory() {
     );
   }
   if (scans.length === 0) {
-    return <div className="text-[13px] text-[var(--muted)]">Nothing here yet. Tap Scan receipt to add the first.</div>;
+    return <div className="text-[13px] text-[var(--muted)]">Nothing here yet. Scan a receipt to add the first.</div>;
   }
 
   const isReading = (scan: RecentReceiptScan) => scan.status === ReceiptScanStatuses.Reading;
@@ -67,21 +63,12 @@ export function ReceiptHistory() {
 
   return (
     <>
-      <input
-        ref={retakeRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        aria-label="Take a new photo of the receipt"
-        className="hidden"
-        onChange={handleRetake}
-      />
       {groups.map(({ title, items }) => (
         <section key={title} aria-label={title} className="flex flex-col gap-1.5">
           <h2 className="text-xs font-semibold text-[var(--muted)]">{title}</h2>
           <Card className="divide-y divide-[var(--border)] py-0">
             {items.map(scan => (
-              <ReceiptScanRow key={scan.id} scan={scan} onOpen={setOpen} onRetake={() => askRetake(scan.id)} picture />
+              <ReceiptScanRow key={scan.id} scan={scan} onOpen={setOpen} onOpenFailed={setOpen} picture />
             ))}
           </Card>
         </section>
@@ -95,8 +82,31 @@ export function ReceiptHistory() {
         <Modal title="Receipt" onClose={() => setOpen(null)} className="md:max-w-[460px]">
           <div className="flex flex-col gap-4">
             <ReceiptPhotos urls={receiptPhotoUrls(open)} />
-            <ReceiptScanResult scan={open} onChanged={showChange} />
-            <ReceiptPayment key={open.id} scan={open} onChanged={showChange} />
+            {open.status === ReceiptScanStatuses.Done ? (
+              <>
+                <ReceiptScanResult scan={open} onChanged={showChange} />
+                <ReceiptPayment key={open.id} scan={open} onChanged={showChange} />
+              </>
+            ) : (
+              <div className="text-center text-[13px] text-[var(--red)]">This receipt could not be read.</div>
+            )}
+            <input
+              ref={retakeRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              aria-label="Take a new photo of the receipt"
+              className="hidden"
+              onChange={handleRetake}
+            />
+            <Button
+              variant="neutral"
+              onClick={() => retakeRef.current?.click()}
+              className="flex items-center gap-1.5 self-center"
+            >
+              <CameraOutlineIcon />
+              Retake photo
+            </Button>
           </div>
         </Modal>
       )}

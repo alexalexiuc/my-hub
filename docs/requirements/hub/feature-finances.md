@@ -76,7 +76,7 @@ mostly through the Finances MCP; the Hub is for looking, correcting and planning
   may scan.
 - **A doubtful receipt stays marked until the user says it is right.** Nothing depends on it: the payment is added
   either way and is not changed by the check.
-- **A bad photo can be retaken from the list.** The new photo takes the old one's place, and the receipt is read again.
+- **A bad photo can be retaken after opening the receipt,** also one that could not be read. The new photo takes the old one's place, and the receipt is read again.
 - **On phones scanning is half of the bottom bar's add button,** for users who may scan; others keep the plain one.
 - **The same item at the same price is one line with a count,** on the receipt and on its payment, even when the till
   printed it several times. Weighed items stay apart.

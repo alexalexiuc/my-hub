@@ -79,7 +79,7 @@ describe('ReceiptHistory', () => {
   it('retakes an older receipt and shows it as being read until it is done', async () => {
     pages(
       { scans: [done(3, 'C')], more: true },
-      { scans: [{ ...done(1, 'A'), needsReview: true }], more: false },
+      { scans: [{ ...reading(1), status: 'failed' }], more: false },
       { id: 'r1' },
       { scans: [done(3, 'C')], more: true },
       { scans: [done(3, 'C')], more: true },
@@ -89,11 +89,13 @@ describe('ReceiptHistory', () => {
     await tick();
     fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
     await tick();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Retake photo' })[1]!);
+    fireEvent.click(screen.getByRole('button', { name: /Could not be read/ }));
+    expect(screen.getByRole('button', { name: 'Retake photo' })).toBeTruthy();
     const photo = new File(['x'], 'r.jpg', { type: 'image/jpeg' });
     fireEvent.change(screen.getByLabelText('Take a new photo of the receipt'), { target: { files: [photo] } });
     await tick();
     expect(vi.mocked(apiFetch).mock.calls[2]?.[0]).toBe('/api/finances/receipts/r1/retake');
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(within(screen.getByRole('region', { name: 'Being read' })).getAllByText('Reading…')).toHaveLength(1);
     await tick(5000);
     expect(screen.queryByRole('region', { name: 'Being read' })).toBeNull();

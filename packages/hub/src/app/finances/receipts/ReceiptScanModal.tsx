@@ -16,7 +16,7 @@ import type { FinishedReceiptScan, ReceiptScan } from './receipt-scan.schema';
 
 const POLL_MS = 2000;
 const GIVE_UP_MS = 120_000;
-const LATER = 'Receipt saved and approved by default. You can review it later under Scan receipt.';
+const LATER = 'Receipt saved and approved by default. You can review it later under Receipts.';
 const API = '/api/finances/receipts';
 const HISTORY_PATH = '/finances/receipts';
 
