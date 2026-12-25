@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "receipt_scan_enabled" boolean DEFAULT false NOT NULL;

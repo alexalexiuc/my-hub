@@ -1,0 +1,86 @@
+import 'server-only';
+import { existsSync } from 'node:fs';
+import { request } from 'node:http';
+import { z } from 'zod';
+import { hubEnvConfig } from '@/config/env';
+import { findUserById } from '@my-hub/shared/services';
+import {
+  receiptScanSchema,
+  recentReceiptScansSchema,
+  type ReceiptScan,
+  type RecentReceiptScan,
+} from '@/app/finances/receipts/receipt-scan.schema';
+
+const TIMEOUT_MS = 30_000;
+
+export type ScanReply<T> = { ok: true; data: T } | { ok: false; status: number; error: string };
+
+/** Whether this user may scan receipts: allowed in the database, and the receipt reader is there. */
+export async function canScanReceipts(userId: string): Promise<boolean> {
+  if (!existsSync(hubEnvConfig.RECEIPT_SCAN_SOCKET)) return false;
+  return (await findUserById(userId))?.receiptScanEnabled === true;
+}
+
+const toJson = (answer: Buffer): unknown => JSON.parse(answer.toString('utf8'));
+
+/**
+ * One call to the receipt reader; `parse` turns a successful answer into the result. The reader trusts the Hub for who
+ * the user is, so `userId` must come from the session.
+ */
+function callReader<T>(parse: (answer: Buffer) => T, userId: string, method: string, path: string, body?: Buffer) {
+  return new Promise<ScanReply<T>>((resolve, reject) => {
+    const req = request(
+      {
+        socketPath: hubEnvConfig.RECEIPT_SCAN_SOCKET,
+        method,
+        path,
+        headers: { 'x-user-id': userId, 'content-length': body?.length ?? 0 },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      },
+      res => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('error', reject);
+        res.on('end', () => {
+          try {
+            const answer = Buffer.concat(chunks);
+            const status = res.statusCode ?? 500;
+            if (status < 300) return resolve({ ok: true, data: parse(answer) });
+            const { error } = z.object({ error: z.string() }).parse(toJson(answer));
+            resolve({ ok: false, status, error });
+          } catch (err) {
+            reject(err);
+          }
+        });
+      },
+    );
+    req.on('error', reject);
+    req.end(body);
+  });
+}
+
+/** Sends a photo to be stored and read; the result is fetched later by the returned id. */
+export function startReceiptScan(userId: string, photo: Buffer): Promise<ScanReply<{ id: string }>> {
+  return callReader(answer => z.object({ id: z.uuid() }).parse(toJson(answer)), userId, 'POST', '/scans', photo);
+}
+
+/** Adds another photo to a scan of a long receipt, which is then read again. */
+export function addReceiptPart(userId: string, id: string, photo: Buffer): Promise<ScanReply<{ id: string }>> {
+  const parse = (answer: Buffer) => z.object({ id: z.uuid() }).parse(toJson(answer));
+  return callReader(parse, userId, 'POST', `/scans/${id}/parts`, photo);
+}
+
+/** A scan's state and, once read, what is on the receipt. Only the user who sent it can get it. */
+export function getReceiptScan(userId: string, id: string): Promise<ScanReply<ReceiptScan>> {
+  return callReader(answer => receiptScanSchema.parse(toJson(answer)), userId, 'GET', `/scans/${id}`);
+}
+
+/** The user's latest scans, newest first. */
+export function getRecentReceiptScans(userId: string): Promise<ScanReply<{ scans: RecentReceiptScan[] }>> {
+  return callReader(answer => recentReceiptScansSchema.parse(toJson(answer)), userId, 'GET', '/scans');
+}
+
+/** One of a scan's photos, counted from 1, for viewing (JPEG): straightened and trimmed to the paper when it was found. */
+export function getReceiptPhoto(userId: string, id: string, n: number): Promise<ScanReply<Buffer>> {
+  return callReader(answer => answer, userId, 'GET', `/scans/${id}/photo/${n}`);
+}

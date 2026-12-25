@@ -73,6 +73,7 @@ const MOCK_USER: User = {
   timezone: null,
   createdAt: new Date(),
   updatedAt: new Date(),
+  receiptScanEnabled: false,
   emailVerified: true,
   failedLoginAttempts: 0,
   blockedAt: null,

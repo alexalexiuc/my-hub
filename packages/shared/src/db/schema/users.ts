@@ -9,6 +9,8 @@ export const users = pgTable('users', {
   active: boolean('active').notNull().default(true),
   country: text('country'), // ISO 3166-1 alpha-2, e.g. 'US', 'GB' — shared across services
   timezone: text('timezone'), // UTC offset string, e.g. '+2', '-5', '+5:30'
+  /** May scan receipts in Finances. Each scan is read by an outside service, so it is off by default and set only in the database. */
+  receiptScanEnabled: boolean('receipt_scan_enabled').notNull().default(false),
   emailVerified: boolean('email_verified').notNull().default(false),
   failedLoginAttempts: integer('failed_login_attempts').notNull().default(0),
   blockedAt: timestamp('blocked_at'),

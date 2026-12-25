@@ -7,6 +7,7 @@ import { EyeOffOutlineIcon, EyeOutlineIcon, SpinnerIcon } from '@/components/ico
 import { apiFetch } from '@/lib/utils';
 import { useCachedResource } from '@/hooks/useCachedResource';
 import { CategoryIcon, pct } from './ui';
+import { ReceiptScanButton } from './receipts/ReceiptScanButton';
 import { financeDashboardDataSchema } from '@/app/api/finances/dashboard/schema';
 import type { DashboardResponse, FinanceDashboardData } from '@/app/api/finances/dashboard/schema';
 import { useSession } from 'next-auth/react';
@@ -70,6 +71,7 @@ export function FinancesWidget() {
                   <span className="sr-only">Refreshing</span>
                 </span>
               )}
+              <ReceiptScanButton />
               <IconButton
                 variant="ghost"
                 onClick={toggleRevealed}

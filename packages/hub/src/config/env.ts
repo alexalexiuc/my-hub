@@ -1,5 +1,5 @@
 import 'server-only';
-import { DEALS_DIR_DEFAULT } from '@my-hub/shared/constants';
+import { DEALS_DIR_DEFAULT, RECEIPT_SCAN_SOCKET_DEFAULT } from '@my-hub/shared/constants';
 import { getEnvVar } from '@my-hub/shared/utils';
 
 function parseEmails(raw: string): string[] {
@@ -87,5 +87,9 @@ export const hubEnvConfig = {
   /** Read-only deals export (index.json); the Lists page reads product group names and shop-aisle order from it. */
   get DEALS_DIR() {
     return getEnvVar('DEALS_DIR', DEALS_DIR_DEFAULT);
+  },
+  /** Unix socket of the receipt reader, a private service on the host. Receipt scanning is off when it does not exist. */
+  get RECEIPT_SCAN_SOCKET() {
+    return getEnvVar('RECEIPT_SCAN_SOCKET', RECEIPT_SCAN_SOCKET_DEFAULT);
   },
 };
