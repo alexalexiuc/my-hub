@@ -95,6 +95,10 @@ mostly through the Finances MCP; the Hub is for looking, correcting and planning
 - **When two could fit, nothing is matched and the user picks.** The user can also change or remove a match, and a receipt
   they have decided about is never matched automatically again. _Rejected:_ taking the closest one, because a wrong match
   is harder to notice than a missing one.
+- **The user can link several receipts to one payment,** because one purchase can come with two papers: a restaurant's
+  order bill and the fiscal receipt. The list of payments says which ones already have a receipt. The items stay those
+  of the first one. Matching never adds a second receipt by itself. _Rejected:_ moving the payment to the new receipt,
+  because the other one would look unpaid.
 - **Payees have aliases.** Card statements name the same shop many ways; a payee matches by name or any
   alias before a new one is created.
 - **The monthly plan tracks itself.** Income to the plan's income account raises what's available, and

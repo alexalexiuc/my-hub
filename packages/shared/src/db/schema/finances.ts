@@ -357,6 +357,7 @@ export const financeReceipts = pgTable(
     needsReview: boolean('needs_review').notNull(),
     /** What is added to the payment. */
     details: jsonb('details').$type<ReceiptFields>().notNull(),
+    /** Several receipts can share a payment (an order bill and the fiscal receipt), but only when the user says so. */
     transactionId: integer('transaction_id').references(() => financeTransactions.id, { onDelete: 'set null' }),
     /** 'user' without a transaction: the user removed the link, so it is never matched automatically again. */
     linkedBy: text('linked_by').$type<ReceiptLinkSource>(),
@@ -368,7 +369,7 @@ export const financeReceipts = pgTable(
     updatedAt: timestamp('updated_at').notNull().defaultNow(),
   },
   table => [
-    uniqueIndex('uq_finance_receipts_transaction').on(table.transactionId),
+    index('idx_finance_receipts_transaction').on(table.transactionId),
     index('idx_finance_receipts_user').on(table.userId),
     index('idx_finance_receipts_budget_date').on(table.budgetId, table.date),
   ],

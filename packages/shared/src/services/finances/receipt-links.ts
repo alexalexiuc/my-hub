@@ -2,11 +2,12 @@
  * Links between scanned receipts and payments (the user-facing calls are in receipts.ts)
  * - matchReceipts(budgetId, date) — links the day's receipts to payments where only one of each fits; runs after a receipt is read and after an expense is added; returns payments made from a receipt that the bank's entry replaces
  * - link / unlink(tx, receipt, …) — write or remove one link, with the receipt's items on the payment
+ * - moveOtherReceipts(tx, from, to), handOverItems(tx, transactionId) — keep the other receipts of a shared payment right
  * - lockBudget(tx, budgetId) — one change of a budget's links at a time
- * - paymentFields, openPayment(budgetId), receiptPurchase, paymentPurchase — query and matching parts
+ * - paymentFields, receiptablePayment(budgetId), hasReceipt(), openPayment(budgetId), receiptPurchase, paymentPurchase — query and matching parts
  * Types: ReplacedPayment
  */
-import { and, eq, isNull, notExists, or, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, isNull, not, or, sql } from 'drizzle-orm';
 import { db, type DbOrTx } from '../../db/client';
 import { financeAccounts, financePayees, financeReceipts, financeTransactions } from '../../db/schema/finances';
 import { RECEIPT_EXTRAS_SOURCE, ReceiptLinkSources, TransactionTypes } from '../../constants/finances';
@@ -28,21 +29,27 @@ export const paymentFields = {
   name: sql<string | null>`coalesce(${financePayees.name}, ${financeTransactions.notes})`,
 };
 
-/** An expense that can still get a receipt. */
-export const openPayment = (budgetId: number) =>
+/** Whether any receipt is linked to the payment. */
+export const hasReceipt = () =>
+  exists(
+    db
+      .select({ one: sql`1` })
+      .from(financeReceipts)
+      .where(eq(financeReceipts.transactionId, financeTransactions.id)),
+  );
+
+/** An expense a receipt can belong to. */
+export const receiptablePayment = (budgetId: number) =>
   and(
     eq(financeTransactions.budgetId, budgetId),
     eq(financeTransactions.type, TransactionTypes.Expense),
     eq(financeTransactions.isCorrection, false),
     // Other kinds (deposit interest) carry their own details.
     sql`coalesce(${financeTransactions.extras}->>'kind', 'base') in ('base', 'manual', 'receipt')`,
-    notExists(
-      db
-        .select({ one: sql`1` })
-        .from(financeReceipts)
-        .where(eq(financeReceipts.transactionId, financeTransactions.id)),
-    ),
   );
+
+/** An expense without a receipt; only the user can give a payment a second one. */
+export const openPayment = (budgetId: number) => and(receiptablePayment(budgetId), not(hasReceipt()));
 
 /** One change of a budget's receipt links at a time, so two receipts can't take the same payment. */
 export const lockBudget = (tx: DbOrTx, budgetId: number) =>
@@ -89,6 +96,24 @@ export async function unlink(tx: DbOrTx, receipt: FinanceReceipt, linkedBy: Fina
     .update(financeReceipts)
     .set({ transactionId: null, linkedBy, itemsAdded: false, updatedAt: new Date() })
     .where(eq(financeReceipts.id, receipt.id));
+}
+
+/** A payment made from a receipt gives way to another one: its other receipts are the same purchase and go along. */
+export const moveOtherReceipts = (tx: DbOrTx, from: number, to: number) =>
+  tx
+    .update(financeReceipts)
+    .set({ transactionId: to, updatedAt: new Date() })
+    .where(eq(financeReceipts.transactionId, from));
+
+/** After a receipt left a payment and took its items along, another receipt of that payment gives its own. */
+export async function handOverItems(tx: DbOrTx, transactionId: number) {
+  const others = await tx
+    .select()
+    .from(financeReceipts)
+    .where(and(eq(financeReceipts.transactionId, transactionId), eq(financeReceipts.paymentAdded, false)))
+    .orderBy(asc(financeReceipts.createdAt));
+  const next = others.find(other => other.details.items.length > 0);
+  if (next && !next.itemsAdded) await link(tx, next, transactionId, next.linkedBy);
 }
 
 export const receiptPurchase = (r: FinanceReceipt): Purchase => ({
@@ -159,7 +184,10 @@ export async function matchReceipts(budgetId: number, date: string): Promise<Rep
         ),
       );
     const pairs = onlyMatches(receipts, payments, (r, p) => isSamePurchase(receiptPurchase(r), paymentPurchase(p)));
-    for (const [receipt, payment] of pairs) await link(tx, receipt, payment.id, ReceiptLinkSources.Auto);
+    for (const [receipt, payment] of pairs) {
+      await link(tx, receipt, payment.id, ReceiptLinkSources.Auto);
+      if (receipt.transactionId !== null) await moveOtherReceipts(tx, receipt.transactionId, payment.id);
+    }
     return pairs.flatMap(([{ userId, transactionId }]) => (transactionId === null ? [] : [{ userId, transactionId }]));
   });
 }

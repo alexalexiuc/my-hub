@@ -2,7 +2,7 @@
  * Scanned receipts: each one is linked to its payment, or adds one when there is none
  * - syncReceipts(userId, receipts) — stores what the receipt reader read, matches it, adds a cash payment that is missing; returns what is known about each receipt's payment by receipt id
  * - addDueReceiptPayments() — worker: adds payments for card receipts the bank never reported
- * - getReceiptPaymentOptions(userId, receiptId) — payments without a receipt around its date, likeliest first, and the accounts a new payment can go to
+ * - getReceiptPaymentOptions(userId, receiptId) — payments around its date, likeliest first, and the accounts a new payment can go to
  * - setReceiptPayment(userId, receiptId, transactionId | null) — the user's own choice; null removes the link for good
  * - addReceiptPayment(userId, receiptId, accountId) — adds a payment to the account the user chose, which is remembered
  * - deleteAllUserReceipts(userId) — bulk delete
@@ -41,12 +41,15 @@ import type { FinanceReceipt, ReceiptFields, ReceiptTransactionDetails } from '.
 import { getUserActiveBudget, hasAccessToBudget } from './budgets';
 import { findPayeeByNameOrAlias, upsertPayee } from './payees';
 import {
+  handOverItems,
+  hasReceipt,
   link,
   lockBudget,
   matchReceipts,
-  openPayment,
+  moveOtherReceipts,
   paymentFields,
   paymentPurchase,
+  receiptablePayment,
   receiptPurchase,
   unlink,
 } from './receipt-links';
@@ -85,7 +88,8 @@ export interface ReceiptState {
 }
 
 export interface ReceiptPaymentOptions {
-  payments: ReceiptPayment[];
+  /** `hasReceipt`: another receipt is linked to it; this one can be too. */
+  payments: (ReceiptPayment & { hasReceipt: boolean })[];
   accounts: { id: number; name: string }[];
   /** Where a new payment would go by itself. */
   accountId: number | null;
@@ -328,8 +332,9 @@ async function saveReceipt(
       [reading.date, reading.time, reading.total, reading.currency],
     );
     const keep = current.linkedBy === ReceiptLinkSources.User || samePurchase;
-    if (own === null && current.transactionId !== null && keep) {
-      await link(tx, { id, details: reading.details }, current.transactionId, current.linkedBy);
+    if (own === null && current.transactionId !== null) {
+      if (keep) await link(tx, { id, details: reading.details }, current.transactionId, current.linkedBy);
+      else await handOverItems(tx, current.transactionId);
     }
     return own;
   });
@@ -411,13 +416,14 @@ export async function getReceiptPaymentOptions(userId: string, receiptId: string
   const difference = sql`abs(${financeTransactions.amount} - ${receipt.total ?? 0}::numeric)`;
   const [payments, accounts, accountId] = await Promise.all([
     db
-      .select(paymentFields)
+      .select({ ...paymentFields, hasReceipt: sql<boolean>`${hasReceipt()}` })
       .from(financeTransactions)
       .innerJoin(financeAccounts, eq(financeAccounts.id, financeTransactions.accountId))
       .leftJoin(financePayees, eq(financePayees.id, financeTransactions.payeeId))
       .where(
         and(
-          openPayment(receipt.budgetId),
+          receiptablePayment(receipt.budgetId),
+          receipt.transactionId === null ? undefined : ne(financeTransactions.id, receipt.transactionId),
           gte(financeTransactions.date, shiftDateStr(day, -OPTION_DAYS)),
           lte(financeTransactions.date, shiftDateStr(day, OPTION_DAYS)),
         ),
@@ -425,6 +431,7 @@ export async function getReceiptPaymentOptions(userId: string, receiptId: string
       .orderBy(
         sql`${difference} >= 0.005`,
         sql`abs(${financeTransactions.date} - ${day}::date)`,
+        hasReceipt(),
         difference,
         asc(financeTransactions.id),
       )
@@ -474,12 +481,19 @@ export async function setReceiptPayment(
       const [payment] = await tx
         .select({ id: financeTransactions.id })
         .from(financeTransactions)
-        .where(and(eq(financeTransactions.id, transactionId), openPayment(budgetId)));
-      if (!payment) throw new UserInputError('This payment is gone or already has a receipt');
+        .where(and(eq(financeTransactions.id, transactionId), receiptablePayment(budgetId)));
+      if (!payment) throw new UserInputError('This payment is gone or cannot have a receipt');
     }
     await unlink(tx, receipt, ReceiptLinkSources.User);
     if (transactionId !== null) await link(tx, receipt, transactionId, ReceiptLinkSources.User);
-    return receipt.paymentAdded ? receipt.transactionId : null;
+    const before = receipt.transactionId;
+    if (before === null || before === transactionId) return null;
+    if (receipt.paymentAdded) {
+      if (transactionId !== null) await moveOtherReceipts(tx, before, transactionId);
+      return before;
+    }
+    if (receipt.itemsAdded) await handOverItems(tx, before);
+    return null;
   });
   if (own !== null) await deleteTransaction(userId, budgetId, own);
   return getPayment(userId, receiptId);
