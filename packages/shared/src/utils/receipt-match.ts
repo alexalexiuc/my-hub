@@ -12,10 +12,13 @@ export interface Purchase {
 
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 
-/** Whether a receipt and a payment can be the same purchase: same day and amount, and close in time when both have one. */
-export function isSamePurchase(a: Purchase, b: Purchase): boolean {
+/**
+ * Whether a receipt and a payment can be the same purchase: same day and amount, and close in time when both have one.
+ * Shop names are not compared: a receipt often has the company's name and the bank the shop's.
+ */
+export function isSamePurchase(a: Purchase, b: Purchase, maxMinutes = RECEIPT_MATCH_MAX_MINUTES): boolean {
   if (!a.date || a.date !== b.date) return false;
-  if (a.time && b.time && Math.abs(minutes(a.time) - minutes(b.time)) > RECEIPT_MATCH_MAX_MINUTES) return false;
+  if (a.time && b.time && Math.abs(minutes(a.time) - minutes(b.time)) > maxMinutes) return false;
   return a.amounts.some(x => b.amounts.some(y => x.currency === y.currency && Math.abs(x.value - y.value) < 0.005));
 }
 

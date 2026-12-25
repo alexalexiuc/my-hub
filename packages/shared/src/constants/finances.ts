@@ -371,5 +371,8 @@ export const RECEIPT_AUTO_ADD_MAX_DAYS = 7;
 /** `extras.source` of a payment that was added from a scanned receipt. */
 export const RECEIPT_EXTRAS_SOURCE = 'receipt';
 
-/** A receipt and a payment of the same amount are the same purchase only when their times are at most this far apart. */
-export const RECEIPT_MATCH_MAX_MINUTES = 30;
+/** A receipt is matched to a payment of the same amount only when their times are at most this far apart. */
+export const RECEIPT_MATCH_MAX_MINUTES = 15;
+
+/** Up to this far apart they may still be the same purchase, so no second payment is added without asking. */
+export const RECEIPT_MAYBE_KNOWN_MINUTES = 30;

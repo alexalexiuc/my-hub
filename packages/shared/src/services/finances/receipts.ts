@@ -24,6 +24,7 @@ import {
   RECEIPT_AUTO_ADD_MAX_DAYS,
   RECEIPT_BANK_WAIT_MINUTES,
   RECEIPT_EXTRAS_SOURCE,
+  RECEIPT_MAYBE_KNOWN_MINUTES,
   ReceiptLinkSources,
   TransactionSources,
   TransactionTypes,
@@ -174,14 +175,14 @@ async function mayBeKnown(r: FinanceReceipt): Promise<boolean> {
         eq(financeTransactions.type, TransactionTypes.Expense),
       ),
     );
-  if (payments.some(p => isSamePurchase(purchase, paymentPurchase(p)))) return true;
+  if (payments.some(p => isSamePurchase(purchase, paymentPurchase(p), RECEIPT_MAYBE_KNOWN_MINUTES))) return true;
   const receipts = await db
     .select()
     .from(financeReceipts)
     .where(
       and(eq(financeReceipts.budgetId, r.budgetId), eq(financeReceipts.date, r.date), ne(financeReceipts.id, r.id)),
     );
-  return receipts.some(other => isSamePurchase(purchase, receiptPurchase(other)));
+  return receipts.some(other => isSamePurchase(purchase, receiptPurchase(other), RECEIPT_MAYBE_KNOWN_MINUTES));
 }
 
 /** The shop as a payee, and the category most of its payments have. */
