@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { CalorieInputLimits, MealTypesValues, DaysOfWeek, GymTimesValues } from '@my-hub/shared/constants';
+import {
+  CalorieInputLimits,
+  MealTypesValues,
+  DaysOfWeek,
+  GymDaySources,
+  GymTimesValues,
+} from '@my-hub/shared/constants';
 import { hasDuplicateMealSlot } from '@my-hub/shared/utils';
 import type { DayCalorieTargets } from '@my-hub/shared/utils';
 import { isoDateSchema, mondayDateSchema, pastOrTodayDateSchema } from '@/lib/schemas/common';
@@ -148,6 +154,7 @@ export const DayTargetSchema = z.object({
   target: z.number().nullable(),
   min: z.number().nullable(),
   isGymDay: z.boolean(),
+  gymDaySource: z.enum(GymDaySources),
   gymDayBonus: z.number(),
 }) satisfies z.ZodType<DayCalorieTargets>;
 

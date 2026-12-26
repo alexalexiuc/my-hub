@@ -7,12 +7,15 @@
  * - firstPlannableDay(weekStart, today) — the first day of a menu week that hasn't passed (0 = Monday … 7 = all past)
  * - dayTargetKcal(baseTarget, isGymDay, gymDayBonus) — one day's calorie target, including the gym-day bonus
  * - dayCalorieTargets(profile, weightKg, date) — the whole per-day rule: ceiling, floor, gym-day flag and bonus
+ * - withGymDayOverride(day, isGymDay) — a day's range with the user's word on that date over the schedule
+ * - goalCaloriesFromTdee(tdee, goalType, rateKg) — the daily calories a goal and rate ask for at a given TDEE
  * - gymDayExtraCarbsG(gymDayBonus) — the grams of carbs a gym-day calorie bonus adds to the carbs goal
  * - dayMacroTargets(goals, day) — one day's protein / carbs / fat goals, the gym-day bonus added to carbs
- * - weekdayCalorieTargets(profile, weightKg, dayOfWeek) — the same rule for a day of the week (calories_plan_week)
  * - signedWeeklyRateKg(goalType, rateKg) — the weekly weight-change target signed by the goal direction
  * - goalDirection(goalType) — which way the goal wants the scale to move (-1, 0, 1), independent of the rate
  * - isTowardGoal(delta, direction, maintainToleranceKg) — whether a weight change moves the way the goal wants
+ * - gymDaysOfWeek(week) — which days of a Monday-to-Sunday week of ranges are gym days
+ * - isLoggedDay(day) — whether a day has calories logged, so there is an intake to judge
  * - dayTargetStatus(day) — on target / under / over / not logged for one day's totals against its range
  * - summariseTargetAdherence(days, today, proteinGoalG) — days on target, streaks, average kcal, protein days
  * - defaultMealTypeForHour(hour) — the meal slot a new entry most likely belongs to at that hour
@@ -41,6 +44,10 @@ import {
   DEFAULT_GYM_DAY_CALORIE_BONUS,
   DayTargetStatus,
   DayTargetStatuses,
+  GymDaySource,
+  GymDaySources,
+  DayOfWeek,
+  DaysOfWeekValues,
 } from '../constants';
 import { dayOfWeekMon0, shiftDateStr } from './dates';
 import { daysBetweenDateStr } from './weight-goal';
@@ -54,7 +61,7 @@ export const ActivityLevelMultipliers: Record<ActivityLevel, number> = {
 };
 
 /** Minimum safe daily calories used as a floor for weight-loss goals. */
-const MIN_SAFE_CALORIES = 1200;
+export const MIN_SAFE_CALORIES = 1200;
 
 /**
  * Calorie targets derived from the user's profile and goal settings.
@@ -105,14 +112,26 @@ export function calculateBMR(
   return null;
 }
 
+/** Energy in a kilogram of body weight, in kcal. */
+export const KCAL_PER_KG = 7700;
+
 /**
- * Derive all calorie targets from profile demographics and goal settings.
- *
- * Goal → goalCalories logic:
+ * The daily calories a goal asks for at a given TDEE:
  *   weight_loss : TDEE − (rateKg × 7700 / 7)  [floored at MIN_SAFE_CALORIES]
  *   weight_gain : TDEE + (rateKg × 7700 / 7)
  *   maintain    : TDEE
  *   no goal     : TDEE
+ */
+export function goalCaloriesFromTdee(tdee: number, goalType: GoalType | null, goalWeeklyRateKg: number | null): number {
+  const dailyOffset = goalWeeklyRateKg ? Math.round((goalWeeklyRateKg * KCAL_PER_KG) / 7) : 0;
+  if (goalType === GoalTypes.WeightLoss && dailyOffset) return Math.max(tdee - dailyOffset, MIN_SAFE_CALORIES);
+  if (goalType === GoalTypes.WeightGain) return tdee + dailyOffset;
+  return tdee;
+}
+
+/**
+ * Derive all calorie targets from profile demographics and goal settings; `goalCalories` is
+ * `goalCaloriesFromTdee` at the formula's TDEE.
  *
  * Overrides:
  *   goalMaxCalories replaces goalCalories as the returned maxCalories.
@@ -135,14 +154,7 @@ export function calculateCalorieTargets(params: CalorieTargetParams): CalorieTar
   const multiplier = activityLevel ? (ActivityLevelMultipliers[activityLevel as ActivityLevel] ?? 1.2) : 1.2;
   const tdee = Math.round(bmr * multiplier);
 
-  let goalCalories: number = tdee;
-  if (goalType === GoalTypes.WeightLoss && goalWeeklyRateKg) {
-    const dailyDeficit = Math.round((goalWeeklyRateKg * 7700) / 7);
-    goalCalories = Math.max(tdee - dailyDeficit, MIN_SAFE_CALORIES);
-  } else if (goalType === GoalTypes.WeightGain && goalWeeklyRateKg) {
-    const dailySurplus = Math.round((goalWeeklyRateKg * 7700) / 7);
-    goalCalories = tdee + dailySurplus;
-  }
+  const goalCalories = goalCaloriesFromTdee(tdee, goalType, goalWeeklyRateKg);
 
   // Explicit overrides take precedence
   const maxCalories = goalMaxCalories ?? goalCalories;
@@ -262,12 +274,15 @@ export interface DayCalorieTargets {
   /** Floor for the day, bonus included. Null when the profile sets no minimum. */
   min: number | null;
   isGymDay: boolean;
+  /** Whether the weekly schedule or the user's word on this date decided `isGymDay`. */
+  gymDaySource: GymDaySource;
   gymDayBonus: number;
 }
 
 /**
  * Everything a screen needs to judge one day's intake: the ceiling, the floor, and whether the
- * bonus applied.
+ * bonus applied. By the weekly schedule only: a date the user overrode (`calorie_day_overrides`)
+ * is resolved by the `getDayTargets*` services, so prefer their answer where one is at hand.
  *
  * This is the whole rule, not just the addition — which base target counts, how the training day
  * is decided, and what the bonus falls back to. Each of those was restated per screen, and the
@@ -279,29 +294,40 @@ export function dayCalorieTargets(
   weightKg: number | null,
   date: string,
 ): DayCalorieTargets {
-  return weekdayCalorieTargets(profile, weightKg, dayOfWeekMon0(date));
-}
-
-/**
- * `dayCalorieTargets` for a day of the week (0=Mon … 6=Sun) rather than a date — for weekly
- * menus, which plan by weekday. The rule lives here; the date form only converts and delegates.
- */
-export function weekdayCalorieTargets(
-  profile: DayTargetProfileLike | null | undefined,
-  weightKg: number | null,
-  dayOfWeek: number,
-): DayCalorieTargets {
   const targets = profileToTargets(profile, weightKg);
   const base = targets.maxCalories ?? targets.goalCalories;
-  const isGymDay = (profile?.gymDays ?? []).includes(dayOfWeek);
+  const isGymDay = (profile?.gymDays ?? []).includes(dayOfWeekMon0(date));
   const gymDayBonus = profile?.gymDayCalorieBonus ?? DEFAULT_GYM_DAY_CALORIE_BONUS;
 
   return {
     target: base === null ? null : dayTargetKcal(base, isGymDay, gymDayBonus),
     min: targets.minCalories === null ? null : dayTargetKcal(targets.minCalories, isGymDay, gymDayBonus),
     isGymDay,
+    gymDaySource: GymDaySources.Schedule,
     gymDayBonus,
   };
+}
+
+/**
+ * A day's range with the user's word on that date put over the weekly schedule: the bonus is added
+ * or taken off when the two disagree. Works on a live or a frozen range alike, as both carry the
+ * bonus. `undefined` (no override for the date) returns the day unchanged.
+ */
+export function withGymDayOverride(day: DayCalorieTargets, isGymDay: boolean | undefined): DayCalorieTargets {
+  if (isGymDay === undefined) return day;
+  const shift = (Number(isGymDay) - Number(day.isGymDay)) * day.gymDayBonus;
+  return {
+    ...day,
+    target: day.target === null ? null : day.target + shift,
+    min: day.min === null ? null : day.min + shift,
+    isGymDay,
+    gymDaySource: GymDaySources.Override,
+  };
+}
+
+/** The gym days (0=Mon … 6=Sun) in a week of ranges as `getWeekDayTargets` returns it, Monday first. */
+export function gymDaysOfWeek(week: Pick<DayCalorieTargets, 'isGymDay'>[]): DayOfWeek[] {
+  return DaysOfWeekValues.filter(d => week[d]?.isGymDay);
 }
 
 /** One day's totals plus its range — the shape `GET /api/calories/calendar` returns per day. */
@@ -317,13 +343,20 @@ export interface TargetDayLike {
 }
 
 /**
+ * Whether a day counts as logged. A day whose meals carry no calories does not: there is no intake
+ * to judge, and calling it "under" would penalise a day that was simply logged without numbers.
+ */
+export function isLoggedDay(day: Pick<TargetDayLike, 'kcal' | 'mealCount'>): boolean {
+  return day.mealCount > 0 && day.kcal !== 0;
+}
+
+/**
  * Judges one day's intake against its own range (from `dayCalorieTargets`). The single owner of
  * the on-target rule, so the month grid, the Today strip and the streak count agree on a day.
- * A day whose meals carry no calories counts as not logged: there is no intake to judge, and
- * calling it "under" would penalise a day that was simply logged without numbers.
+ * A day that isn't `isLoggedDay` is not logged, never under.
  */
 export function dayTargetStatus(day: Pick<TargetDayLike, 'kcal' | 'mealCount' | 'target' | 'min'>): DayTargetStatus {
-  if (day.mealCount === 0 || day.kcal === 0) return DayTargetStatuses.NotLogged;
+  if (!isLoggedDay(day)) return DayTargetStatuses.NotLogged;
   if (day.target === null && day.min === null) return DayTargetStatuses.NoTarget;
   if (day.target !== null && day.kcal > day.target) return DayTargetStatuses.Over;
   if (day.min !== null && day.kcal < day.min) return DayTargetStatuses.Under;

@@ -40,7 +40,7 @@ interface HistoryPeriod {
   days: HistoryDay[];
   weightLogs: WeightLog[];
   totalCalories: number;
-  averageDailyCalories: number;
+  averageDailyCalories: number | null;
   goalCalories: number | null;
   minCalories: number | null;
   maxCalories: number | null;
@@ -176,7 +176,7 @@ describe('calories — get_history', () => {
     expect(data.days).toHaveLength(7);
     expect(Array.isArray(data.weightLogs)).toBe(true);
     expect(typeof data.totalCalories).toBe('number');
-    expect(typeof data.averageDailyCalories).toBe('number');
+    expect(data.averageDailyCalories === null || typeof data.averageDailyCalories === 'number').toBe(true);
   });
 
   it('each day entry has required fields', async () => {

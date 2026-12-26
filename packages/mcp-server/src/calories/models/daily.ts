@@ -10,7 +10,7 @@ import { rowToMealEntry } from './meals';
 import { sumMeals } from './summary';
 import { toDayTargetFields, type DayTargetFields } from './targets';
 import { GoalTypes } from '@my-hub/shared/constants';
-import { dayMacroTargets, latestWeightKg, type DayMacroTargets } from '@my-hub/shared/utils';
+import { dayMacroTargets, isLoggedDay, latestWeightKg, type DayMacroTargets } from '@my-hub/shared/utils';
 import type { GoalType } from '@my-hub/shared/constants';
 
 export interface DailySummary extends DayTargetFields {
@@ -39,8 +39,8 @@ export interface DailySummary extends DayTargetFields {
 
 /**
  * Whether a day's intake met the goal. Gaining: reached the day's floor — or, without one, the
- * goal calories plus the gym-day bonus — and going over is fine. Losing or maintaining: within the
- * day's ceiling and, once the day is over, at or above its floor.
+ * goal calories plus the gym-day bonus, capped at the day's ceiling — and going over is fine.
+ * Losing or maintaining: within the day's ceiling and, once the day is over, at or above its floor.
  *
  * Null when there is nothing to judge: no target, or nothing logged (history calls that day
  * `not_logged`). A day still in progress is never failed for being short — a 400 kcal breakfast
@@ -57,10 +57,13 @@ export function isDayGoalMet(
   goalCalories: number | null,
   isFinished: boolean,
 ): boolean | null {
-  if (day.dayTarget === null || intake.mealCount === 0 || intake.calories === 0) return null;
+  if (day.dayTarget === null || !isLoggedDay({ kcal: intake.calories, mealCount: intake.mealCount })) return null;
   const { calories } = intake;
   if (goalType === GoalTypes.WeightGain) {
-    const gainFloor = day.dayMin ?? (goalCalories === null ? day.dayTarget : goalCalories + day.gymDayBonusApplied);
+    // A maximum set below the formula's goal (an accepted measured TDEE) wins, or no intake could both
+    // meet the goal and stay in budget.
+    const goal = goalCalories === null ? day.dayTarget : goalCalories + day.gymDayBonusApplied;
+    const gainFloor = day.dayMin ?? Math.min(goal, day.dayTarget);
     if (calories >= gainFloor) return true;
     return isFinished ? false : null;
   }

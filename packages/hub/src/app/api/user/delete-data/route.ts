@@ -5,6 +5,7 @@ import {
   deleteAllUserMeasurements,
   deleteAllUserCalorieProfiles,
   deleteAllUserCalorieDayTargets,
+  deleteAllUserCalorieDayOverrides,
   deleteAllUserTripShares,
   deleteAllUserTripDocuments,
   deleteAllUserTripCompanions,
@@ -55,11 +56,12 @@ export const POST = route({ body: PostBodySchema })(async ({ user, body }) => {
       }
       case 'calories_profile': {
         // The frozen day ranges are the profile's history: a fresh profile starts with none.
-        const [profiles, dayTargets] = await Promise.all([
+        const [profiles, dayTargets, dayOverrides] = await Promise.all([
           deleteAllUserCalorieProfiles(user.id),
           deleteAllUserCalorieDayTargets(user.id),
+          deleteAllUserCalorieDayOverrides(user.id),
         ]);
-        results.calories_profile = { deleted: profiles + dayTargets };
+        results.calories_profile = { deleted: profiles + dayTargets + dayOverrides };
         break;
       }
       case 'finances': {

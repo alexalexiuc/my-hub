@@ -23,7 +23,8 @@ const allowed = (receiptScanEnabled: boolean) =>
 
 describe('receipt reader client', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'receipt-scan-'));
-  const socket = path.join(dir, 'scan.sock');
+  // Windows can't listen on a socket file; a named pipe is its equivalent.
+  const socket = process.platform === 'win32' ? `\\\\.\\pipe\\${path.basename(dir)}` : path.join(dir, 'scan.sock');
   let server: Server;
   let answer: { status: number; body: string };
   let seen: { method?: string; url?: string; user?: unknown; body: string };

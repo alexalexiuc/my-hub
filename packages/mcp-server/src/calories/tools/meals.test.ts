@@ -4,11 +4,12 @@ import {
   getCalorieProfile,
   getDayTargets,
   getLatestMeasurementsPerType,
+  getMeals,
   getMealsForDate,
   logMeals,
   updateMeal,
 } from '@my-hub/shared/services';
-import { logMealTool, updateMealTool } from './meals';
+import { getMealsTool, logMealTool, updateMealTool } from './meals';
 import { caloriesContext, parseToolPayload } from './test-utils';
 
 vi.mock('@my-hub/shared/services', () => ({
@@ -63,7 +64,13 @@ beforeEach(() => {
     updatedAt: NOW,
   } as never);
   vi.mocked(getLatestMeasurementsPerType).mockResolvedValue([]);
-  vi.mocked(getDayTargets).mockResolvedValue({ target: 2800, min: 2700, isGymDay: false, gymDayBonus: 0 });
+  vi.mocked(getDayTargets).mockResolvedValue({
+    target: 2800,
+    min: 2700,
+    isGymDay: false,
+    gymDaySource: 'schedule',
+    gymDayBonus: 0,
+  });
   // Float macros: 74.8 + 0.1 g of fat adds up to 74.89999999999999 until it is rounded.
   vi.mocked(getMealsForDate).mockResolvedValue([
     mealRow({ kcal: 2000, fat: 74.8, carbs: 200.1 }),
@@ -89,7 +96,13 @@ describe('calories_log_meal', () => {
   });
 
   it("adds a gym day's calorie bonus to the carbs goal only", async () => {
-    vi.mocked(getDayTargets).mockResolvedValue({ target: 3100, min: 3000, isGymDay: true, gymDayBonus: 300 });
+    vi.mocked(getDayTargets).mockResolvedValue({
+      target: 3100,
+      min: 3000,
+      isGymDay: true,
+      gymDaySource: 'schedule',
+      gymDayBonus: 300,
+    });
 
     const result = await logMealTool({ description: 'Snack', calories: 100 }, ctx);
     const { macros } = (parseToolPayload(result) as { remaining: { macros: Record<string, number> } }).remaining;
@@ -142,6 +155,22 @@ describe('calories_log_meal', () => {
       ),
     ).rejects.toThrow(/falls on 2026-12-18 in the user's timezone, not on date 2026-12-19/);
     expect(logMeals).not.toHaveBeenCalled();
+  });
+});
+
+describe('calories_get_meals', () => {
+  it.each([
+    [{}, 'desc'],
+    [{ date: '2026-12-19' }, 'asc'],
+    [{ order: 'asc' as const }, 'asc'],
+    [{ date: '2026-12-19', order: 'desc' as const }, 'desc'],
+  ])('%o reads %s', async (input, order) => {
+    vi.mocked(getMeals).mockResolvedValue([mealRow()]);
+    await getMealsTool(
+      { date: undefined, mealType: undefined, limit: undefined, offset: undefined, order: undefined, ...input },
+      ctx,
+    );
+    expect(getMeals).toHaveBeenCalledWith(ctx.userId, expect.objectContaining({ order }));
   });
 });
 

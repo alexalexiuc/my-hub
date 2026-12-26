@@ -96,11 +96,29 @@ export const calorieDayTargets = pgTable(
     date: date('date').notNull(),
     target: integer('target'), // the day's ceiling, gym-day bonus included; null = no target
     min: integer('min'), // the day's floor, gym-day bonus included; null = no floor
-    isGymDay: boolean('is_gym_day').notNull(),
+    isGymDay: boolean('is_gym_day').notNull(), // by the weekly schedule; a calorie_day_overrides row still wins
     gymDayBonus: integer('gym_day_bonus').notNull(),
     createdAt: timestamp('created_at').notNull().defaultNow(),
   },
   table => [unique('uq_calorie_day_targets_user_date').on(table.userId, table.date)],
+);
+
+// The user's word on one date, over the weekly `gymDays`: trained on a rest day, or skipped a gym day.
+// Kept apart from calorie_day_targets, which stores only the schedule's answer, so removing an
+// override brings that answer back even for a frozen day.
+export const calorieDayOverrides = pgTable(
+  'calorie_day_overrides',
+  {
+    id: serial('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    date: date('date').notNull(),
+    isGymDay: boolean('is_gym_day').notNull(),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  table => [unique('uq_calorie_day_overrides_user_date').on(table.userId, table.date)],
 );
 
 // A dish the user pinned for one-tap logging. Kept apart from meal_logs: a favourite outlives the

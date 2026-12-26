@@ -20,6 +20,11 @@ maths). Spec: `docs/requirements/mcps/feature-calorie-tracker.md`.
 - Targets: `profileToTargets` (profile + latest weight → targets), `dayCalorieTargets` / `dayTargetKcal` (one
   day's ceiling + floor incl. the gym-day bonus), `calculateCalorieTargets` (goal offset, floors, caps). Meal slot
   order: `mealOrder(gymTime)`.
+- One date's range: `getDayTargets` / `getDayTargetsForRange` / `getWeekDayTargets` — the only readers that know frozen
+  days and single-date gym-day overrides (`setGymDayOverride`, `calorie_day_overrides`). `dayCalorieTargets` is the
+  schedule-only maths behind them.
+- Measured TDEE: `getAdaptiveTdee` (service) / `estimateAdaptiveTdee` (maths), thresholds in `AdaptiveTdeeRules`. It
+  proposes; only `upsertCalorieProfile` changes a target.
 - Goal direction/rate: `goalDirection(goalType)` (from the type, not the rate), `signedWeeklyRateKg`,
   `isTowardGoal`.
 - Weight maths (`utils/weight-goal.ts`): compare the **EMA trend** (`buildWeightTrend`, decay per day elapsed,

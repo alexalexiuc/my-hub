@@ -26,6 +26,15 @@ describe('isDayGoalMet', () => {
     expect(isDayGoalMet('weight_gain', ate(2900), noMin, 2700, FINISHED)).toBe(false);
   });
 
+  // An accepted measured TDEE sets a 2,800 maximum under the formula's 2,900: reaching it is enough.
+  it('never holds a gainer without a floor to more than the ceiling', () => {
+    const lowered = { dayTarget: 2800, dayMin: null, gymDayBonusApplied: 0 };
+    expect(isDayGoalMet('weight_gain', ate(2800), lowered, 2900, FINISHED)).toBe(true);
+    expect(isDayGoalMet('weight_gain', ate(2750), lowered, 2900, FINISHED)).toBe(false);
+    const gym = { dayTarget: 3100, dayMin: null, gymDayBonusApplied: 300 };
+    expect(isDayGoalMet('weight_gain', ate(3100), gym, 2900, FINISHED)).toBe(true);
+  });
+
   it('wants a finished loss or maintain day inside the range, floor included', () => {
     expect(isDayGoalMet('weight_loss', ate(2950), range, 2600, FINISHED)).toBe(true);
     expect(isDayGoalMet('weight_loss', ate(1200), range, 2600, FINISHED)).toBe(false);

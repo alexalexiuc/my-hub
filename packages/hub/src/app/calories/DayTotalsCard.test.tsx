@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { DayTotalsCard } from './DayTotalsCard';
 
 const TOTALS = { kcal: 1200, protein: 80, carbs: 120, fat: 40 };
-const RANGE = { target: 2000, min: 1600, isGymDay: false, gymDayBonus: 0 };
+const RANGE = { target: 2000, min: 1600, isGymDay: false, gymDaySource: 'schedule' as const, gymDayBonus: 0 };
 
 describe('DayTotalsCard', () => {
   it("shows the day's kcal against its range", () => {

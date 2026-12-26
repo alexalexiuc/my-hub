@@ -106,6 +106,7 @@ This starts both the MCP server (`:3001`) and the hub dashboard (`:3000`) in wat
 | `calories_delete_meal`           | Delete a meal by `meal_id`                                      |
 | `calories_get_profile`           | Read the profile, calculated targets, and latest measurements   |
 | `calories_update_profile`        | Set demographics, activity level, and weight goal               |
+| `calories_set_day`               | Mark one date as a gym day or not, over the weekly schedule     |
 | `calories_get_daily_summary`     | Full calorie/macro breakdown for a specific date                |
 | `calories_get_history`           | Calorie and weight history for a custom date range              |
 | `calories_log_measurement`       | Log a body measurement (weight, waist, etc.)                    |
