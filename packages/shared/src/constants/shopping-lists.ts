@@ -45,7 +45,7 @@ export const SHOP_LIST_MAX_ITEMS_PER_CALL = 50;
 export const SHOP_LIST_MAX_LISTS_PER_USER = 30;
 
 /**
- * Deal watching: catalogue words (Romanian, as the catalogues print them) saved on a shopping item, matched against
+ * Deal watching: catalogue words (as the catalogues print them) saved on a shopping item, matched against
  * new offers in the item's product group. At most this many words per item, each at most this long.
  */
 export const SHOP_LIST_MAX_DEAL_TERMS = 6;
