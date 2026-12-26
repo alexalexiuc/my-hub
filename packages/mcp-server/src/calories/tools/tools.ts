@@ -169,11 +169,11 @@ const caloriesTools = [
       'weight logs, period totals and averages vs goal. ' +
       'Each day carries its own isGymDay, dayTarget / dayMin (gym-day bonus included) and a status ' +
       '(on_target, under, over, not_logged, no_target) judged against that range — null for today and later, which are not finished; periodTarget sums ' +
-      "the logged days' own dayTarget — each day's ceiling (max calories, or goal calories without a max, plus the gym-day " +
+      "the counted days' own dayTarget — each day's ceiling (max calories, or goal calories without a max, plus the gym-day " +
       'bonus), not goalCalories × days, so periodRemaining is room under the ceilings, not under the goal. ' +
-      'Days with nothing logged are excluded from periodTarget, periodRemaining and averageDailyCalories: ' +
-      'loggedDays of totalDays says how many counted. All three are null when no day is logged, which means no data ' +
-      'yet, not no calories left: for the room left today use calories_get_daily_summary. ' +
+      'Past days with nothing logged are left out of periodTarget and periodRemaining; today and later dates in the ' +
+      'range always count, eaten yet or not. averageDailyCalories covers logged days only (loggedDays of totalDays). ' +
+      'A null means no data, not no calories left. For the room left today alone use calories_get_daily_summary. ' +
       'startDate and endDate both default to today when omitted. ' +
       'Use instead of the calories://history-7days and calories://history-30days resources when ' +
       'a custom date range is needed or when resources are not supported.',

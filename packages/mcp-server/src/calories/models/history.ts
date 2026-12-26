@@ -22,9 +22,11 @@ import { MeasurementTypes } from '@my-hub/shared/constants';
  *   it would call a day "under" at breakfast — the rule the Hub's adherence summary applies too.
  * - `periodTarget` is the sum of each day's own **ceiling** (max calories, or goal calories when no
  *   max is set, plus the gym-day bonus) — the same number every Hub screen holds a day against —
- *   over the **logged** days only (`isLoggedDay`), like the average, so target, total and average describe the same
- *   days. Null with nothing logged, since a 0 would read as "no calories left", and when the profile
- *   can't produce a target for a logged day.
+ *   leaving out **finished** days with nothing logged (`isLoggedDay`): forgotten, not fasted. Today and
+ *   later dates always count, or the room left would go up with the day's first meal. Null when no
+ *   day counts, since a 0 would read as "no calories left", and when the profile can't produce a
+ *   target for a day that does.
+ * - `averageDailyCalories` is over the logged days only, today included once it has a meal.
  *
  * @param meals      - Every meal in the range, any order.
  * @param dayTargets - Every date's range, from `getDayTargetsForRange` (finished days frozen).
@@ -63,8 +65,9 @@ export function summariseHistoryDays(
 
   const totalCalories = days.reduce((s, d) => s + d.calories, 0);
   const loggedDays = days.filter(d => isLoggedDay({ kcal: d.calories, mealCount: d.mealCount }));
-  const hasPeriodTarget = loggedDays.length > 0 && loggedDays.every(d => d.dayTarget !== null);
-  const periodTarget = hasPeriodTarget ? loggedDays.reduce((s, d) => s + (d.dayTarget ?? 0), 0) : null;
+  const targetDays = days.filter(d => d.date >= today || isLoggedDay({ kcal: d.calories, mealCount: d.mealCount }));
+  const hasPeriodTarget = targetDays.length > 0 && targetDays.every(d => d.dayTarget !== null);
+  const periodTarget = hasPeriodTarget ? targetDays.reduce((s, d) => s + (d.dayTarget ?? 0), 0) : null;
 
   return {
     days,

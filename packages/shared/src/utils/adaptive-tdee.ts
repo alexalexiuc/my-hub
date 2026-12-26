@@ -11,14 +11,12 @@ import { goalCaloriesFromTdee, isLoggedDay, KCAL_PER_KG, MIN_SAFE_CALORIES } fro
 import { dailyMeanWeights, daysBetweenDateStr, rateKgPerWeek, type WeightSample } from './weight-goal';
 
 export interface AdaptiveTdeeInput {
-  /** Every day of the window, logged or not (`isLoggedDay`). */
-  days: { date: string; kcal: number; mealCount: number }[];
+  /** Every day of the window, logged or not (`isLoggedDay`); `isGymDay` with the user's per-date changes applied. */
+  days: { date: string; kcal: number; mealCount: number; isGymDay: boolean }[];
   /** Weigh-ins inside the window, any order. */
   weighIns: WeightSample[];
   goalType: GoalType | null;
   goalWeeklyRateKg: number | null;
-  /** Gym days a week by the schedule. */
-  gymDaysPerWeek: number;
   gymDayBonus: number;
   /** The rest-day ceiling in force now; null when the profile sets none. */
   currentTarget: number | null;
@@ -64,8 +62,9 @@ function limitWeeklyChange(ideal: number, current: number | null, weekAgo: numbe
  * with no number to be tempted by.
  *
  * The measured TDEE already contains the training, so the goal's calories are the week's average:
- * the suggestion is the rest-day ceiling that reaches it once the gym days' bonus is added. It only
- * suggests; nothing here changes the profile.
+ * the suggestion is the rest-day ceiling that reaches it once the gym days' bonus is added. Those are
+ * the gym days of the measured days, not the schedule's: the TDEE holds the training that was done,
+ * and a skipped session adds no bonus back. It only suggests; nothing here changes the profile.
  */
 export function estimateAdaptiveTdee(input: AdaptiveTdeeInput): AdaptiveTdee {
   const { minWeighIns, minWeighInSpanDays, minLoggedDaysPct } = AdaptiveTdeeRules;
@@ -104,7 +103,8 @@ export function estimateAdaptiveTdee(input: AdaptiveTdeeInput): AdaptiveTdee {
   const averageKcal = logged.reduce((s, day) => s + day.kcal, 0) / logged.length;
   const tdee = Math.round(averageKcal - (weeklyRateKg / 7) * KCAL_PER_KG);
   const weeklyAverageGoal = goalCaloriesFromTdee(tdee, input.goalType, input.goalWeeklyRateKg);
-  const restDayGoal = weeklyAverageGoal - (input.gymDayBonus * input.gymDaysPerWeek) / 7;
+  const gymDayShare = days.filter(day => day.isGymDay).length / days.length;
+  const restDayGoal = weeklyAverageGoal - input.gymDayBonus * gymDayShare;
   return {
     status: AdaptiveTdeeStatuses.Ready,
     tdee,

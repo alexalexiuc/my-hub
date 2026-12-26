@@ -28,16 +28,15 @@ export async function getAdaptiveTdee(userId: string, today: string, inputs: Day
   const [days, weighIns, targets] = await Promise.all([
     getDailySummariesForRange(userId, start, end),
     getMeasurements(userId, { typeKey: MeasurementTypes.Weight, dateFrom: start, dateTo: end, limit: 500 }),
-    getDayTargetsForRange(userId, weekAgo, today, inputs),
+    getDayTargetsForRange(userId, start, today, inputs),
   ]);
 
   const current = targets.get(today)!;
   return estimateAdaptiveTdee({
-    days,
+    days: days.map(day => ({ ...day, isGymDay: targets.get(day.date)!.isGymDay })),
     weighIns,
     goalType: profile?.goalType ?? null,
     goalWeeklyRateKg: profile?.goalWeeklyRateKg ?? null,
-    gymDaysPerWeek: profile?.gymDays?.length ?? 0,
     gymDayBonus: current.gymDayBonus,
     currentTarget: withGymDayOverride(current, false).target,
     targetWeekAgo: withGymDayOverride(targets.get(weekAgo)!, false).target,

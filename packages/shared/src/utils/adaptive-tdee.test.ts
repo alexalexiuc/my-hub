@@ -9,9 +9,14 @@ const weighIns = (perDay: number, count = 10, every = 3) =>
     value: 88 + perDay * i * every,
   }));
 
-/** Days from 26 November with these calories; 0 is a day with nothing logged. */
-const daysOf = (kcals: number[]) =>
-  kcals.map((kcal, i) => ({ date: shiftDateStr('2026-11-26', i), kcal, mealCount: kcal > 0 ? 3 : 0 }));
+/** Days from 26 November with these calories; 0 is a day with nothing logged. `gym` picks the gym days by index. */
+const daysOf = (kcals: number[], gym: (i: number) => boolean = () => false) =>
+  kcals.map((kcal, i) => ({
+    date: shiftDateStr('2026-11-26', i),
+    kcal,
+    mealCount: kcal > 0 ? 3 : 0,
+    isGymDay: gym(i),
+  }));
 
 /** `count` days at 2,700 kcal, then `missing` days with nothing logged. */
 const days = (count: number, missing = 0) => daysOf([...Array(count).fill(2700), ...Array(missing).fill(0)]);
@@ -22,7 +27,6 @@ const estimate = (overrides: Partial<AdaptiveTdeeInput> = {}) =>
     weighIns: weighIns(0),
     goalType: 'maintain',
     goalWeeklyRateKg: null,
-    gymDaysPerWeek: 0,
     gymDayBonus: 300,
     currentTarget: null,
     targetWeekAgo: null,
@@ -86,7 +90,15 @@ describe('estimateAdaptiveTdee', () => {
 
     // The measured TDEE already holds the training, so 4 × 300 kcal come out of the base, not on top.
     it('leaves room for the gym-day bonus, so the week averages the goal', () => {
-      expect(estimate({ gymDaysPerWeek: 4 }).suggestedGoalCalories).toBe(Math.round(2700 - 1200 / 7));
+      const trained = daysOf(Array(28).fill(2700), i => i % 7 < 4);
+      expect(estimate({ days: trained }).suggestedGoalCalories).toBe(Math.round(2700 - 1200 / 7));
+    });
+
+    it('counts only the gym days between the first and last weigh-in', () => {
+      // Trained daily before the scale came out, then 5 days of the 15 measured.
+      const mixed = daysOf(Array(28).fill(2700), i => i < 13 || i % 3 === 0);
+      const late = Array.from({ length: 15 }, (_, i) => ({ date: shiftDateStr('2026-12-09', i), value: 88 }));
+      expect(estimate({ days: mixed, weighIns: late }).suggestedGoalCalories).toBe(2600);
     });
 
     it('moves at most 100 kcal from the current target, either way', () => {
