@@ -5,6 +5,7 @@
  * @exports formatSigned - Prefixes a formatted magnitude with an explicit +/− sign.
  * @exports formatCompact - Short "1.1k" style amount for tight cells, optionally signed.
  * @exports formatMoney - A currency amount via Intl (symbol and placement from the locale), optionally signed.
+ * @exports escapeLike - User text for a LIKE pattern, with its wildcards taken literally.
  */
 
 /** Locale every finance figure is shown in unless a caller asks otherwise ("1.234,56"). */
@@ -99,4 +100,9 @@ export function formatMoney(
 export function roundTo(value: number, decimals = 1): number {
   const factor = 10 ** decimals;
   return (Math.sign(value) * Math.round(Number((Math.abs(value) * factor).toPrecision(15)))) / factor;
+}
+
+/** Escapes LIKE wildcards so user text is matched literally. */
+export function escapeLike(text: string): string {
+  return text.replace(/[\\%_]/g, ch => `\\${ch}`);
 }

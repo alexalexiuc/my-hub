@@ -11,11 +11,17 @@ import { ReceiptScanResult } from './ReceiptScanResult';
 import { ReceiptScanRow } from './ReceiptScanRow';
 import { photoErrorMessage, sendReceiptPhoto } from './sendReceiptPhoto';
 import { useReceiptScans } from './useReceiptScans';
+import type { ReceiptQuery } from './receipt-filter.utils';
 import type { FinishedReceiptScan, ReceiptScan, RecentReceiptScan } from './receipt-scan.schema';
 
-/** Every receipt the user has scanned, with the ones still being read on top. */
-export function ReceiptHistory() {
-  const { scans, more, failed, loadingMore, loadMore, update, showReading } = useReceiptScans();
+type ReceiptHistoryProps = {
+  /** Shows only the receipts that fit. */
+  filter?: ReceiptQuery;
+};
+
+/** The receipts the user has scanned, with the ones still being read on top. */
+export function ReceiptHistory({ filter }: ReceiptHistoryProps) {
+  const { scans, more, failed, loadingMore, loadMore, update, showReading } = useReceiptScans(filter);
   const [open, setOpen] = useState<ReceiptScan | null>(null);
   const retakeRef = useRef<HTMLInputElement>(null);
 
@@ -52,7 +58,12 @@ export function ReceiptHistory() {
     );
   }
   if (scans.length === 0) {
-    return <div className="text-[13px] text-[var(--muted)]">Nothing here yet. Scan a receipt to add the first.</div>;
+    const filtered = Object.keys(filter ?? {}).length > 0;
+    return (
+      <div className="text-[13px] text-[var(--muted)]">
+        {filtered ? 'No receipts match these filters.' : 'Nothing here yet. Scan a receipt to add the first.'}
+      </div>
+    );
   }
 
   const isReading = (scan: RecentReceiptScan) => scan.status === ReceiptScanStatuses.Reading;

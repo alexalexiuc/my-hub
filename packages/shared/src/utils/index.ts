@@ -8,6 +8,7 @@ export * from './deposit';
 export * from './drawdown';
 export * from './logger';
 export * from './objects';
+export * from './one-at-a-time';
 export * from './portfolio';
 export * from './receipt-match';
 export * from './series';

@@ -68,6 +68,40 @@ describe('ReceiptHistory', () => {
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
   });
 
+  it('shows only what fits a filter, page by page, and ignores a late answer for the old one', async () => {
+    let answerLate: (page: object) => void = () => {};
+    pages({ scans: [done(3, 'C')], more: true });
+    const { rerender } = render(<ReceiptHistory />);
+    await tick();
+    vi.mocked(apiFetch).mockReturnValueOnce(new Promise(resolve => (answerLate = resolve)));
+    const unpaid = { state: 'unpaid' } as const;
+    rerender(<ReceiptHistory filter={unpaid} />);
+    pages({ scans: [done(2, 'B')], more: true, next: 20 }, { scans: [done(1, 'A')], more: false, next: 21 });
+    const search = { search: 'x' };
+    rerender(<ReceiptHistory filter={search} />);
+    await tick();
+    answerLate({ scans: [done(4, 'D')], more: false, next: 1 });
+    await tick();
+    expect(screen.getAllByText(/^[A-D]$/).map(node => node.textContent)).toEqual(['B']);
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    await tick();
+    expect(vi.mocked(apiFetch).mock.calls.map(call => call[1]?.query)).toEqual([
+      {},
+      unpaid,
+      search,
+      { search: 'x', offset: 20 },
+    ]);
+    expect(screen.getAllByText(/^[A-D]$/).map(node => node.textContent)).toEqual(['B', 'A']);
+  });
+
+  it('says when nothing fits the filter', async () => {
+    pages({ scans: [], more: false, next: 0 });
+    const filter = { search: 'x' };
+    render(<ReceiptHistory filter={filter} />);
+    await tick();
+    expect(screen.getByText('No receipts match these filters.')).toBeTruthy();
+  });
+
   it('opens a receipt', async () => {
     pages({ scans: [done(1, 'Linella')], more: false });
     render(<ReceiptHistory />);

@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { request } from 'node:http';
 import { z } from 'zod';
 import { hubEnvConfig } from '@/config/env';
-import { findUserById } from '@my-hub/shared/services';
+import { findReceipts, findUserById, type ReceiptFilters } from '@my-hub/shared/services';
 import type { User } from '@my-hub/shared/types';
 import {
   receiptScanSchema,
@@ -95,6 +95,22 @@ export function confirmReceipt(userId: string, id: string): Promise<ScanReply<Re
 export function getRecentReceiptScans(userId: string, before?: string): Promise<ScanReply<RecentReceiptScans>> {
   const path = before ? `/scans?${new URLSearchParams({ before })}` : '/scans';
   return callReader(answer => recentReceiptScansSchema.parse(toJson(answer)), userId, 'GET', path);
+}
+
+/** One page of the user's read receipts that fit the filters: Finances knows which ones, the reader what is on them. */
+export async function findReceiptScans(
+  userId: string,
+  filters: ReceiptFilters,
+  offset?: number,
+): Promise<RecentReceiptScans> {
+  const { receipts, more } = await findReceipts(userId, filters, offset);
+  const scans = await Promise.all(
+    receipts.map(async ({ id, createdAt }) => {
+      const reply = await getReceiptScan(userId, id);
+      return reply.ok ? [{ ...reply.data, scannedAt: createdAt.toISOString() }] : [];
+    }),
+  );
+  return { scans: scans.flat(), more, next: (offset ?? 0) + receipts.length };
 }
 
 /** A small picture of the receipt for lists (JPEG). */

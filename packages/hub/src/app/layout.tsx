@@ -71,7 +71,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
   return (
     <html lang="en">
-      <body className={`${themeClassName(globalTheme)} min-h-screen bg-[var(--bg)] text-[var(--text)]`}>
+      {/* `min-h-dvh`, not `min-h-screen`: on phones that is taller than the visible part, so the page scrolls too. */}
+      <body className={`${themeClassName(globalTheme)} min-h-dvh bg-[var(--bg)] text-[var(--text)]`}>
         <Providers themeOverrides={themeOverrides} session={session}>
           <ReceiptScanAccess enabled={receiptScan}>{children}</ReceiptScanAccess>
         </Providers>

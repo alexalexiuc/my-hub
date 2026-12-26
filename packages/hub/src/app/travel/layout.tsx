@@ -5,7 +5,8 @@ import { TravelBottomNav } from './TravelBottomNav';
 
 export default function TravelLayout({ children }: { children: React.ReactNode }) {
   return (
-    <FeatureTheme feature="travel" className="flex h-screen flex-col bg-[var(--bg)]">
+    // `h-dvh`, not `h-screen`, so the page fits above mobile browser chrome (see Calories).
+    <FeatureTheme feature="travel" className="flex h-dvh flex-col bg-[var(--bg)]">
       {/* Breadcrumb strip */}
       <div className="shrink-0 border-b border-[var(--border)] bg-[var(--shell)] px-6">
         <div className="flex h-12 items-center gap-2.5">

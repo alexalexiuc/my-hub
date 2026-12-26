@@ -2,15 +2,16 @@
  * Scanned receipts: each one is linked to its payment, or adds one when there is none
  * - syncReceipts(userId, receipts) — stores what the receipt reader read, matches it, adds a cash payment that is missing; returns what is known about each receipt's payment by receipt id
  * - addDueReceiptPayments() — worker: adds payments for card receipts the bank never reported
+ * - findReceipts(userId, filters, offset) — one page of the user's stored receipts that fit, newest first
  * - getReceiptPaymentOptions(userId, receiptId) — payments around its date, likeliest first, and the accounts a new payment can go to
  * - setReceiptPayment(userId, receiptId, transactionId | null) — the user's own choice; null removes the link for good
  * - addReceiptPayment(userId, receiptId, accountId) — adds a payment to the account the user chose, which is remembered
  * - deleteAllUserReceipts(userId) — bulk delete
  * An existing payment never gets another amount, category or payee: a receipt only adds items to one that has none.
- * Types: ReceiptInput, ReceiptPayment, ReceiptState, ReceiptPaymentOptions
+ * Types: ReceiptFilters, ReceiptInput, ReceiptPayment, ReceiptState, ReceiptPaymentOptions
  */
 import { isDeepStrictEqual } from 'node:util';
-import { and, asc, desc, eq, exists, gte, inArray, isNull, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, gte, ilike, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
 import {
   financeAccounts,
@@ -25,13 +26,17 @@ import {
   RECEIPT_BANK_WAIT_MINUTES,
   RECEIPT_EXTRAS_SOURCE,
   RECEIPT_MAYBE_KNOWN_MINUTES,
+  ReceiptFilterStates,
   ReceiptLinkSources,
   TransactionSources,
   TransactionTypes,
+  type ReceiptFilterState,
 } from '../../constants/finances';
 import {
   addMinutes,
+  createQueue,
   dateToString,
+  escapeLike,
   isSamePurchase,
   logger,
   omitNullish,
@@ -96,11 +101,22 @@ export interface ReceiptPaymentOptions {
   accountId: number | null;
 }
 
+export interface ReceiptFilters {
+  /** Part of the shop, company, payee or an item's name. */
+  search?: string;
+  state?: ReceiptFilterState;
+  /** The date on the receipt, or the day it was scanned when that could not be read. */
+  fromDate?: string;
+  toDate?: string;
+}
+
+const PAGE_SIZE = 20;
 const OPTION_DAYS = 7;
 const OPTION_LIMIT = 15;
 /** Payments of a shop to learn its category from, and the share one category needs to be sure. */
 const HISTORY = 10;
 const SURE_SHARE = 0.6;
+const syncInTurn = createQueue();
 const LABEL_AUTO = 'auto';
 const LABEL_CHECK = 'check';
 const PAYING_ACCOUNTS = [AccountTypes.Bank, AccountTypes.Cash, AccountTypes.CreditCard];
@@ -365,9 +381,9 @@ export async function syncReceipts(userId: string, receipts: ReceiptInput[]): Pr
   if (receipts.length === 0) return new Map();
   const ids = receipts.map(r => r.id);
   // One at a time per user: a page and the background both ask for a scan that was just read, and the second of them
-  // should see the payment the first one adds.
-  await db.transaction(async lock => {
-    await lock.execute(sql`select pg_advisory_xact_lock(hashtext('finance_receipts_user'), hashtext(${userId}))`);
+  // should see the payment the first one adds. Not a database lock: each one waiting for it would hold a connection
+  // while the one that has it needs more of them, so a dozen receipts read together would freeze the whole Hub.
+  await syncInTurn(userId, async () => {
     const stored = await db.select().from(financeReceipts).where(inArray(financeReceipts.id, ids));
     const byId = new Map(stored.map(r => [r.id, r]));
     const changed = receipts.filter(({ id, ...reading }) => {
@@ -399,6 +415,43 @@ export async function syncReceipts(userId: string, receipts: ReceiptInput[]): Pr
     });
   }
   return states;
+}
+
+/** One page of the user's receipts that fit all the filters, newest first. Ones not read yet are not stored here. */
+export async function findReceipts(
+  userId: string,
+  { search, state, fromDate, toDate }: ReceiptFilters,
+  offset = 0,
+): Promise<{ receipts: { id: string; createdAt: Date }[]; more: boolean }> {
+  const text = search?.trim();
+  const pattern = text ? `%${escapeLike(text)}%` : null;
+  const day = sql`coalesce(${financeReceipts.date}, ${financeReceipts.createdAt}::date)`;
+  const rows = await db
+    .select({ id: financeReceipts.id, createdAt: financeReceipts.createdAt })
+    .from(financeReceipts)
+    .leftJoin(financeTransactions, eq(financeTransactions.id, financeReceipts.transactionId))
+    .leftJoin(financePayees, eq(financePayees.id, financeTransactions.payeeId))
+    .where(
+      and(
+        ownReceipt(userId),
+        state === ReceiptFilterStates.Check ? eq(financeReceipts.needsReview, true) : undefined,
+        state === ReceiptFilterStates.Unpaid ? isNull(financeReceipts.transactionId) : undefined,
+        fromDate ? sql`${day} >= ${fromDate}::date` : undefined,
+        toDate ? sql`${day} <= ${toDate}::date` : undefined,
+        pattern
+          ? or(
+              ilike(financeReceipts.shop, pattern),
+              ilike(financeReceipts.company, pattern),
+              ilike(financePayees.name, pattern),
+              sql`exists (select 1 from jsonb_array_elements(${financeReceipts.details}->'items') item where item->>'name' ilike ${pattern})`,
+            )
+          : undefined,
+      ),
+    )
+    .orderBy(desc(financeReceipts.createdAt), desc(financeReceipts.id))
+    .limit(PAGE_SIZE + 1)
+    .offset(offset);
+  return { receipts: rows.slice(0, PAGE_SIZE), more: rows.length > PAGE_SIZE };
 }
 
 async function requireReceipt(userId: string, receiptId: string): Promise<FinanceReceipt> {

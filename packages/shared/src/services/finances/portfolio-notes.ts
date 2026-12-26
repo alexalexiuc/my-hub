@@ -7,7 +7,7 @@ import { db } from '../../db/client';
 import { financePortfolioNotes, financePortfolios } from '../../db/schema/finances';
 import type { PortfolioNoteKind } from '../../constants/finances';
 import type { FinancePortfolioNote } from '../../types';
-import { omitUndefined, trimOrNull } from '../../utils';
+import { escapeLike, omitUndefined, trimOrNull } from '../../utils';
 import { UserInputError } from '../../utils/errors';
 import { enforceBudgetAccess } from './budgets';
 import { enforcePortfolioInBudget } from './portfolio';
@@ -27,11 +27,6 @@ export interface PortfolioNoteFilters {
   from?: string;
   to?: string;
   limit?: number;
-}
-
-/** Escapes LIKE wildcards so user text is matched literally. */
-function escapeLike(text: string): string {
-  return text.replace(/[\\%_]/g, ch => `\\${ch}`);
 }
 
 /**
