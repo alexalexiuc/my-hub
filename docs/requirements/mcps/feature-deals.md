@@ -7,9 +7,9 @@
 
 ## Why
 
-Weekly shopping in Moldova runs on discount catalogues (Kaufland, Linella, Local, Metro, Nr1, Bonus, Alcomarket,
-Zolușca, Casa Curată), each a stack of page images. Paging through five of them to find beer, sausage and laundry gel is slow, and a discount alone says little
-without the price per kg or litre. Asking Claude "I'm in Metro, I need beer and sausage" should return the matching
+Weekly shopping runs on supermarket discount catalogues, each a stack of page images. Paging through
+five of them to find beer, sausage and laundry gel is slow, and a discount alone says little without the price per kg
+or litre. Asking Claude "I'm in Metro, I need beer and sausage" should return the matching
 offers with prices, price per unit and a link to the catalogue page, from the phone, in the shop.
 
 ## What it is
@@ -26,7 +26,7 @@ offers with prices, price per unit and a link to the catalogue page, from the ph
 - Deal alerts: an item can carry catalogue words ("cârnați", "crenvurști"). After each gatherer run the worker
   emails the list's members the new offers that match, once per catalogue, and again only when an offer is cheaper.
 
-- Perks: discounts a user gets by belonging to a program — a bank card (each Moldindconbank card type), a club, an
+- Perks: discounts a user gets by belonging to a program — a bank card (each card type of a bank), a club, an
   employer, a loyalty scheme. The gatherer writes every program it collects and their offers (standing partner
   discounts and time-limited campaigns) to `perks.json`; each user follows the programs they belong to and only sees
   those offers (`perks_get_discounts`, `perks_manage_programs`).
@@ -58,11 +58,16 @@ is the gatherer, and its notification is the deal alerts.
   keeps no copy, so a new group or shop needs no my-hub change. Claude learns the ids from the overview, and an
   unknown id is answered with the current list. _Rejected:_ a fixed group enum in the tool schema, because it silently
   rejected anything the gatherer added later.
+- **Which shops and region is data, not code.** Shops differ by country and even by town, so `index.json` carries the
+  region, currency and catalogue language (`market`) next to the shops, and the mcp-server adds them to its
+  instructions and tool descriptions. It reads them at start and every 10 minutes, not per request; without an
+  export the texts stay general. _Rejected:_ shop names written in the texts, because every new shop needed a PR and
+  a deploy; and leaving the names out, because a named shop is what makes Claude check deals.
 - **Server instructions and keyword-first names.** claude.ai defers tools, so Claude first sees only tool names and
   the server's `instructions`; with names like `deals_get_offers` and no instructions it never checked deals for "a
   shopping list for Metro". The server now sends instructions saying when to use it (grocery shopping, shopping /
   menu / party lists, a named shop, food or drink prices), is titled "Grocery Deals MD", and the tools are
-  `grocery_deals_*` with descriptions that open with supermarket, grocery, shopping list, Moldova and the shop names.
+  `grocery_deals_*` with descriptions that open with supermarket, grocery and shopping list, and name the shops.
   _Rejected:_ only renaming the tools, because keyword search still needs the user to mention deals; and keeping
   the old `deals_*` names as aliases, because they were live for hours only and would double the tool list and keep
   the unhelpful names in keyword search.
@@ -138,19 +143,19 @@ is the gatherer, and its notification is the deal alerts.
 
 ## Rules
 
-| ID   | Rule                                                                                                                               | Why                                                                                             |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| R-01 | Only files listed in `index.json` are read.                                                                                        | Tool input must never become a file path into the container.                                    |
-| R-02 | No export, a wrong format version or stale data is reported, not hidden.                                                           | The user may otherwise shop with offers that ended.                                             |
-| R-03 | The export folder is updated in place, never replaced.                                                                             | A replaced bind-mounted folder leaves the container on the deleted one.                         |
-| R-04 | Server instructions and tool descriptions name the shops and the words supermarket, grocery, shopping list, Moldova.               | Deferred-tool clients only find the server through them.                                        |
-| R-05 | A list and its items are only read or changed by its members; list settings and members only by the owner.                         | Lists are shared between people; a list id must not open someone else's.                        |
-| R-06 | An item with no list named goes to the user's default list, and the reply says which list it went to.                              | The user must be able to see and fix a wrong guess.                                             |
-| R-07 | "Delete all my data" deletes the lists the user owns (for every member), their memberships and their name on items of other lists. | It is the user's data; members of their lists lose those lists, as with any owner-deleted list. |
-| R-08 | A watched item is alerted at most once per catalogue section, and a later section only when it is cheaper than the best sent.      | Repeating the same promotion every run is noise; a better deal is news.                         |
-| R-09 | Deal alerts go only to members of the item's list, and only links from the export (http/https) become anchors in the email.        | Lists are private to their members; the export is outside this repo's control.                  |
-| R-10 | Perk offers are shown only for programs the user follows; following needs the user to say they belong to it.                       | Discounts the user can't get are noise, and a card someone holds is personal.                   |
-| R-11 | "Delete all my data" deletes the user's followed programs.                                                                         | It is the user's data.                                                                          |
+| ID   | Rule                                                                                                                                 | Why                                                                                             |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| R-01 | Only files listed in `index.json` are read.                                                                                          | Tool input must never become a file path into the container.                                    |
+| R-02 | No export, a wrong format version or stale data is reported, not hidden.                                                             | The user may otherwise shop with offers that ended.                                             |
+| R-03 | The export folder is updated in place, never replaced.                                                                               | A replaced bind-mounted folder leaves the container on the deleted one.                         |
+| R-04 | Server instructions and tool descriptions use the words supermarket, grocery, shopping list, and name the export's shops and region. | Deferred-tool clients only find the server through them.                                        |
+| R-05 | A list and its items are only read or changed by its members; list settings and members only by the owner.                           | Lists are shared between people; a list id must not open someone else's.                        |
+| R-06 | An item with no list named goes to the user's default list, and the reply says which list it went to.                                | The user must be able to see and fix a wrong guess.                                             |
+| R-07 | "Delete all my data" deletes the lists the user owns (for every member), their memberships and their name on items of other lists.   | It is the user's data; members of their lists lose those lists, as with any owner-deleted list. |
+| R-08 | A watched item is alerted at most once per catalogue section, and a later section only when it is cheaper than the best sent.        | Repeating the same promotion every run is noise; a better deal is news.                         |
+| R-09 | Deal alerts go only to members of the item's list, and only links from the export (http/https) become anchors in the email.          | Lists are private to their members; the export is outside this repo's control.                  |
+| R-10 | Perk offers are shown only for programs the user follows; following needs the user to say they belong to it.                         | Discounts the user can't get are noise, and a card someone holds is personal.                   |
+| R-11 | "Delete all my data" deletes the user's followed programs.                                                                           | It is the user's data.                                                                          |
 
 ## Open questions
 

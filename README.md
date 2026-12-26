@@ -9,7 +9,7 @@ A self-hosted personal MCP (Model Context Protocol) hub that gives Claude AI age
 - **Calories** — log meals, track macros, set weight goals, record body measurements, and get AI-driven progress analysis over rolling 7 or 30-day windows
 - **Travel** — plan trips, bookings, places, checklists and companions
 - **Finances** — accounts, transactions, budgets, net worth and portfolios
-- **Shopping & Deals MD** — shopping and chores lists (personal or shared with family) plus current supermarket catalogue promotions in Moldova (Kaufland, Linella, Local, Metro, Nr1, Bonus, Alcomarket, Zolușca, Casa Curată)
+- **Shopping & Deals MD** — shopping and chores lists (personal or shared with family) plus current supermarket catalogue promotions
 
 Claude (or any MCP-compatible client) connects to the hub, authenticates via OAuth 2.1 + PKCE, and can then call tools and read resources to answer questions like _"how are my calories this week?"_ or _"add milk to my shopping list"_.
 
@@ -115,7 +115,7 @@ This starts both the MCP server (`:3001`) and the hub dashboard (`:3000`) in wat
 
 ### Shopping & Deals MD (`/api/deals/mcp`)
 
-Shopping and chores lists, plus read-only supermarket catalogue promotions in Moldova, gathered outside this repo and
+Shopping and chores lists, plus read-only supermarket catalogue promotions, gathered outside this repo and
 mounted into the mcp container (`DEALS_DIR`). The server sends MCP `instructions`, so Claude adds to the lists and
 checks deals whenever the user plans grocery shopping or makes a shopping, menu or party list, even when the client
 defers the tools.
@@ -125,7 +125,7 @@ defers the tools.
 | `grocery_deals_get_overview` | Data freshness, product group ids, which shops have offers in which group, catalogues valid today with links, and each shop's expected next catalogue (estimate) |
 | `grocery_deals_get_offers`   | Markdown offer tables for chosen product groups, optionally limited to shops; `neededBy` (YYYY-MM-DD) leaves out offers not valid on the shopping day            |
 | `perks_get_discounts`        | Card / membership discounts (partner % and campaigns) of the programs the user follows; `query` searches place, category, area                                   |
-| `perks_manage_programs`      | List every discount program the export has (e.g. each Moldindconbank card type); follow / unfollow the ones the user belongs to                                  |
+| `perks_manage_programs`      | List every discount program the export has (e.g. each card type of a bank); follow / unfollow the ones the user belongs to                                       |
 | `shopping_list_get`          | The user's lists (description, default, members) and open items in shop-aisle order                                                                              |
 | `shopping_list_add`          | Add items to a named list or the default list; the same open item is updated, not duplicated; `dealTerms` (catalogue words) turn on deal alerts by email         |
 | `shopping_list_update_items` | Check off (bought / done), uncheck, remove or move items; watch / unwatch them for deals                                                                         |

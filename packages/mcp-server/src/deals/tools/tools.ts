@@ -1,5 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/server';
+import type { DealsMarket } from '@my-hub/shared/services';
 import { defineTool, registerTools } from '../../shared/toolsUtils';
+import { describeDealsMarket } from '../market';
 import {
   AddItemsSchema,
   addItemsTool,
@@ -13,11 +15,10 @@ import {
 import { GetOffersSchema, getOffersTool, GetOverviewSchema, getOverviewTool } from './offers';
 import { GetDiscountsSchema, getDiscountsTool, ManageProgramsSchema, manageProgramsTool } from './perks';
 
-// Descriptions open with the words a keyword tool search matches: supermarket, grocery, shopping list, Moldova and
-// the shop names. Clients that defer tools only see names + descriptions until they search.
-const KEYWORDS =
-  'Supermarket grocery deals for a shopping list in Moldova (Kaufland, Linella, Local, Metro, Nr1, Bonus, ' +
-  'Alcomarket, Zolușca, Casa Curată).';
+// Descriptions open with the words a keyword tool search matches: supermarket, grocery, shopping list.
+// Clients that defer tools only see names + descriptions until they search. The shop names and region are matched
+// too, but come from the deals export (`MARKET_TOOLS`): never write them here.
+const KEYWORDS = 'Supermarket grocery deals for a shopping list.';
 
 // Shopping-list tools: the words people use for a list (shopping list, groceries, to-buy, chores, todo).
 const LIST_KEYWORDS = 'Shopping list, grocery list, to-buy / chores list (personal or shared with family).';
@@ -52,19 +53,19 @@ const OVERVIEW_DESCRIPTION =
 const OFFERS_DESCRIPTION =
   `${KEYWORDS} Current catalogue promotions as Markdown tables per shop and product group. Map the list to group ids ` +
   '(from grocery_deals_get_overview) yourself: "I am in Metro, need beer and sausage" → groups ["alcohol", ' +
-  '"meat-fish"], shops ["Metro"]. Pass neededBy when the user shops on a later day. Product names are Romanian as ' +
-  'printed: match by meaning (sausage = salam, cârnați, crenvurști, parizer, safalade). Columns: Type, Product (link ' +
-  'to the catalogue page, or the product photo for Kaufland), Price (MDL), Was, −%, Per kg/L (* = computed from the ' +
-  'pack size), Card (loyalty card needed). Compare per kg/L, not per pack; always give the link. Promotions only, ' +
+  '"meat-fish"], shops ["Metro"]. Pass neededBy when the user shops on a later day. Product names are as ' +
+  'printed, in the language of the catalogues: match by meaning (sausage also covers salami, frankfurters and ' +
+  'similar). Columns: Type, Product (link to the catalogue page or the product photo), Price, Was, −%, Per kg/L ' +
+  '(* = computed from the pack size), Card (loyalty card needed). Compare per kg/L, not per pack; always give the link. Promotions only, ' +
   'not full shelf prices: say "cheapest offer", not "cheapest". Relay the warnings.';
 
 // Perk tools: discounts from belonging to a program (bank card, club, employer), not shop catalogues.
 const PERK_KEYWORDS =
   'Card and membership discounts (perks): bank card discounts, cashback campaigns, club / loyalty / employer ' +
-  'discounts at restaurants, shops, clinics and services in Moldova.';
+  'discounts at restaurants, shops, clinics and services.';
 
 const PERK_PROGRAMS_DESCRIPTION =
-  `${PERK_KEYWORDS} The discount programs available (e.g. each Moldindconbank card type) and which ones the user ` +
+  `${PERK_KEYWORDS} The discount programs available (e.g. each card type of a bank) and which ones the user ` +
   'follows; follow / unfollow them. Follow only programs the user says they belong to (they hold that card, are ' +
   'a member). Call with no arguments to list.';
 
@@ -132,6 +133,18 @@ const dealsTools = [
   }),
 ];
 
-export function registerDealsTools(server: McpServer) {
-  registerTools(server, dealsTools);
+/** Tools that need to know the shops, the currency or the catalogue language. */
+const MARKET_TOOLS = new Set([
+  'grocery_deals_get_overview',
+  'grocery_deals_get_offers',
+  'shopping_list_add',
+  'shopping_list_update_items',
+]);
+
+/** Registers the tools; what the deals export covers (`market`) is added to the descriptions that need it. */
+export function registerDealsTools(server: McpServer, market?: DealsMarket) {
+  const covers = market ? describeDealsMarket(market) : '';
+  const describe = (tool: (typeof dealsTools)[number]) =>
+    covers && MARKET_TOOLS.has(tool.name) ? { ...tool, description: `${tool.description} ${covers}` } : tool;
+  registerTools(server, dealsTools.map(describe));
 }
