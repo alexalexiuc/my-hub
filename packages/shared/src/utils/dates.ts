@@ -420,16 +420,24 @@ export function shiftWeekStr(monday: string, delta: number): string {
 }
 
 /**
+ * Formats two YYYY-MM-DD dates as e.g. "Jun 1 – Jun 7". Pass `includeYear` to append the year,
+ * "Jun 1 – Jun 7, 2026"; a range across years names both, "Dec 28, 2026 – Jan 3, 2027".
+ */
+export function formatDateRangeStr(from: string, to: string, includeYear = false): string {
+  const [start, end] = [new Date(from + 'T00:00:00'), new Date(to + 'T00:00:00')];
+  const fmt = (d: Date, withYear: boolean) =>
+    d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: withYear ? 'numeric' : undefined });
+  const spansYears = start.getFullYear() !== end.getFullYear();
+  return `${fmt(start, includeYear && spansYears)} – ${fmt(end, includeYear)}`;
+}
+
+/**
  * Formats a week's date range as e.g. "Jun 1 – Jun 7" from its Monday start date.
- * Pass `includeYear` to append the year, e.g. "Jun 1 – Jun 7, 2026".
+ * Pass `includeYear` to append the year, e.g. "Jun 1 – Jun 7, 2026"; a week across New Year names
+ * both, "Dec 28, 2026 – Jan 3, 2027".
  */
 export function formatWeekRangeStr(weekStart: string, includeYear = false): string {
-  const date = new Date(weekStart + 'T00:00:00');
-  const end = new Date(date);
-  end.setDate(date.getDate() + 6);
-  const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  const range = `${fmt(date)} – ${fmt(end)}`;
-  return includeYear ? `${range}, ${date.getFullYear()}` : range;
+  return formatDateRangeStr(weekStart, shiftDateStr(weekStart, 6), includeYear);
 }
 
 /** Returns the start (Monday) of the previous ISO week at UTC midnight. */
