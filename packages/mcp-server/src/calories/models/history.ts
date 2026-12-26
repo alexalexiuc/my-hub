@@ -5,7 +5,7 @@ import {
   getMeasurements,
   getDayTargetsForRange,
 } from '@my-hub/shared/services';
-import { dayTargetStatus, latestWeightKg } from '@my-hub/shared/utils';
+import { dayTargetStatus, isLoggedDay, latestWeightKg } from '@my-hub/shared/utils';
 import type { DayCalorieTargets } from '@my-hub/shared/utils';
 import type { MealEntry } from '../types';
 import { rowToProfile, profileToTargets } from './profile';
@@ -22,7 +22,11 @@ import { MeasurementTypes } from '@my-hub/shared/constants';
  *   it would call a day "under" at breakfast — the rule the Hub's adherence summary applies too.
  * - `periodTarget` is the sum of each day's own **ceiling** (max calories, or goal calories when no
  *   max is set, plus the gym-day bonus) — the same number every Hub screen holds a day against —
- *   and null when the profile can't produce one.
+ *   leaving out **finished** days with nothing logged (`isLoggedDay`): forgotten, not fasted. Today and
+ *   later dates always count, or the room left would go up with the day's first meal. Null when no
+ *   day counts, since a 0 would read as "no calories left", and when the profile can't produce a
+ *   target for a day that does.
+ * - `averageDailyCalories` is over the logged days only, today included once it has a meal.
  *
  * @param meals      - Every meal in the range, any order.
  * @param dayTargets - Every date's range, from `getDayTargetsForRange` (finished days frozen).
@@ -60,13 +64,17 @@ export function summariseHistoryDays(
   }
 
   const totalCalories = days.reduce((s, d) => s + d.calories, 0);
-  const daysWithData = days.filter(d => d.mealCount > 0).length;
-  const periodTarget = days.every(d => d.dayTarget !== null) ? days.reduce((s, d) => s + (d.dayTarget ?? 0), 0) : null;
+  const loggedDays = days.filter(d => isLoggedDay({ kcal: d.calories, mealCount: d.mealCount }));
+  const targetDays = days.filter(d => d.date >= today || isLoggedDay({ kcal: d.calories, mealCount: d.mealCount }));
+  const hasPeriodTarget = targetDays.length > 0 && targetDays.every(d => d.dayTarget !== null);
+  const periodTarget = hasPeriodTarget ? targetDays.reduce((s, d) => s + (d.dayTarget ?? 0), 0) : null;
 
   return {
     days,
+    totalDays: days.length,
+    loggedDays: loggedDays.length,
     totalCalories,
-    averageDailyCalories: daysWithData > 0 ? Math.round(totalCalories / daysWithData) : 0,
+    averageDailyCalories: loggedDays.length > 0 ? Math.round(totalCalories / loggedDays.length) : null,
     periodTarget,
     periodRemaining: periodTarget !== null ? periodTarget - totalCalories : null,
   };
@@ -92,7 +100,7 @@ export async function buildHistoryPeriod(userId: string, startDate: string, endD
   const weightLogs = allMeasurements.filter(m => m.typeKey === MeasurementTypes.Weight);
   const profile = profileRow ? rowToProfile(profileRow) : {};
   const targets = profileToTargets(profile, weightKg ?? undefined);
-  const { days, totalCalories, averageDailyCalories, periodTarget, periodRemaining } = summariseHistoryDays(
+  const { days, ...periodTotals } = summariseHistoryDays(
     mealRows.map(rowToMealEntry),
     dayTargets,
     startDate,
@@ -104,12 +112,9 @@ export async function buildHistoryPeriod(userId: string, startDate: string, endD
     period: { start: startDate, end: endDate },
     days,
     weightLogs: weightLogs.map(m => ({ date: m.date, value: m.value, unit: m.typeUnit })),
-    totalCalories,
-    averageDailyCalories,
     goalCalories: targets.goalCalories,
     minCalories: targets.minCalories,
     maxCalories: targets.maxCalories,
-    periodTarget,
-    periodRemaining,
+    ...periodTotals,
   };
 }

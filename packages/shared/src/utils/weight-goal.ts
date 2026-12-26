@@ -6,6 +6,8 @@
  *   resolveGoalAnchor     — the fixed point a goal projection runs from
  *   projectedWeightOn     — the goal line's value on a given date
  *   buildWeightTrend      — exponentially-weighted smoothing of raw weigh-ins
+ *   dailyMeanWeights      — one averaged reading per day, oldest first
+ *   rateKgPerWeek         — the least-squares kg/week slope of plain weigh-ins
  *   trendRateKgPerWeek    — the actual kg/week slope of a smoothed series
  *   trendOn               — the trend value as at a given date
  *   goalJourney           — how far a goal has come, and how far is left, against a target weight
@@ -113,6 +115,21 @@ export function projectedWeightOn(anchor: GoalAnchor, dailyDelta: number, date: 
 }
 
 /**
+ * One reading per day, oldest first: readings sharing a date are averaged, since two measurements
+ * of the same morning measure the same quantity.
+ */
+export function dailyMeanWeights(samples: WeightSample[]): WeightSample[] {
+  const totals = new Map<string, { sum: number; count: number }>();
+  for (const { date, value } of samples) {
+    const bucket = totals.get(date) ?? { sum: 0, count: 0 };
+    totals.set(date, { sum: bucket.sum + value, count: bucket.count + 1 });
+  }
+  return [...totals]
+    .map(([date, { sum, count }]) => ({ date, value: sum / count }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
  * Smooths raw weigh-ins into a trend line using an exponentially-weighted moving average.
  *
  * Day-to-day scale readings swing by 1–1.5 kg on water and glycogen alone, which is larger than
@@ -142,23 +159,10 @@ export function buildWeightTrend(samples: WeightSample[], alpha: number = WEIGHT
   const ordered = [...samples].sort((a, b) => a.date.localeCompare(b.date));
   if (ordered.length === 0) return [];
 
-  const totals = new Map<string, { sum: number; count: number }>();
-  for (const sample of ordered) {
-    const bucket = totals.get(sample.date);
-    if (bucket) {
-      bucket.sum += sample.value;
-      bucket.count += 1;
-    } else {
-      totals.set(sample.date, { sum: sample.value, count: 1 });
-    }
-  }
-
-  // `totals` was filled in date order, and Map iterates by insertion, so this walks chronologically.
   const trendByDate = new Map<string, number>();
   let trend: number | null = null;
   let previousDate: string | null = null;
-  for (const [date, { sum, count }] of totals) {
-    const value = sum / count;
+  for (const { date, value } of dailyMeanWeights(samples)) {
     if (trend === null || previousDate === null) {
       trend = value;
     } else {
@@ -182,11 +186,21 @@ export function buildWeightTrend(samples: WeightSample[], alpha: number = WEIGHT
  * or when every point shares one date, which give no slope.
  */
 export function trendRateKgPerWeek(points: WeightTrendPoint[]): number | null {
+  return rateKgPerWeek(points.map(p => ({ date: p.date, value: p.trend })));
+}
+
+/**
+ * The least-squares slope of weigh-ins against day offset, in kg per week; `trendRateKgPerWeek` is
+ * the same over the smoothed trend. Null below two points or when all share one date.
+ *
+ * @param points Oldest-first.
+ */
+export function rateKgPerWeek(points: WeightSample[]): number | null {
   if (points.length < 2) return null;
 
   const origin = points[0]!.date;
   const xs = points.map(p => daysBetweenDateStr(origin, p.date));
-  const ys = points.map(p => p.trend);
+  const ys = points.map(p => p.value);
 
   const n = points.length;
   const meanX = xs.reduce((sum, x) => sum + x, 0) / n;

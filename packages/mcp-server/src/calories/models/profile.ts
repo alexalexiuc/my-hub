@@ -1,6 +1,12 @@
-import { omitNullish, profileToTargets } from '@my-hub/shared/utils';
-import { getCalorieProfile, getLatestMeasurementsPerType } from '@my-hub/shared/services';
-import { DEFAULT_GYM_DAY_CALORIE_BONUS, MeasurementTypes } from '@my-hub/shared/constants';
+import {
+  currentDateString,
+  latestWeightKg,
+  omitNullish,
+  profileToTargets,
+  type AdaptiveTdee,
+} from '@my-hub/shared/utils';
+import { getAdaptiveTdee, getCalorieProfile, getLatestMeasurementsPerType } from '@my-hub/shared/services';
+import { DEFAULT_GYM_DAY_CALORIE_BONUS } from '@my-hub/shared/constants';
 import type { BodyProfile } from '../types';
 import type { CalorieProfile } from '@my-hub/shared/types';
 
@@ -14,6 +20,8 @@ export interface ProfileSnapshot {
     minCalories: number | null;
     maxCalories: number | null;
   };
+  /** TDEE measured from intake and weight, and the target it suggests — never applied on its own. */
+  adaptive: AdaptiveTdee;
   latestMeasurements: {
     type: string;
     label: string;
@@ -57,19 +65,27 @@ export function rowToProfile(row: CalorieProfile): BodyProfile {
  * calorie targets from both. Used by the `calories://profile` resource and the
  * `calories_get_profile` tool so the two can never drift apart.
  *
- * @param userId - Owner of the profile to read.
+ * @param userId   - Owner of the profile to read.
+ * @param timezone - The user's timezone, which decides the finished days `adaptive` is measured on.
  * @returns The profile (an empty object when none has been saved yet), the calculated
- *   TDEE and calorie bounds, and the latest reading of every measurement type.
+ *   TDEE and calorie bounds, the measured (adaptive) TDEE, and the latest reading of every measurement type.
  */
-export async function buildProfileSnapshot(userId: string): Promise<ProfileSnapshot> {
+export async function buildProfileSnapshot(
+  userId: string,
+  timezone: string | null | undefined,
+): Promise<ProfileSnapshot> {
   const [profileRow, latestMeasurements] = await Promise.all([
     getCalorieProfile(userId),
     getLatestMeasurementsPerType(userId),
   ]);
 
   const profile = profileRow ? rowToProfile(profileRow) : {};
-  const weightM = latestMeasurements.find(m => m.typeKey === MeasurementTypes.Weight);
-  const targets = profileToTargets(profile, weightM?.value);
+  const weightKg = latestWeightKg(latestMeasurements);
+  const targets = profileToTargets(profile, weightKg);
+  const adaptive = await getAdaptiveTdee(userId, currentDateString(timezone), {
+    profile: profileRow,
+    weightKg,
+  });
 
   return {
     profile,
@@ -79,6 +95,7 @@ export async function buildProfileSnapshot(userId: string): Promise<ProfileSnaps
       minCalories: targets.minCalories,
       maxCalories: targets.maxCalories,
     },
+    adaptive,
     latestMeasurements: latestMeasurements.map(m => ({
       type: m.typeKey,
       label: m.typeLabel,

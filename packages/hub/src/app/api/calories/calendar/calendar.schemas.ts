@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { GymDaySources } from '@my-hub/shared/constants';
 import { isoDateSchema, isoMonthSchema } from '@/lib/schemas/common';
 
 /** A whole month (`month`), or an explicit inclusive range (`dateFrom` + `dateTo`, capped by the route). */
@@ -25,6 +26,8 @@ export const CalendarDaySchema = z.object({
   /** Floor for the day, gym-day bonus included. Null when the profile sets no minimum. */
   min: z.number().nullable(),
   isGymDay: z.boolean(),
+  /** Whether the weekly schedule or a change for this one date decided `isGymDay`. */
+  gymDaySource: z.enum(GymDaySources),
   /** kcal the bonus adds on a gym day — the profile's bonus as it stood for this day. */
   gymDayBonus: z.number(),
   /** Whether a weekly menu has a planned meal for this day. */

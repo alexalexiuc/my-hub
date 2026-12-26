@@ -87,6 +87,12 @@ export const GetMealsSchema = z.object({
     .optional()
     .describe(`Max entries to return (default: ${DEFAULT_MEAL_LIMIT}, max: ${MAX_MEAL_LIMIT})`),
   offset: z.number().int().min(0).default(0).optional().describe('Pagination offset. Defaults to 0.'),
+  order: z
+    .enum(['asc', 'desc'])
+    .optional()
+    .describe(
+      'Order by date, then eatenAt: "desc" newest first, "asc" oldest first. Defaults to "desc" without a date (the latest meals), and to "asc" with a date (the day from morning to evening).',
+    ),
 });
 
 export const DeleteMealSchema = z.object({
@@ -168,7 +174,10 @@ export const getMealsTool: ToolHandler<typeof GetMealsSchema.shape> = async (inp
   const limit = input.limit ?? DEFAULT_MEAL_LIMIT;
   const offset = input.offset ?? 0;
 
-  const allRows = await getMeals(userId, omitNullish({ date: input.date, mealType: input.mealType }));
+  // Without a date the caller wants the latest meals; a single day reads from morning to evening.
+  const order = input.order ?? (input.date === undefined ? 'desc' : 'asc');
+
+  const allRows = await getMeals(userId, omitNullish({ date: input.date, mealType: input.mealType, order }));
 
   // TODO: Implement count & pagination at query level to avoid fetching all rows into memory
   const totalCount = allRows.length;

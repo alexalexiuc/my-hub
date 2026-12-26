@@ -6,6 +6,7 @@ import {
   planStatusLabel,
   planWeek,
   rangeBarPositions,
+  weekGymDays,
   weekNavBounds,
 } from './menu.utils';
 import type { DayTarget } from './menu.utils';
@@ -15,12 +16,27 @@ import type { WeeklyMenuMeal } from './types';
 const GYM = new Set([0, 2, 3, 4]);
 const dayTargets: DayTarget[] = [0, 1, 2, 3, 4, 5, 6].map(d =>
   GYM.has(d)
-    ? { target: 3300, min: 3200, isGymDay: true, gymDayBonus: 300 }
-    : { target: 3000, min: 2900, isGymDay: false, gymDayBonus: 300 },
+    ? { target: 3300, min: 3200, isGymDay: true, gymDaySource: 'schedule', gymDayBonus: 300 }
+    : { target: 3000, min: 2900, isGymDay: false, gymDaySource: 'schedule', gymDayBonus: 300 },
 );
 const meals = (kcal: number) => [{ kcal } as WeeklyMenuMeal];
 const planOne = (day: number, kcal: number | null, targets = dayTargets) =>
   planWeek(kcal === null ? {} : { [day]: meals(kcal) }, targets).days[day as 0];
+
+describe('weekGymDays', () => {
+  it("takes the week's own days, none included, and the usual ones only until it has loaded", () => {
+    const moved = dayTargets.map((t, d) => ({ ...t, isGymDay: d === 1 }));
+    expect(weekGymDays(moved, [3])).toEqual([1]);
+    expect(
+      weekGymDays(
+        dayTargets.map(t => ({ ...t, isGymDay: false })),
+        [3],
+      ),
+    ).toEqual([]);
+    expect(weekGymDays([], [3])).toEqual([3]);
+    expect(weekGymDays(null, [3])).toEqual([3]);
+  });
+});
 
 describe('planWeek', () => {
   it("takes each day's range as given and labels gym and recovery days", () => {

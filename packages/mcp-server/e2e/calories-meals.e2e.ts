@@ -261,6 +261,44 @@ describe('calories — meal lifecycle', () => {
     }
   });
 
+  it('lists the newest meals first without a date, and pages without repeating or skipping one', async () => {
+    const page = async (args: Record<string, unknown>) =>
+      parseToolResult<{ entries: { mealId: string; date: string; eatenAt: string }[]; totalCount: number }>(
+        await client.callTool({ name: 'calories_get_meals', arguments: args }),
+      );
+    const newest = await page({ limit: 4 });
+    const times = newest.entries.map(e => `${e.date} ${e.eatenAt}`);
+    expect(times).toEqual([...times].sort().reverse());
+
+    const pages = [await page({ limit: 2 }), await page({ limit: 2, offset: 2 })].flatMap(p => p.entries);
+    expect(pages.map(e => e.mealId)).toEqual(newest.entries.map(e => e.mealId));
+
+    const oldest = await page({ limit: 1, offset: newest.totalCount - 1, order: 'desc' });
+    expect((await page({ limit: 1, order: 'asc' })).entries[0]!.mealId).toBe(oldest.entries[0]!.mealId);
+  });
+
+  it('keeps a meal added later to a past day out of the newest ones', async () => {
+    const log = async (date?: string) =>
+      parseToolResult<LogMealResult>(
+        await client.callTool({
+          name: 'calories_log_meal',
+          arguments: { mealType: 'snack', description: `${mealDescription} ${date ?? 'today'}`, calories: 100, date },
+        }),
+      ).meals[0]!.mealId;
+    const today = await log();
+    const backfilled = await log('2020-01-06');
+    try {
+      const result = await client.callTool({ name: 'calories_get_meals', arguments: { limit: 100 } });
+      const ids = parseToolResult<GetMealsResult>(result).entries.map(e => e.mealId);
+      expect(ids).toContain(today);
+      if (ids.includes(backfilled)) expect(ids.indexOf(backfilled)).toBeGreaterThan(ids.indexOf(today));
+    } finally {
+      for (const id of [today, backfilled]) {
+        await client.callTool({ name: 'calories_delete_meal', arguments: { mealId: id } });
+      }
+    }
+  });
+
   it('deletes the logged meal successfully', async () => {
     expect(mealId).toBeTruthy();
 

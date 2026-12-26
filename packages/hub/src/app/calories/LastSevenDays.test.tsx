@@ -14,6 +14,7 @@ const days = Array.from({ length: 7 }, (_, i) => ({
   target: 2000,
   min: 1500,
   isGymDay: false,
+  gymDaySource: 'schedule',
   gymDayBonus: 0,
 }));
 

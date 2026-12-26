@@ -17,7 +17,7 @@ import {
 import type { GymTime } from '@my-hub/shared/constants';
 
 export const getProfileTool: ToolHandler = async (_input, context) => {
-  return toolResponse(await buildProfileSnapshot(context.userId));
+  return toolResponse(await buildProfileSnapshot(context.userId, context.timezone));
 };
 
 export const UpdateProfileSchema = z.object({

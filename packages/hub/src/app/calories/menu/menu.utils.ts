@@ -7,6 +7,7 @@ import {
   dayTargetKcal,
   dayTargetStatus,
   firstPlannableDay,
+  gymDaysOfWeek,
 } from '@my-hub/shared/utils';
 import type { DayCalorieTargets } from '@my-hub/shared/utils';
 import { DaysOfWeekValues, DAY_LABELS, DayTargetStatuses } from '@my-hub/shared/constants';
@@ -26,6 +27,14 @@ import type { WeeklyMenu, WeeklyMenuMeal } from './types';
 
 /** One weekday's range as `GET /api/calories/menu` sends it — the shared rule's own output type. */
 export type DayTarget = DayCalorieTargets;
+
+/**
+ * A week's own gym days once its ranges are in (a date can differ from the schedule, R-17), else the
+ * usual weekly ones.
+ */
+export function weekGymDays(week: Pick<DayTarget, 'isGymDay'>[] | null, usual: number[]): number[] {
+  return week?.length ? gymDaysOfWeek(week) : usual;
+}
 
 /**
  * Meal types as `Select` options. Takes the types to offer, since the create editor lists them
@@ -110,7 +119,7 @@ export async function setDayLogged(
 const FALLBACK_DAILY_TARGET_KCAL = 2000;
 
 /** A weekday with no range yet (before the menu list has loaded). */
-const NO_TARGET: DayTarget = { target: null, min: null, isGymDay: false, gymDayBonus: 0 };
+const NO_TARGET: DayTarget = { target: null, min: null, isGymDay: false, gymDaySource: 'schedule', gymDayBonus: 0 };
 
 /** A plan (one day's or the week's) judged against its range. */
 export type DayPlan = {

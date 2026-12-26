@@ -102,8 +102,10 @@ export function CaloriesWidget() {
   const failed = profileError !== null || (meals === null && mealsError !== null);
 
   const { kcal: todayKcal, protein, carbs, fat } = sumMealTotals(meals ?? []);
-  // Same resolver as the Today tab and the weekly menu, gym-day bonus included.
-  const todayRange = dayCalorieTargets(profile, latestWeightKg(measurements), today);
+  // The server's range, like the Today tab: it knows when today's gym day was changed for this date.
+  // The profile's own answer stands in until it arrives.
+  const todayRange =
+    recentDays?.find(d => d.date === today) ?? dayCalorieTargets(profile, latestWeightKg(measurements), today);
   const { target: cap, min: minCalories } = todayRange;
   const macroGoals = dayMacroTargets(profile, todayRange);
 
@@ -131,6 +133,8 @@ export function CaloriesWidget() {
           onSaved={() => {
             setShowAddWeight(false);
             void reloadProfile(true);
+            // A weigh-in can move a TDEE-based target, which today's range comes from.
+            mealEvents.emit('changed');
           }}
         />
       )}

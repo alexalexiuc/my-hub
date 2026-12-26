@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { UserInputError } from '@my-hub/shared/utils';
+import { UserInputError, withGymDayOverride } from '@my-hub/shared/utils';
 import {
   upsertMenuMeal,
   deleteWeeklyMenuMeal,
@@ -9,6 +9,9 @@ import {
   replaceMenuShoppingItems,
   getCalorieProfile,
   getLatestMeasurementsPerType,
+  getWeekDayTargets,
+  getWeeklyMenuByWeek,
+  getWeeklyMenus,
 } from '@my-hub/shared/services';
 import {
   SetMenuMealSchema,
@@ -18,6 +21,7 @@ import {
   deleteWeeklyMenuTool,
   setPrepNotesTool,
   setShoppingListTool,
+  getWeeklyMenuTool,
   planWeekTool,
   calorieWarningNote,
 } from './weekly-menu';
@@ -36,6 +40,7 @@ vi.mock('@my-hub/shared/services', () => ({
   replaceMenuShoppingItems: vi.fn(),
   getCalorieProfile: vi.fn(),
   getLatestMeasurementsPerType: vi.fn(),
+  getWeekDayTargets: vi.fn(),
   getWeeklyMenuByWeek: vi.fn(),
   getWeeklyMenus: vi.fn(),
 }));
@@ -360,9 +365,49 @@ describe('deleteWeeklyMenuTool', () => {
 /** The optional planWeekTool inputs, left out: the meals are what each test is about. */
 const NO_EXTRAS = { title: undefined, prepNotes: undefined, shoppingList: undefined };
 
+describe('getWeeklyMenuTool', () => {
+  it("gives a week's own gym days, and the usual ones with the list of menus", async () => {
+    vi.mocked(getCalorieProfile).mockResolvedValue({ updatedAt: new Date(), gymDays: [0] } as never);
+    vi.mocked(getWeeklyMenuByWeek).mockResolvedValue({ menuId: 'menu-1' } as never);
+    vi.mocked(getWeeklyMenus).mockResolvedValue([]);
+    vi.mocked(getWeekDayTargets).mockResolvedValue(
+      Array.from({ length: 7 }, (_, d) => ({
+        target: 2000,
+        min: 1500,
+        isGymDay: d === 1,
+        gymDaySource: 'override',
+        gymDayBonus: 300,
+      })),
+    );
+
+    expect(parsePayload(await getWeeklyMenuTool({ weekStart: '2026-07-13' }, ctx))).toMatchObject({ gymDays: [1] });
+    expect(parsePayload(await getWeeklyMenuTool({ weekStart: undefined }, ctx))).toMatchObject({ gymDays: [0] });
+
+    // A week not planned yet needs them most; a Wednesday reads its own Monday-to-Sunday week.
+    vi.mocked(getWeeklyMenuByWeek).mockResolvedValue(null);
+    expect(parsePayload(await getWeeklyMenuTool({ weekStart: '2026-07-15' }, ctx))).toMatchObject({
+      menu: null,
+      message: 'No menu found for week of 2026-07-13.',
+      gymDays: [1],
+    });
+    expect(getWeekDayTargets).toHaveBeenLastCalledWith(ctx.userId, '2026-07-13');
+    expect(getWeeklyMenuByWeek).toHaveBeenLastCalledWith(ctx.userId, '2026-07-13');
+  });
+});
+
 describe('planWeekTool', () => {
+  /** A week of 1,500–2,000 kcal days; `gymDays` (0=Mon) get 300 more. */
+  const week = (gymDays: number[] = []) =>
+    Array.from({ length: 7 }, (_, d) =>
+      withGymDayOverride(
+        { target: 2000, min: 1500, isGymDay: false, gymDaySource: 'schedule', gymDayBonus: 300 },
+        gymDays.includes(d) || undefined,
+      ),
+    );
+
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(getWeekDayTargets).mockResolvedValue(week());
   });
   afterEach(() => vi.useRealTimers());
 
@@ -458,6 +503,37 @@ describe('planWeekTool', () => {
     const payload = parsePayload(result) as { planFromDayOfWeek: number; warnings: string[] | null };
     expect(payload.planFromDayOfWeek).toBe(2);
     expect(payload.warnings).toEqual([expect.stringMatching(/^Day 3: 5000 kcal exceeds max/)]);
+  });
+
+  it("judges and labels the week by its own gym days, not the profile's usual ones", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-07-12T09:00:00Z'));
+    vi.mocked(getCalorieProfile).mockResolvedValue({
+      updatedAt: new Date(),
+      goalMaxCalories: 2000,
+      gymDays: [0],
+    } as never);
+    vi.mocked(getLatestMeasurementsPerType).mockResolvedValue([] as never);
+    vi.mocked(createWeeklyMenu).mockResolvedValue({ weekStart: '2026-07-13', meals: [], shoppingList: null } as never);
+    // Monday's session moved to Tuesday, for this week only.
+    vi.mocked(getWeekDayTargets).mockResolvedValue(week([1]));
+    const lunch = { mealType: 'lunch', kcal: 2200, protein: undefined, carbs: undefined, fat: undefined } as const;
+
+    const result = await planWeekTool(
+      {
+        weekStart: '2026-07-13',
+        ...NO_EXTRAS,
+        meals: [
+          { ...lunch, dayOfWeek: 0, description: 'Monday' },
+          { ...lunch, dayOfWeek: 1, description: 'Tuesday' },
+        ],
+      },
+      ctx,
+    );
+
+    const payload = parsePayload(result) as { userTargets: { gymDays: number[] }; warnings: string[] };
+    expect(payload.userTargets.gymDays).toEqual([1]);
+    expect(payload.warnings).toEqual(['Day 0: 2200 kcal exceeds max target of 2000 kcal']);
   });
 
   // Without a timezone the cutoff waits for UTC−12, but "today" told to the model is the real one:

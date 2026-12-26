@@ -64,6 +64,38 @@ export const DayTargetStatuses = {
 
 export type DayTargetStatus = (typeof DayTargetStatuses)[keyof typeof DayTargetStatuses];
 
+/** What decided whether a date is a gym day. */
+export const GymDaySources = {
+  /** The weekly `gymDays` on the profile. */
+  Schedule: 'schedule',
+  /** The user said so for this one date (`calorie_day_overrides`). */
+  Override: 'override',
+} as const;
+
+export type GymDaySource = (typeof GymDaySources)[keyof typeof GymDaySources];
+
+/** When the measured TDEE is trusted, and how fast it may move the target (`estimateAdaptiveTdee`). */
+export const AdaptiveTdeeRules = {
+  /** Finished days looked at, ending yesterday. */
+  windowDays: 28,
+  /** Days with a weigh-in needed inside the window. */
+  minWeighIns: 8,
+  /** Days the first and last of those weigh-ins must be apart. */
+  minWeighInSpanDays: 14,
+  /** Share of the days from the first weigh-in to the last that must have calories logged, in percent. */
+  minLoggedDaysPct: 80,
+  /** Most the daily target may move in a week, in kcal. */
+  maxWeeklyChangeKcal: 100,
+} as const;
+
+/** Whether there is enough data to measure the TDEE. */
+export const AdaptiveTdeeStatuses = {
+  Ready: 'ready',
+  InsufficientData: 'insufficient_data',
+} as const;
+
+export type AdaptiveTdeeStatus = (typeof AdaptiveTdeeStatuses)[keyof typeof AdaptiveTdeeStatuses];
+
 /** Default calorie bonus applied to a day's target when it's a gym day. Matches the `calorie_profiles.gym_day_calorie_bonus` column default — used as the fallback when a user has no profile row yet. */
 export const DEFAULT_GYM_DAY_CALORIE_BONUS = 300;
 

@@ -14,6 +14,7 @@ import { defineTool, toolResponse, registerTools } from '../../shared/toolsUtils
 import { getProfileTool, UpdateProfileSchema, updateProfileTool } from './profile';
 import { GetDailySummarySchema, getDailySummaryTool } from './summary';
 import { GetHistorySchema, getHistoryTool } from './history';
+import { SetDaySchema, setDayTool } from './day';
 import {
   DeleteMeasurementSchema,
   deleteMeasurementTool,
@@ -51,6 +52,7 @@ const caloriesTools = [
       '(gym-day bonus included), remainingCalories counted down from dayTarget (the ceiling) and ' +
       'remainingToMin counted down from dayMin (the floor; zero or below once it is reached). ' +
       "Its macro goals are the date's: on a gym day the calorie bonus is added to carbs (bonus ÷ 4 g), not to protein or fat. " +
+      'If the user says they did or did not train that day and isGymDay disagrees, set it with calories_set_day. ' +
       'To correct a logged entry use calories_update_meal, not delete and log again.',
     inputSchema: LogMealSchema.shape,
     annotations: { idempotentHint: false, destructiveHint: false },
@@ -59,7 +61,7 @@ const caloriesTools = [
   defineTool({
     name: 'calories_get_meals',
     description:
-      'Retrieve individual meal entries with their mealIds, descriptions, calories, and macros. Use when you need to inspect or delete specific entries (mealId is required for deletion). For calorie summaries and trends, use calories_get_history or calories://today instead.',
+      'Retrieve individual meal entries with their mealIds, descriptions, calories, and macros. Without a date the newest meals come first (by date, then eatenAt, so a meal added later to a past day stays on that day); with a date the day reads from morning to evening. Pass order to change that. Use when you need the latest meals, or to inspect or delete specific entries (mealId is required for deletion). For calorie summaries and trends, use calories_get_history or calories://today instead.',
     inputSchema: GetMealsSchema.shape,
     annotations: { readOnlyHint: true },
     callback: getMealsTool,
@@ -95,6 +97,12 @@ const caloriesTools = [
       'gym-day calorie bonus (added to carbs on gym days) and training time band, plus the calculated BMR/TDEE-derived targets ' +
       '(tdee, goalCalories, minCalories, maxCalories) and the latest reading of every body measurement ' +
       '(weight, height, waist, …). ' +
+      'adaptive is the TDEE measured from the last 28 finished days of logged calories and weigh-ins, over the days between the first and last weigh-in. With status ' +
+      '"insufficient_data" there is no number: say what is missing (weighIns, weighInSpanDays or loggedDaysPct ' +
+      'against its …Required value) and do not estimate one. With "ready", suggestedGoalCalories is the rest-day ' +
+      'ceiling it suggests (at most 100 kcal a week away from the current one; the gym-day bonus comes on top). ' +
+      'It is only a proposal: never apply it unless the user agrees, then save it with calories_update_profile as ' +
+      'goalMaxCalories, moving goalMinCalories by the same amount if a minimum is set. ' +
       "Call this before anything that depends on the user's calorie budget, body stats or goal settings — " +
       'planning meals, judging whether a day is on target, or answering "how much should I eat". ' +
       'Same payload as the calories://profile resource; use this tool instead when resources are not ' +
@@ -115,6 +123,7 @@ const caloriesTools = [
       'For weight_loss or weight_gain, also ask for the weekly rate in kg. ' +
       'Height (heightCm) is stored on the profile and only needs to be set once. ' +
       'If the user specifies macros as percentages, convert them to grams using goalMaxCalories as the reference (protein & carbs = 4 kcal/g, fat = 9 kcal/g). ' +
+      'gymDays is the usual week; for a single date that differs use calories_set_day instead. ' +
       'Weight and other changing body measurements are logged separately via calories_log_measurement. ' +
       'To read the current profile without changing it, use calories_get_profile — every field is optional here, ' +
       'so only pass what the user actually wants to change.',
@@ -122,13 +131,27 @@ const caloriesTools = [
     annotations: { idempotentHint: false, destructiveHint: false },
     callback: updateProfileTool,
   }),
+  // ---- Day tools ----
+  defineTool({
+    name: 'calories_set_day',
+    description:
+      'Say whether one date is a gym day, whatever the weekly schedule (gymDays) says: isGymDay false for a ' +
+      'skipped session, true for training on a rest day, null to follow the schedule again. Use it when the user ' +
+      'mentions it ("no gym today", "I trained yesterday") — do not change gymDays for a one-off. Works for past ' +
+      "and future dates, and moves that date's calorie range and carbs goal by the gym-day bonus everywhere: " +
+      'summaries, history, the Hub and the reports. Returns the same remaining block as calories_log_meal for ' +
+      'the date, with gymDaySource "override" or "schedule".',
+    inputSchema: SetDaySchema.shape,
+    annotations: { idempotentHint: true, destructiveHint: false },
+    callback: setDayTool,
+  }),
   // ---- Summary tools ----
   defineTool({
     name: 'calories_get_daily_summary',
     description:
       'Get a full calorie and macro summary for a specific date, broken down by meal type. ' +
       'Shows progress against daily targets and whether the goal was met. ' +
-      "Targets are this date's: isGymDay says whether it is a training day, dayTarget / dayMin are the " +
+      "Targets are this date's: isGymDay says whether it is a training day (gymDaySource override = set with calories_set_day), dayTarget / dayMin are the " +
       "day's ceiling and floor with the gym-day bonus (gymDayBonusApplied) already added, and " +
       'remainingCalories counts down from dayTarget, remainingToMin from dayMin (zero or below once the floor ' +
       'is reached). goalCalories / minCalories / maxCalories are the ' +
@@ -146,8 +169,11 @@ const caloriesTools = [
       'weight logs, period totals and averages vs goal. ' +
       'Each day carries its own isGymDay, dayTarget / dayMin (gym-day bonus included) and a status ' +
       '(on_target, under, over, not_logged, no_target) judged against that range — null for today and later, which are not finished; periodTarget sums ' +
-      "the days' own dayTarget — each day's ceiling (max calories, or goal calories without a max, plus the gym-day " +
+      "the counted days' own dayTarget — each day's ceiling (max calories, or goal calories without a max, plus the gym-day " +
       'bonus), not goalCalories × days, so periodRemaining is room under the ceilings, not under the goal. ' +
+      'Past days with nothing logged are left out of periodTarget and periodRemaining; today and later dates in the ' +
+      'range always count, eaten yet or not. averageDailyCalories covers logged days only (loggedDays of totalDays). ' +
+      'A null means no data, not no calories left. For the room left today alone use calories_get_daily_summary. ' +
       'startDate and endDate both default to today when omitted. ' +
       'Use instead of the calories://history-7days and calories://history-30days resources when ' +
       'a custom date range is needed or when resources are not supported.',
@@ -206,6 +232,7 @@ const caloriesTools = [
       '2. Call calories_get_profile (or read the calories://profile resource) ' +
       "to know the user's daily calorie target (min/max), macro goals (protein, carbs, fat), goal type (weight_loss, weight_gain, maintain), " +
       "and any dietary notes. Plan every day's meals to hit those targets. " +
+      "Then call calories_get_weekly_menu with the weekStart you are planning and use its gymDays, not the profile's. " +
       'If no profile is set, proceed with creating a balanced default menu anyway, ' +
       'but inform the user that no calorie goal is configured and their meals were not tailored to specific targets — ' +
       'suggest they set up their profile under Calories → Settings to get personalised menus in future. ' +
@@ -235,7 +262,10 @@ const caloriesTools = [
   defineTool({
     name: 'calories_get_weekly_menu',
     description:
-      'Retrieve a saved weekly meal plan. Pass weekStart (Monday YYYY-MM-DD) to get a specific week, or omit to list all saved menus.',
+      'Retrieve a saved weekly meal plan. Pass weekStart (Monday YYYY-MM-DD) to get a specific week, or omit to list all saved menus. ' +
+      "With weekStart, gymDays (0=Mon … 6=Sun) are that week's real gym days, calories_set_day changes included, " +
+      "returned even without a menu; without it, the profile's usual days. " +
+      "Never save one week's gymDays to the profile.",
     inputSchema: GetWeeklyMenuSchema.shape,
     annotations: { readOnlyHint: true },
     callback: getWeeklyMenuTool,

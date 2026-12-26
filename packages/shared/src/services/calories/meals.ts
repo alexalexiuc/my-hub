@@ -1,4 +1,4 @@
-import { and, between, desc, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, between, desc, eq, isNotNull, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
 import { mealLogs } from '../../db/schema/calories';
 import type { MealLog, NewMealLog } from '../../types';
@@ -13,7 +13,20 @@ export interface GetMealsFilter {
   limit?: number;
   /** Number of meal logs to skip for pagination. Defaults to 0 if not provided. */
   offset?: number;
+  /** By when the meal was eaten: `asc` (the default) oldest first, `desc` newest first. */
+  order?: 'asc' | 'desc';
 }
+
+/**
+ * The order meals are read in: by day, then time eaten. A meal added later to a past day carries the
+ * time it was added, so the day comes first; the id keeps meals of the same moment in the order they
+ * were written.
+ */
+const eatenOrder = (direction: typeof asc | typeof desc = asc) => [
+  direction(mealLogs.date),
+  direction(mealLogs.loggedAt),
+  direction(mealLogs.id),
+];
 
 /** Thrown for a meal dated on a day that hasn't happened yet for the user. */
 export class MealDateError extends UserInputError {}
@@ -67,9 +80,10 @@ export async function logMeals(
 
 /**
  * Fetch meal logs for a user with optional filtering by date and meal type, and support for pagination via limit and offset.
+ * The order (`eatenOrder`, reversed with `desc`) is total, so pages never overlap.
  */
 export async function getMeals(userId: string, filter: GetMealsFilter = {}): Promise<MealLog[]> {
-  const { date, mealType, limit, offset = 0 } = filter;
+  const { date, mealType, limit, offset = 0, order = 'asc' } = filter;
 
   const conditions = [eq(mealLogs.userId, userId), isNotNull(mealLogs.mealId)];
   if (date !== undefined) conditions.push(eq(mealLogs.date, date));
@@ -79,7 +93,7 @@ export async function getMeals(userId: string, filter: GetMealsFilter = {}): Pro
     .select()
     .from(mealLogs)
     .where(and(...conditions))
-    .orderBy(mealLogs.loggedAt)
+    .orderBy(...eatenOrder(order === 'desc' ? desc : asc))
     .offset(offset);
 
   // Drizzle's `limit()` mutates the builder and returns it, so applying it without reassigning
@@ -96,7 +110,7 @@ export async function getMealsForDate(userId: string, date: string): Promise<Mea
     .select()
     .from(mealLogs)
     .where(and(eq(mealLogs.userId, userId), eq(mealLogs.date, date), isNotNull(mealLogs.mealId)))
-    .orderBy(mealLogs.loggedAt);
+    .orderBy(...eatenOrder());
 }
 
 export async function getMealsForDateRange(userId: string, start: string, end: string): Promise<MealLog[]> {
@@ -104,7 +118,7 @@ export async function getMealsForDateRange(userId: string, start: string, end: s
     .select()
     .from(mealLogs)
     .where(and(eq(mealLogs.userId, userId), between(mealLogs.date, start, end), isNotNull(mealLogs.mealId)))
-    .orderBy(mealLogs.date, mealLogs.loggedAt);
+    .orderBy(...eatenOrder());
 }
 
 export async function deleteAllUserMeals(userId: string): Promise<number> {
@@ -236,7 +250,11 @@ export async function copyMealsToDate(
       const [existing] = await tx.select({ id: mealLogs.id }).from(mealLogs).where(ofDay(toDate)).limit(1);
       if (existing) throw new MealCopyError(`${toDate} already has meals logged — nothing was copied`);
     }
-    const source = await tx.select().from(mealLogs).where(ofDay(fromDate)).orderBy(mealLogs.loggedAt);
+    const source = await tx
+      .select()
+      .from(mealLogs)
+      .where(ofDay(fromDate))
+      .orderBy(...eatenOrder());
     if (source.length === 0) return [];
 
     // One timestamp per row, a millisecond apart: `loggedAt` is what orders a day's meals.

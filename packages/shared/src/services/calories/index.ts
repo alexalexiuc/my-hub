@@ -6,3 +6,4 @@ export * from './report-data';
 export * from './weekly-menu';
 export * from './shopping-list';
 export * from './day-targets';
+export * from './adaptive-tdee';
