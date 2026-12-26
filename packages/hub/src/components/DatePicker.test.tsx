@@ -2,7 +2,9 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { DatePicker } from './DatePicker';
 
-vi.mock('@my-hub/shared/utils', () => ({
+vi.mock('@my-hub/shared/utils', async () => ({
+  formatDateRangeStr: (await vi.importActual<typeof import('@my-hub/shared/utils')>('@my-hub/shared/utils'))
+    .formatDateRangeStr,
   shiftMonthStr: vi.fn((m: string, delta: number) => (delta < 0 ? 'prev-month' : 'next-month')),
   formatMonthStr: vi.fn((m: string) => m),
   shiftWeekStr: vi.fn((m: string, delta: number) => (delta < 0 ? 'prev-week' : 'next-week')),
@@ -58,6 +60,27 @@ describe('DatePicker', () => {
 
     fireEvent.click(screen.getByLabelText('Next week'));
     expect(onChange).toHaveBeenCalledWith({ month: 'next-week' });
+  });
+
+  // Read "Jan 1 – Dec 31, 2025": the year of the first date only.
+  it.each([
+    ['2025-01-01', '2026-12-31', 'Jan 1, 2025 – Dec 31, 2026'],
+    ['2026-01-05', '2026-03-31', 'Jan 5 – Mar 31, 2026'],
+    ['2026-01-05', '', 'From Jan 5, 2026'],
+    ['', '2026-03-31', 'Until Mar 31, 2026'],
+    ['', '', 'Select range'],
+  ])('labels the range %s to %s', (fromDate, toDate, label) => {
+    render(
+      <DatePicker
+        month="2026-06"
+        dateMode="range"
+        extendedFilters
+        fromDate={fromDate}
+        toDate={toDate}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(label)).toBeTruthy();
   });
 
   it('disables the previous-week arrow once month reaches minMonth', () => {

@@ -13,6 +13,7 @@ import {
   dateToString,
   shiftDateStr,
   shiftWeekStr,
+  formatDateRangeStr,
   formatWeekRangeStr,
 } from '@my-hub/shared/utils';
 
@@ -57,15 +58,9 @@ const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Se
 
 function formatDateRange(from: string, to: string): string {
   if (!from && !to) return 'Select range';
-  const fmt = (d: string) => {
-    if (!d) return '…';
-    const [, m, day] = d.split('-');
-    return `${MONTH_NAMES[parseInt(m ?? '1') - 1]} ${parseInt(day ?? '1')}`;
-  };
-  const year = (from || to).split('-')[0] ?? '';
-  if (from && to) return `${fmt(from)} – ${fmt(to)}, ${year}`;
-  if (from) return `From ${fmt(from)}, ${year}`;
-  return `Until ${fmt(to)}, ${year}`;
+  if (from && to) return formatDateRangeStr(from, to, true);
+  const [year, month, day] = (from || to).split('-').map(Number) as [number, number, number];
+  return `${from ? 'From' : 'Until'} ${MONTH_NAMES[month - 1]} ${day}, ${year}`;
 }
 
 export function DatePicker({
