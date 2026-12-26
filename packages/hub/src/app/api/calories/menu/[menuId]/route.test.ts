@@ -41,6 +41,7 @@ function weekTargets() {
     target: i === 0 ? 1800 : 2200,
     min: i === 0 ? 1500 : 1900,
     isGymDay: i === 2,
+    gymDaySource: 'schedule',
     gymDayBonus: 250,
   }));
 }
@@ -66,7 +67,13 @@ describe('GET /api/calories/menu/[menuId]', () => {
     expect(mockGetWeekDayTargets).toHaveBeenCalledWith('u1', '2026-11-23');
     const body = await response.json();
     expect(body.dayTargets).toHaveLength(7);
-    expect(body.dayTargets[0]).toEqual({ target: 1800, min: 1500, isGymDay: false, gymDayBonus: 250 });
+    expect(body.dayTargets[0]).toEqual({
+      target: 1800,
+      min: 1500,
+      isGymDay: false,
+      gymDaySource: 'schedule',
+      gymDayBonus: 250,
+    });
     expect(body.dayTargets[2].isGymDay).toBe(true);
     expect(body.loggedDays).toEqual({ '0:lunch': '2026-11-23' });
   });

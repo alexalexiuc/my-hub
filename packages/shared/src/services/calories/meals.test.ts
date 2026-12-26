@@ -18,6 +18,7 @@ vi.mock('../../db/client.js', () => ({
 
 vi.mock('../users/users', () => ({ isFutureDateForUser: vi.fn().mockResolvedValue(false) }));
 
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { db } from '../../db/client.js';
 import { isFutureDateForUser } from '../users/users';
 
@@ -199,6 +200,20 @@ describe('getMeals', () => {
     await getMeals('user-1', {});
 
     expect(chain.offset).toHaveBeenCalledWith(0);
+  });
+
+  // The day comes first: a dinner added today to a past day has today's `loggedAt`, and read as the
+  // newest meal. Without the id, entries saved at the same moment come back in any order, and pages overlap.
+  it('orders by day, time eaten, then id, both ways', async () => {
+    const asc = mockSelect([]).chain;
+    await getMeals('user-1');
+    const desc = mockSelect([]).chain;
+    await getMeals('user-1', { order: 'desc' });
+
+    const sqlOf = (chain: any) =>
+      chain.orderBy.mock.calls[0].map((part: any) => new PgDialect().sqlToQuery(part).sql.replaceAll('"', ''));
+    expect(sqlOf(asc)).toEqual(['meal_logs.date asc', 'meal_logs.logged_at asc', 'meal_logs.id asc']);
+    expect(sqlOf(desc)).toEqual(['meal_logs.date desc', 'meal_logs.logged_at desc', 'meal_logs.id desc']);
   });
 });
 

@@ -316,6 +316,13 @@
       "when": 1798200145755,
       "tag": "0044_graceful_hydra",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798300900646,
+      "tag": "0045_sloppy_pandemic",
+      "breakpoints": true
     }
   ]
 }

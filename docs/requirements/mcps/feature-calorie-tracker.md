@@ -64,6 +64,14 @@ shopping list around training days. The Hub answers "how much is left today?" an
   protein needs follow body weight, not the day. _Rejected:_ spreading it over all macros in proportion, which
   puts about half of it into protein and fat that training doesn't use. Before this a gym day raised calories
   but no macro, so its macros could not add up.
+- **One date can differ from the weekly gym days.** The user's word on that date is kept apart from both the
+  schedule and the frozen ranges, so removing it brings the schedule's answer back, even for a past day.
+  _Rejected:_ writing it into the frozen range, which loses what the schedule said.
+- **TDEE is also measured, from intake and the scale, and only proposed.** The formula never learns from the
+  result. The measured value needs enough weigh-ins and logged days to mean anything, so below the thresholds
+  Claude gets no number at all, and above them the target still changes only when the user agrees.
+- **A measured TDEE already contains the training,** so the suggested rest-day target leaves room for the
+  gym-day bonus and the week averages the goal. _Rejected:_ adding the bonus on top, which counts it twice.
 
 ## Rules
 
@@ -85,6 +93,10 @@ shopping list around training days. The Hub answers "how much is left today?" an
 | R-14 | Numbers Claude reads are rounded: macro sums to 0.1 g. Besides room under the ceiling, it gets room above the floor (`remainingToMin`).                                                                                                                                                                        | `5.099999999999994 g` is noise; "85 left" under the ceiling hid that the floor was already met.                                          |
 | R-15 | A gym day's carbs goal is the profile's plus the bonus ÷ 4 g (300 kcal = 75 g); protein and fat goals stay the same. The profile's carbs goal is the rest-day base.                                                                                                                                            | A gym day's macros must add up to its calories (see Decisions).                                                                          |
 | R-16 | Meal text and macros from Claude keep the Hub's input limits.                                                                                                                                                                                                                                                  | Whatever Claude saves, the Hub form must be able to save back.                                                                           |
+| R-17 | A gym day set for one date wins over the weekly schedule everywhere (Claude, Hub, menu, reports), one per user and date; later schedule changes leave it alone.                                                                                                                                                | The schedule said "gym" on days the user did not train, and the target was 300 kcal too high.                                            |
+| R-18 | A period's target, room left and average count logged days only, and are empty when none is; how many were logged is reported.                                                                                                                                                                                 | Two forgotten days read as 5,600 kcal of room.                                                                                           |
+| R-19 | Without a date Claude reads the newest meals first, by day and then time eaten; within a date, morning to evening.                                                                                                                                                                                             | Asking for "the last meals" returned the oldest ones; a dinner added later to a past day must not read as the newest.                    |
+| R-20 | Measured TDEE: 28 finished days, at least 8 weigh-in days spanning 14 days, intake averaged from the first weigh-in to the last, at least 80% of those days logged; a suggestion moves the target at most 100 kcal a week, counting what it already moved.                                                     | Three weigh-ins and estimated meals can be off by hundreds of kcal.                                                                      |
 
 ## Scenarios
 
@@ -92,4 +104,7 @@ shopping list around training days. The Hub answers "how much is left today?" an
   between.
 - **A one-day water-weight spike** moves the goal verdict by a fraction of what it moves the scale.
 - **A 300 kcal gym day** with a 340 g carbs goal reads 415 g of carbs, while protein and fat goals do not move.
+- **A skipped session on a scheduled gym day** drops that day from 3,100 to 2,800 kcal and its carbs goal from
+  415 g to 340 g.
+- **0.03 kg lost a day while eating 2,700 kcal** measures a TDEE of 2,931.
 - **85 kcal left under the ceiling** reads `remainingToMin` −15: the floor is already met.

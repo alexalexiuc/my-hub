@@ -6,6 +6,7 @@ import {
   getWeeklyMenus,
   getCalorieProfile,
   getLatestMeasurementsPerType,
+  getWeekDayTargets,
   upsertMenuMeal,
   deleteWeeklyMenuMeal,
   deleteWeeklyMenu,
@@ -16,7 +17,6 @@ import {
   MealTypesValues,
   DaysOfWeek,
   DAY_LABELS_SHORT,
-  MeasurementTypes,
   DEFAULT_GYM_DAY_CALORIE_BONUS,
   DayTargetStatuses,
 } from '@my-hub/shared/constants';
@@ -30,8 +30,10 @@ import {
   localDateString,
   dayOfWeekMon0,
   firstPlannableDay,
-  weekdayCalorieTargets,
   gymDayExtraCarbsG,
+  gymDaysOfWeek,
+  latestWeightKg,
+  weekStartStr,
   dayTargetStatus,
   hasDuplicateMealSlot,
   logger,
@@ -211,27 +213,34 @@ export const planWeekTool: ToolHandler<typeof PlanWeekSchema.shape> = async (inp
   ]);
 
   const profile = profileRow ? rowToProfile(profileRow) : {};
-  const weightM = latestMeasurements.find(m => m.typeKey === MeasurementTypes.Weight);
-  const targets = profileToTargets(profile, weightM?.value);
+  const weightKg = latestWeightKg(latestMeasurements);
+  const targets = profileToTargets(profile, weightKg);
 
-  // Gym days from profile — used to label training vs rest days in the response. Everything here
-  // reads off `profile`, never `profileRow`: rowToProfile already resolves the bonus against its
+  // The planned week's own ranges: the weekly gym days, plus any date the user changed
+  // (calories_set_day), so the week is planned and judged by the days they really train.
+  const weekTargets = await getWeekDayTargets(userId, input.weekStart, {
+    profile: profileRow,
+    weightKg,
+  });
+  // Used to label training vs rest days in the response.
+  const gymDays = gymDaysOfWeek(weekTargets);
+
+  // Profile values here read off `profile`, never `profileRow`: rowToProfile already resolves the bonus against its
   // default, and going around it is how the tool's warning math drifts from the profile resource.
   // The `??` below only covers the no-profile-row case, where `profile` is an empty object.
-  const gymDays = profile.gymDays ?? [];
   const gymDayCalorieBonus = profile.gymDayCalorieBonus ?? DEFAULT_GYM_DAY_CALORIE_BONUS;
   // Which meals fall either side of training — drives pre_workout / post_workout placement.
   const gymTime = profile.gymTime ?? null;
 
-  // Judge each planned day against its own range — the shared weekday rule and `dayTargetStatus`
-  // the Hub menu uses too, gym-day bonus included, so a correctly planned gym day is never flagged.
+  // Judge each planned day against its own range — the ranges and `dayTargetStatus` the Hub menu
+  // uses too, gym-day bonus included, so a correctly planned gym day is never flagged.
   const dailyKcal: Record<number, number> = {};
   // Only the days the service writes: it ignores meals for days that have already passed.
   for (const m of input.meals.filter(meal => meal.dayOfWeek >= planFromDayOfWeek)) {
     dailyKcal[m.dayOfWeek] = (dailyKcal[m.dayOfWeek] ?? 0) + (m.kcal ?? 0);
   }
   const misses = Object.entries(dailyKcal).flatMap(([day, kcal]): CalorieMiss[] => {
-    const { target, min, isGymDay } = weekdayCalorieTargets(profile, weightM?.value ?? null, Number(day));
+    const { target, min, isGymDay } = weekTargets[Number(day)]!;
     const status = dayTargetStatus({ kcal, mealCount: 1, target, min });
     const limit = status === DayTargetStatuses.Over ? target : status === DayTargetStatuses.Under ? min : null;
     return limit === null ? [] : [{ day: Number(day), kcal, status: status as CalorieMiss['status'], limit, isGymDay }];
@@ -315,20 +324,24 @@ export const planWeekTool: ToolHandler<typeof PlanWeekSchema.shape> = async (inp
 export const getWeeklyMenuTool: ToolHandler<typeof GetWeeklyMenuSchema.shape> = async (input, context) => {
   const { userId } = context;
 
-  const [profileRow, menuResult] = await Promise.all([
+  // Any date of the week finds it: menus and gym-day indexes both start on the Monday.
+  const weekStart = input.weekStart && weekStartStr(input.weekStart);
+
+  const [profileRow, menuResult, weekTargets] = await Promise.all([
     getCalorieProfile(userId),
-    input.weekStart ? getWeeklyMenuByWeek(userId, input.weekStart) : getWeeklyMenus(userId),
+    weekStart ? getWeeklyMenuByWeek(userId, weekStart) : getWeeklyMenus(userId),
+    weekStart ? getWeekDayTargets(userId, weekStart) : null,
   ]);
   const profile = profileRow ? rowToProfile(profileRow) : null;
-  const gymDaysOrNull = profile?.gymDays?.length ? profile.gymDays : null;
+  // One week answers with its own gym days, dates the user changed included, whether or not it has a
+  // menu yet (planning starts from them); the list answers with the usual ones.
+  const days = weekTargets ? gymDaysOfWeek(weekTargets) : (profile?.gymDays ?? []);
+  const gymDays = days.length > 0 ? days : null;
   const gymTime = profile?.gymTime ?? null;
 
-  if (input.weekStart) {
-    if (!menuResult) return toolResponse({ menu: null, message: `No menu found for week of ${input.weekStart}.` });
-    return toolResponse({ menu: menuResult, gymDays: gymDaysOrNull, gymTime });
-  }
-
-  return toolResponse({ menus: menuResult, gymDays: gymDaysOrNull, gymTime });
+  if (!weekStart) return toolResponse({ menus: menuResult, gymDays, gymTime });
+  const message = menuResult ? undefined : `No menu found for week of ${weekStart}.`;
+  return toolResponse({ menu: menuResult, message, gymDays, gymTime });
 };
 
 // ---------------------------------------------------------------------------

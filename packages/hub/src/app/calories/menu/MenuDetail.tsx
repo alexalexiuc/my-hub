@@ -11,7 +11,7 @@ import { ShareMenuModal } from './ShareMenuModal';
 import { DayCard } from './DayCard';
 import { MenuMetaSection } from './MenuMetaSection';
 import { MobileDayView } from './MobileDayView';
-import { dateForDay, formatKcalRange, menuAdherence, planStatusLabel, planWeek } from './menu.utils';
+import { dateForDay, formatKcalRange, menuAdherence, planStatusLabel, planWeek, weekGymDays } from './menu.utils';
 import { RangeBar } from './RangeBar';
 import type { DayTarget, LoggedMeals } from './menu.utils';
 import type { WeeklyMenu, WeeklyMenuMeal } from './types';
@@ -121,7 +121,12 @@ export function MenuDetail({
       )}
 
       {showShareModal && (
-        <ShareMenuModal menu={menu} gymDays={gymDays} gymTime={gymTime} onClose={() => setShowShareModal(false)} />
+        <ShareMenuModal
+          menu={menu}
+          gymDays={weekGymDays(dayTargets, gymDays)}
+          gymTime={gymTime}
+          onClose={() => setShowShareModal(false)}
+        />
       )}
 
       {showDeleteConfirm && (

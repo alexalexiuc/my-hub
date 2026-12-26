@@ -1,3 +1,4 @@
+export * from './adaptive-tdee';
 export * from './arrays';
 export * from './calories';
 export * from './coordinates';

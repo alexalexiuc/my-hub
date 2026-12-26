@@ -35,8 +35,8 @@ describe('toDayTargetFields', () => {
   ])('%s → gym day %s', (date, isGymDay) => {
     expect(dayTargetFields(profile, 88, date)).toEqual(
       isGymDay
-        ? { isGymDay: true, gymDayBonusApplied: 300, dayTarget: 3300, dayMin: 3200 }
-        : { isGymDay: false, gymDayBonusApplied: 0, dayTarget: 3000, dayMin: 2900 },
+        ? { isGymDay: true, gymDaySource: 'schedule', gymDayBonusApplied: 300, dayTarget: 3300, dayMin: 3200 }
+        : { isGymDay: false, gymDaySource: 'schedule', gymDayBonusApplied: 0, dayTarget: 3000, dayMin: 2900 },
     );
   });
 
@@ -44,6 +44,7 @@ describe('toDayTargetFields', () => {
     for (const date of ['2026-11-07', '2026-11-09', '2026-11-12']) {
       expect(dayTargetFields({ ...profile, gymDays: [] }, 88, date)).toEqual({
         isGymDay: false,
+        gymDaySource: 'schedule',
         gymDayBonusApplied: 0,
         dayTarget: 3000,
         dayMin: 2900,

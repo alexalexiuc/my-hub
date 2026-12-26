@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MealEntry } from '../types';
+import { DEFAULT_GYM_DAY_CALORIE_BONUS } from '@my-hub/shared/constants';
 import { calendarDays, dayCalorieTargets } from '@my-hub/shared/utils';
 import { summariseHistoryDays } from './history';
 
@@ -32,13 +33,67 @@ describe('summariseHistoryDays', () => {
     expect(byDate['2026-11-04']).toMatchObject({ isGymDay: true, calories: 400, status: null });
   });
 
-  it("sums the days' own ceilings into periodTarget, gym bonus included", () => {
+  it("sums the logged days' own ceilings into periodTarget, gym bonus included", () => {
+    // Mon 3,300 + Tue 3,000; Sunday and Wednesday have nothing logged.
+    const summary = run([meal('2026-11-02', 3250), meal('2026-11-02', 50), meal('2026-11-03', 2900)]);
+    expect(summary).toMatchObject({
+      totalDays: 4,
+      loggedDays: 2,
+      periodTarget: 6300,
+      totalCalories: 6200,
+      periodRemaining: 100,
+      averageDailyCalories: 3100,
+    });
+  });
+
+  it('counts every day of a fully logged range', () => {
     // Sun 3,000 + Mon 3,300 + Tue 3,000 + Wed 3,300.
-    const summary = run([meal('2026-11-02', 3250), meal('2026-11-02', 50)]);
-    expect(summary.periodTarget).toBe(12600);
-    expect(summary.totalCalories).toBe(3300);
-    expect(summary.periodRemaining).toBe(9300);
-    expect(summary.averageDailyCalories).toBe(3300);
+    const dates = ['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04'];
+    expect(run(dates.map(d => meal(d, 3000)))).toMatchObject({
+      loggedDays: 4,
+      periodTarget: 12600,
+      periodRemaining: 600,
+    });
+  });
+
+  // A 0 left read as "no calories left today" before breakfast.
+  it('has no target, room left or average when nothing is logged', () => {
+    expect(run([])).toMatchObject({
+      totalDays: 4,
+      loggedDays: 0,
+      periodTarget: null,
+      periodRemaining: null,
+      averageDailyCalories: null,
+    });
+  });
+
+  it('leaves out a day whose meals carry no calories, as its not_logged status does', () => {
+    const summary = run([meal('2026-11-02', 3000), meal('2026-11-03', 0)]);
+    expect(summary.days.find(d => d.date === '2026-11-03')!.status).toBe('not_logged');
+    expect(summary).toMatchObject({ loggedDays: 1, periodTarget: 3300, averageDailyCalories: 3000 });
+  });
+
+  // Two forgotten rest days used to add 5,600 kcal of room to a long period.
+  it('leaves two unlogged days out of a 41-day period', () => {
+    const [start, end] = ['2026-09-04', '2026-10-14'];
+    const p = {
+      goalMaxCalories: 2800,
+      goalMinCalories: 2700,
+      gymDays: [0, 2, 3, 4],
+      gymDayCalorieBonus: DEFAULT_GYM_DAY_CALORIE_BONUS,
+    };
+    const dates = calendarDays(new Date(start), new Date(end));
+    const logged = dates.filter(d => d !== '2026-09-20' && d !== '2026-10-04');
+    const meals = logged.map((d, i) => meal(d, i === 0 ? 2400 : 2700));
+    const targets = new Map(dates.map(d => [d, dayCalorieTargets(p, null, d)]));
+
+    expect(summariseHistoryDays(meals, targets, start, end, '2026-10-15')).toMatchObject({
+      totalDays: 41,
+      loggedDays: 39,
+      totalCalories: 105_000,
+      periodTarget: 116_100,
+      periodRemaining: 11_100,
+    });
   });
 
   it('has no period target when the profile cannot produce one', () => {

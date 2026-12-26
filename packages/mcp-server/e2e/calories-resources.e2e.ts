@@ -34,7 +34,7 @@ interface HistoryPeriodResource {
   days: HistoryDay[];
   weightLogs: unknown[];
   totalCalories: number;
-  averageDailyCalories: number;
+  averageDailyCalories: number | null;
   goalCalories: number | null;
   minCalories: number | null;
   maxCalories: number | null;
@@ -149,7 +149,7 @@ describe('calories — resources', () => {
     expect(data.days).toHaveLength(7);
     expect(Array.isArray(data.weightLogs)).toBe(true);
     expect(typeof data.totalCalories).toBe('number');
-    expect(typeof data.averageDailyCalories).toBe('number');
+    expect(data.averageDailyCalories === null || typeof data.averageDailyCalories === 'number').toBe(true);
   });
 
   it('calories://history-7days days are ordered chronologically', async () => {
@@ -172,7 +172,7 @@ describe('calories — resources', () => {
     expect(Array.isArray(data.days)).toBe(true);
     expect(data.days).toHaveLength(30);
     expect(typeof data.totalCalories).toBe('number');
-    expect(typeof data.averageDailyCalories).toBe('number');
+    expect(data.averageDailyCalories === null || typeof data.averageDailyCalories === 'number').toBe(true);
     expect(data.periodTarget === null || typeof data.periodTarget === 'number').toBe(true);
     expect(data.periodRemaining === null || typeof data.periodRemaining === 'number').toBe(true);
   });

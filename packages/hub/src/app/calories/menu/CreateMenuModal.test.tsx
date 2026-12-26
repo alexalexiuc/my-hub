@@ -1,5 +1,6 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { apiFetch } from '@/lib/utils';
 import { CreateMenuModal } from './CreateMenuModal';
 
 vi.mock('@/lib/utils', async () => {
@@ -66,6 +67,41 @@ describe('CreateMenuModal', () => {
       within(screen.getByRole('dialog', { name: 'Discard this menu?' })).getByRole('button', { name: 'Discard' }),
     );
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  // The profile's schedule marked Thursday as a gym day after the user had moved it to Tuesday.
+  it("marks the picked week's own gym days, and the usual ones when they can't be read", async () => {
+    const gymTabs = () =>
+      screen
+        .getAllByRole('button')
+        .filter(b => within(b).queryByTitle('Gym day'))
+        .map(b => b.textContent?.slice(0, 3));
+    const open = () =>
+      render(
+        <CreateMenuModal
+          onClose={vi.fn()}
+          onCreated={vi.fn()}
+          today={MONDAY}
+          defaultWeekStart={MONDAY}
+          gymDays={[3]}
+        />,
+      );
+
+    vi.mocked(apiFetch).mockResolvedValueOnce({ days: Array.from({ length: 7 }, (_, d) => ({ isGymDay: d === 1 })) });
+    open();
+    await waitFor(() => expect(gymTabs()).toEqual(['Tue']));
+    expect(apiFetch).toHaveBeenCalledWith(
+      '/api/calories/calendar',
+      expect.objectContaining({ query: expect.objectContaining({ dateFrom: MONDAY, dateTo: '2026-11-29' }) }),
+    );
+    cleanup();
+
+    vi.mocked(apiFetch).mockRejectedValueOnce(new Error('offline'));
+    open();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(gymTabs()).toEqual(['Thu']);
   });
 
   // Two rows with the same error shared a React key, and the message didn't say which row it was.

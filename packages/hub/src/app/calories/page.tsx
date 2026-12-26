@@ -92,8 +92,8 @@ export default function TodayPage() {
   const totals = dayMeals && sumMealTotals(dayMeals);
   const range =
     serverRange ??
-    // Until it arrives: today follows the live rule anyway, while a past day may be frozen at another
-    // range, so its goal stays unknown (null) rather than one that would then jump.
+    // Until it arrives: today follows the live rule (unless its gym day was changed for the date), while
+    // a past day may be frozen at another range, so its goal stays unknown (null) rather than jumping.
     (selectedDate >= today ? dayCalorieTargets(profile, latestWeightKg(latestMeasurements), selectedDate) : null);
   const remainingKcal = totals && range?.target != null ? range.target - totals.kcal : null;
   // Protein stays the profile's every day; a gym day's bonus goes to carbs, so while a past day's range

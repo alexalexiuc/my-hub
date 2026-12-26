@@ -69,6 +69,7 @@ describe('DayDetail', () => {
       target: 3100,
       min: 3000,
       isGymDay: true,
+      gymDaySource: 'schedule' as const,
       gymDayBonus: 300,
       hasMenu: false,
       menuLogged: false,

@@ -36,7 +36,7 @@ const MENU = {
   updatedAt: '2026-11-28T10:00:00.000Z',
   userId: 'u1',
 };
-const TARGET = { target: 2200, min: 1900, isGymDay: false, gymDayBonus: 250 };
+const TARGET = { target: 2200, min: 1900, isGymDay: false, gymDaySource: 'schedule', gymDayBonus: 250 };
 
 /** A week of ranges, Monday to Sunday, as `getWeekDayTargets` returns them — Tuesday a gym day. */
 const WEEK_TARGETS = Array.from({ length: 7 }, (_, i) => ({ ...TARGET, isGymDay: i === 1 }));

@@ -5,7 +5,7 @@ import { Modal, Button, ConfirmModal, DatePicker } from '@/components';
 import { ClipboardIcon } from '@/components/icons';
 import { DAY_LABELS_SHORT, DaysOfWeekValues, MealTypesValues } from '@my-hub/shared/constants';
 import type { DayOfWeek } from '@my-hub/shared/constants';
-import { omitNullish, formatWeekRangeStr, weekStartStr } from '@my-hub/shared/utils';
+import { omitNullish, formatWeekRangeStr, shiftDateStr, weekStartStr } from '@my-hub/shared/utils';
 import { apiFetch } from '@/lib/utils';
 import {
   CreateMenuSchema,
@@ -13,7 +13,7 @@ import {
   GetShoppingListResponseSchema,
   hasDuplicateMealSlot,
 } from '@/app/api/calories/menu/menu.schemas';
-import { dateForDay, firstOpenDay, type DayTarget } from './menu.utils';
+import { dateForDay, firstOpenDay, weekGymDays, type DayTarget } from './menu.utils';
 import { CreateMenuDayTabs } from './CreateMenuDayTabs';
 import { CreateMenuMealEditor } from './CreateMenuMealEditor';
 import {
@@ -26,6 +26,7 @@ import {
 import type { MealFormRow, MacroKey } from './menu-form.schema';
 import type { WeeklyMenu } from './types';
 import { MEAL_LABEL } from '../constants';
+import { useCalendarDays } from '../calendar/useCalendarDays';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -45,6 +46,7 @@ interface Props {
   onClose: () => void;
   /** The created menu, with its week of ranges as the menu detail sends them (null if they couldn't be read). */
   onCreated: (menu: WeeklyMenu, dayTargets: DayTarget[] | null) => void;
+  /** The usual weekly gym days, shown until the picked week's own have loaded (or if they can't be). */
   gymDays?: number[];
   defaultWeekStart?: string;
   /** Weeks that already hold a menu — submitting one of these re-plans it from today on. */
@@ -70,6 +72,7 @@ export function CreateMenuModal({
 }: Props) {
   const thisMonday = weekStartStr(today);
   const [weekStart, setWeekStart] = useState(defaultWeekStart ?? thisMonday);
+  const { days: weekDays } = useCalendarDays({ dateFrom: weekStart, dateTo: shiftDateStr(weekStart, 6) });
   const [dayMeals, setDayMeals] = useState<DayMeals>(initialDayMeals);
   // Opens on the week's first day still open: today in the current week, Monday in a future one.
   const [activeDay, setActiveDay] = useState<DayOfWeek>(() => firstOpenDay(weekStart, today));
@@ -358,7 +361,7 @@ export function CreateMenuModal({
           mealCountPerDay={mealCountPerDay}
           dayDates={dayDates}
           today={today}
-          gymDays={gymDays}
+          gymDays={weekGymDays(weekDays, gymDays)}
         />
 
         <CreateMenuMealEditor
