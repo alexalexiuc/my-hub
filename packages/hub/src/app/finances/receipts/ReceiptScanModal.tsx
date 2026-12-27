@@ -14,6 +14,7 @@ import {
 import { RECEIPT_MAX_PHOTOS, ReceiptScanStatuses } from '@my-hub/shared/constants';
 import { ReceiptActionRow } from './ReceiptActionRow';
 import { ReceiptCameraBar } from './ReceiptCameraBar';
+import { ReceiptDiscardButton } from './ReceiptDiscardButton';
 import { ReceiptScanFrame } from './ReceiptScanFrame';
 import { ReceiptScanResult } from './ReceiptScanResult';
 import { RECEIPT_SCANNED_EVENT } from './receiptScanEvents';
@@ -34,7 +35,8 @@ type State =
   | { step: 'uploading'; n: number; of: number }
   | { step: 'reading'; id: string; photos: number }
   | { step: 'done'; scan: FinishedReceiptScan }
-  | { step: 'error'; message: string };
+  /** `id`: the photo was saved all the same. */
+  | { step: 'error'; message: string; id?: string };
 
 /**
  * On a phone the camera opens at once. Once the photo is sent the user is done: reading goes on without the window, and
@@ -65,23 +67,24 @@ export function ReceiptScanModal({ onClose }: ReceiptScanModalProps) {
 
   useEffect(() => {
     if (!scanId) return;
+    const id = scanId;
     const startedAt = Date.now();
     let timer: ReturnType<typeof setTimeout>;
     let stopped = false;
     async function poll() {
       let scan: ReceiptScan | null = null;
       try {
-        scan = await apiFetch<ReceiptScan>(`${API}/${scanId}`, { silentToast: true });
+        scan = await apiFetch<ReceiptScan>(`${API}/${id}`, { silentToast: true });
       } catch {
         // A dropped connection is common on a phone; keep asking until the time is up.
       }
       if (stopped) return;
       if (scan?.status === ReceiptScanStatuses.Done) return setState({ step: 'done', scan });
       if (scan?.status === ReceiptScanStatuses.Failed) {
-        return setState({ step: 'error', message: 'The receipt could not be read. The photo is saved.' });
+        return setState({ step: 'error', id, message: 'The receipt could not be read. The photo is saved.' });
       }
       if (Date.now() - startedAt > GIVE_UP_MS) {
-        return setState({ step: 'error', message: 'Reading takes longer than usual. The photo is saved.' });
+        return setState({ step: 'error', id, message: 'Reading takes longer than usual. The photo is saved.' });
       }
       timer = setTimeout(poll, POLL_MS);
     }
@@ -132,7 +135,7 @@ export function ReceiptScanModal({ onClose }: ReceiptScanModalProps) {
     } catch (err) {
       const message = `This part was not added: ${photoErrorMessage(err)}`;
       if (closed.current) toast.error(message);
-      else setState({ step: 'error', message });
+      else setState({ step: 'error', message, id: current.id });
     }
   }
 
@@ -156,6 +159,7 @@ export function ReceiptScanModal({ onClose }: ReceiptScanModalProps) {
   const uploading = step === 'uploading';
   /** The receipt on screen, which can still get another part. */
   const current = state.step === 'reading' ? state : state.step === 'done' ? state.scan : null;
+  const savedId = state.step === 'error' ? state.id : current?.id;
   /** The photo is taken, so closing is the likely next step; the camera is the main button before that. */
   const taken = uploading || !!current || (state.step === 'pick' && !!state.sent);
 
@@ -247,6 +251,16 @@ export function ReceiptScanModal({ onClose }: ReceiptScanModalProps) {
             hint="For a receipt too long for one photo"
             onClick={() => partRef.current?.click()}
           />
+        )}
+        {savedId && (
+          <div className="flex justify-center">
+            <ReceiptDiscardButton
+              key={savedId}
+              id={savedId}
+              scan={state.step === 'done' ? state.scan : undefined}
+              onDiscarded={() => setState({ step: 'pick' })}
+            />
+          </div>
         )}
       </div>
 

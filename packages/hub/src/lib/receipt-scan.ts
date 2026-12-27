@@ -104,6 +104,12 @@ export function confirmReceipt(userId: string, id: string): Promise<ScanReply<Re
   return callReader(answer => receiptScanSchema.parse(toJson(answer)), userId, 'POST', `/scans/${id}/checked`);
 }
 
+/** Deletes a scan with its photos. Returns every id it had: the same photo sent twice is one receipt with two. */
+export function discardReceiptScan(userId: string, id: string): Promise<ScanReply<{ ids: string[] }>> {
+  const parse = (answer: Buffer) => z.object({ ids: z.array(z.uuid()) }).parse(toJson(answer));
+  return callReader(parse, userId, 'DELETE', `/scans/${id}`);
+}
+
 /** One page of the user's scans, newest first; `before` is the `scannedAt` of the last one already shown. */
 export function getRecentReceiptScans(userId: string, before?: string): Promise<ScanReply<RecentReceiptScans>> {
   const path = before ? `/scans?${new URLSearchParams({ before })}` : '/scans';
