@@ -52,6 +52,8 @@ describe('calories tool input limits', () => {
   });
 
   it('takes only real dates', () => {
+    expect(UpdateProfileSchema.safeParse({ birthDate: '1990-02-30' }).success).toBe(false);
+    expect(UpdateProfileSchema.safeParse({ birthDate: null, age: 36 }).success).toBe(true);
     expect(UpdateProfileSchema.safeParse({ goalStartDate: '2026-02-30', goalStartWeightKg: 90 }).success).toBe(false);
     expect(LogMeasurementSchema.safeParse({ type: 'weight', value: 80, date: '2026-13-01' }).success).toBe(false);
     expect(LogMeasurementSchema.safeParse({ type: 'weight', value: 80, date: '2026-11-20' }).success).toBe(true);

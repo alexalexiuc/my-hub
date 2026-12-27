@@ -262,7 +262,7 @@ async function seedCaloriesFixtures(userId: string): Promise<void> {
   // The goal baseline is stamped explicitly so the projection is anchored where the run actually
   // began, rather than being inferred from the oldest weigh-in on hand.
   await upsertCalorieProfile(userId, {
-    age: 36,
+    birthDate: '1990-05-14',
     sex: Sexes.Male,
     heightCm: 181,
     activityLevel: ActivityLevels.ModeratelyActive,

@@ -31,6 +31,7 @@ export interface ProfileSnapshot {
   }[];
 }
 
+/** The profile as Claude reads it. Only the age goes out, not the birth date it may come from. */
 export function rowToProfile(row: CalorieProfile): BodyProfile {
   return {
     updatedAt: row.updatedAt.toISOString(),

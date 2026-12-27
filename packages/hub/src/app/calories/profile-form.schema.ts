@@ -11,8 +11,9 @@ import {
   GymTimesValues,
   GYM_TIME_LABELS,
 } from '@my-hub/shared/constants';
-import { goalDirection } from '@my-hub/shared/utils';
+import { ageOn, birthDateError, goalDirection } from '@my-hub/shared/utils';
 import { pctToGrams } from './calories.utils';
+import { caloriesToday } from './caloriesToday';
 
 export type MacroMode = 'g' | '%';
 
@@ -57,6 +58,8 @@ export const GOAL_OPTIONS = [GoalTypes.WeightLoss, GoalTypes.Maintain, GoalTypes
  * weight was the clearest case — its explanation was far wider than the field could ever show.
  */
 export const FIELD_INFO = {
+  birthDate:
+    'Your age is worked out from it, so the calorie targets follow each birthday on their own. Claude sees only the age, not the date.',
   weight:
     "Saved as today's weigh-in rather than a profile field, so it feeds the weight history and trend. Every calorie target needs it — without a weigh-in the feature reports no goal set. Re-saving the form only writes a new entry when the number actually changed.",
   gymDayCalorieBonus: 'Extra calories allowed on the days marked above, on top of your normal target.',
@@ -73,7 +76,6 @@ export const FIELD_INFO = {
 } as const;
 
 const RANGED_FIELDS = [
-  ['age', CalorieInputLimits.ageMin, CalorieInputLimits.ageMax, 'Age'],
   ['heightCm', CalorieInputLimits.heightCmMin, CalorieInputLimits.heightCmMax, 'Height'],
   ['weightKg', CalorieInputLimits.weightKgMin, CalorieInputLimits.weightKgMax, 'Weight'],
   ['goalWeeklyRateKg', CalorieInputLimits.weeklyRateKgMin, CalorieInputLimits.weeklyRateKgMax, 'Rate'],
@@ -101,7 +103,7 @@ function visibleValues<T extends { goalType: string; goalWeeklyRateKg: string; g
 
 export const ProfileFormSchema = z
   .object({
-    age: z.string(),
+    birthDate: z.string(),
     sex: z.string(),
     heightCm: z.string(),
     /**
@@ -146,18 +148,24 @@ export const ProfileFormSchema = z
         ctx.addIssue({ code: 'custom', path: [field], message: `${label} must be between ${min} and ${max}` });
       }
     }
-    // The API takes whole years; 30.5 used to pass here and come back as a 400 toast.
-    if (v.age.trim() !== '' && !Number.isInteger(Number(v.age))) {
-      ctx.addIssue({ code: 'custom', path: ['age'], message: 'Age must be a whole number' });
-    }
+    const birthDateMessage = v.birthDate && birthDateError(v.birthDate, caloriesToday());
+    if (birthDateMessage) ctx.addIssue({ code: 'custom', path: ['birthDate'], message: birthDateMessage });
   });
 
 export type ProfileFormValues = z.infer<typeof ProfileFormSchema>;
 
+/** The line under the birth date: the age it gives, or the fixed age still in use without one. */
+export function birthDateHint(birthDate: string, profile: CalorieProfile | null, today: string): string | null {
+  if (birthDate) return birthDateError(birthDate, today) ? null : `${ageOn(birthDate, today)} years old`;
+  // With a saved birth date, profile.age is worked out from it: there is no fixed age to fall back to.
+  if (profile?.birthDate || !profile?.age) return null;
+  return `Using age ${profile.age} until you add it`;
+}
+
 /** The form's starting values: the saved profile, with the latest weigh-in as the weight. */
 export function buildFormValues(profile: CalorieProfile | null, weightKg: number | undefined): ProfileFormValues {
   return {
-    age: profile?.age?.toString() ?? '',
+    birthDate: profile?.birthDate ?? '',
     sex: profile?.sex ?? '',
     heightCm: profile?.heightCm?.toString() ?? '',
     weightKg: weightKg?.toString() ?? '',
@@ -188,7 +196,7 @@ export function formToProfileBody(formValues: ProfileFormValues, macroMode: Macr
   return {
     // Blank is null, not undefined: choosing "—" or emptying the field must clear the saved value,
     // which "leave it alone" brought straight back.
-    age: values.age ? Number(values.age) : null,
+    birthDate: values.birthDate || null,
     sex: values.sex || null,
     heightCm: values.heightCm ? Number(values.heightCm) : null,
     activityLevel: values.activityLevel || null,

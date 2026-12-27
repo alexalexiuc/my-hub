@@ -22,13 +22,13 @@ describe('ProfileFormSchema', () => {
       ...BLANK,
       goalType: 'weight_loss',
       goalWeeklyRateKg: '2.5',
-      age: '500',
+      birthDate: '1800-01-01',
       heightCm: '5000',
     });
     expect(result.success).toBe(false);
     const byField = Object.fromEntries(result.error!.issues.map(i => [i.path[0], i.message]));
     expect(byField.goalWeeklyRateKg).toBe('Rate must be between 0.1 and 2');
-    expect(byField.age).toMatch(/Age must be between/);
+    expect(byField.birthDate).toMatch(/age between 13 and 120/);
     expect(byField.heightCm).toMatch(/Height must be between/);
   });
 
@@ -37,12 +37,6 @@ describe('ProfileFormSchema', () => {
     const hidden = { goalWeeklyRateKg: '3', goalTargetWeightKg: '5' };
     expect(ProfileFormSchema.safeParse({ ...BLANK, goalType: 'maintain', ...hidden }).success).toBe(true);
     expect(ProfileFormSchema.safeParse({ ...BLANK, goalType: 'weight_gain', ...hidden }).success).toBe(false);
-  });
-
-  // The API takes whole years: 30.5 passed here and came back as a 400.
-  it('refuses a fractional age', () => {
-    const result = ProfileFormSchema.safeParse({ ...BLANK, age: '30.5' });
-    expect(result.error?.issues[0]?.message).toBe('Age must be a whole number');
   });
 });
 
@@ -74,7 +68,7 @@ describe('formToProfileBody', () => {
 
   it('sends null for cleared goals and basics so saving clears them', () => {
     expect(formToProfileBody(BLANK, 'g', null)).toMatchObject({
-      age: null,
+      birthDate: null,
       sex: null,
       heightCm: null,
       activityLevel: null,
