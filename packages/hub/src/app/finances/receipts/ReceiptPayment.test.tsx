@@ -59,9 +59,10 @@ describe('ReceiptPayment', () => {
 
   it('removes a wrong payment', async () => {
     const onChanged = vi.fn();
-    vi.mocked(apiFetch).mockResolvedValueOnce({ payment: null });
+    vi.mocked(apiFetch).mockResolvedValueOnce(options).mockResolvedValueOnce({ payment: null });
     render(<ReceiptPayment scan={{ ...scan, payment }} onChanged={onChanged} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    fireEvent.click(screen.getByRole('button', { name: /Con Gusto.*tap to change/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
     await vi.waitFor(() => expect(onChanged).toHaveBeenCalledWith({ ...scan, paymentAdded: false, waiting: false }));
   });
 

@@ -5,7 +5,6 @@ import { toast } from 'sonner';
 import { Button, Card, Modal } from '@/components';
 import { CameraOutlineIcon } from '@/components/icons';
 import { ReceiptScanStatuses } from '@my-hub/shared/constants';
-import { ReceiptPayment } from './ReceiptPayment';
 import { ReceiptPhotos, receiptPhotoUrls } from './ReceiptPhotos';
 import { ReceiptScanResult } from './ReceiptScanResult';
 import { ReceiptScanRow } from './ReceiptScanRow';
@@ -79,7 +78,7 @@ export function ReceiptHistory({ filter }: ReceiptHistoryProps) {
           <h2 className="text-xs font-semibold text-[var(--muted)]">{title}</h2>
           <Card className="divide-y divide-[var(--border)] py-0">
             {items.map(scan => (
-              <ReceiptScanRow key={scan.id} scan={scan} onOpen={setOpen} onOpenFailed={setOpen} picture />
+              <ReceiptScanRow key={scan.id} scan={scan} onOpen={setOpen} onOpenFailed={setOpen} />
             ))}
           </Card>
         </section>
@@ -92,14 +91,13 @@ export function ReceiptHistory({ filter }: ReceiptHistoryProps) {
       {open && (
         <Modal title="Receipt" onClose={() => setOpen(null)} className="md:max-w-[460px]">
           <div className="flex flex-col gap-4">
-            <ReceiptPhotos urls={receiptPhotoUrls(open)} />
             {open.status === ReceiptScanStatuses.Done ? (
-              <>
-                <ReceiptScanResult scan={open} onChanged={showChange} />
-                <ReceiptPayment key={open.id} scan={open} onChanged={showChange} />
-              </>
+              <ReceiptScanResult key={open.id} scan={open} onChanged={showChange} />
             ) : (
-              <div className="text-center text-[13px] text-[var(--red)]">This receipt could not be read.</div>
+              <>
+                <ReceiptPhotos urls={receiptPhotoUrls(open)} startOpen />
+                <div className="text-center text-[13px] text-[var(--red)]">This receipt could not be read.</div>
+              </>
             )}
             <input
               ref={retakeRef}

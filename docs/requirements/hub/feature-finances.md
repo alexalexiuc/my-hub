@@ -68,9 +68,14 @@ mostly through the Finances MCP; the Hub is for looking, correcting and planning
   out of this repo, and each photo costs a paid reading, so scanning is off for every user and turned on per user only in
   the database (`users.receipt_scan_enabled`). _Rejected:_ a setting in the Hub, because a user could turn it on.
   The page already knows it when it is first drawn, so the scan buttons never appear late.
-- **Scanning a receipt never makes the user wait.** On a phone the button opens the camera; once the photo is sent the
-  window can be closed. The reading is approved by default and stays in the recent list to look over, with doubtful ones
-  marked. _Rejected:_ asking for a confirmation on every scan, because it costs more effort than the rare mistake.
+- **Scanning a receipt never makes the user wait.** On a phone the button opens the camera; as soon as the photo is
+  saved, Done is the main button. Reading and matching go on without the window, and whoever stays sees the result in
+  it. The reading is approved by default and stays on the receipts page to look over, with doubtful ones marked.
+  _Rejected:_ asking for a confirmation on every scan, because it costs more effort than the rare mistake; offering Done
+  only with the result, because then people wait for it.
+- **The scan window looks like a camera app, and each action has its own shape:** a round shutter, small squares for the
+  gallery and past receipts, full-width rows for what can be done with a receipt. _Rejected:_ a set of equal buttons,
+  because nothing showed which one is next.
 - **Several photos chosen together are separate receipts.** A receipt too long for one photo gets its other parts added
   afterwards. _Rejected:_ asking what the photos are first, because most receipts fit in one photo.
 - **Scanned receipts have their own page, with the ones still being read on top.** It is in the menu only for users who

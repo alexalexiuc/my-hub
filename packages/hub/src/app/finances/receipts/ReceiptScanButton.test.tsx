@@ -75,7 +75,7 @@ describe('ReceiptScanButton', () => {
   it('waits for the reading, then shows the items and what to check', async () => {
     answer([{ id: ID, status: 'reading' }, DONE]);
     await scan();
-    expect(screen.getByRole('status').textContent).toContain('Reading the receipt');
+    expect(screen.getByRole('status').textContent).toContain('Saved');
     await tick(2000);
     expect(screen.queryByText('Linella')).toBeNull();
     await tick(2000);
@@ -91,7 +91,7 @@ describe('ReceiptScanButton', () => {
   it('lets the user leave while the receipt is read, and says it can be reviewed later', async () => {
     answer([{ id: ID, status: 'reading' }]);
     await scan();
-    fireEvent.click(screen.getByRole('button', { name: 'Review later' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(vi.mocked(toast.success).mock.calls[0]?.[0]).toContain('approved by default');
   });
@@ -111,18 +111,20 @@ describe('ReceiptScanButton', () => {
     expect(vi.mocked(toast.error).mock.calls[0]?.[0]).toContain('No connection');
   });
 
-  it('lists recent receipts and opens one', async () => {
-    const scannedAt = '2026-12-20T09:02:00.000Z';
-    const reading = { id: ID.replace(/^1/, '2'), status: 'reading', scannedAt };
-    answer([], [reading, { ...DONE, scannedAt }]);
+  it('keeps the camera as the main button until a photo is taken, then offers to close', async () => {
+    answer([{ id: ID, status: 'reading' }]);
     show();
     await tick();
     fireEvent.click(screen.getByRole('button', { name: 'Scan receipt' }));
+    expect(screen.getByRole('button', { name: 'Take photo' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
+    const photo = new File(['x'], 'r.jpg', { type: 'image/jpeg' });
+    fireEvent.change(screen.getByLabelText('Take a photo of the receipt'), { target: { files: [photo] } });
+    // Not before the photo has arrived: leaving the page could lose it.
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Done' }).disabled).toBe(true);
     await tick();
-    expect(screen.getByText('Reading…')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Linella/ }));
-    expect(screen.getByText('Lapte')).toBeTruthy();
-    expect(screen.getByAltText('Your receipt').getAttribute('src')).toBe(`/api/finances/receipts/${ID}/photo/1`);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Done' }).disabled).toBe(false);
+    expect(screen.getByRole('button', { name: 'Next receipt' })).toBeTruthy();
   });
 
   it('sends several chosen photos as separate receipts and says which were not sent', async () => {
@@ -165,6 +167,7 @@ describe('ReceiptScanButton', () => {
     await tick();
     expect(vi.mocked(apiFetch).mock.calls.some(([url]) => url === `/api/finances/receipts/${ID}/parts`)).toBe(true);
     await tick(2000);
+    fireEvent.click(screen.getByRole('button', { name: 'Show the photo' }));
     expect(screen.getByAltText('Your receipt, part 2').getAttribute('src')).toBe(
       `/api/finances/receipts/${ID}/photo/2`,
     );
