@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from '@/lib/utils';
 import { ReceiptScanStatuses } from '@my-hub/shared/constants';
 import { mergeScans } from './receipt-scan.utils';
-import { RECEIPT_SCANNED_EVENT } from './receiptScanEvents';
+import { RECEIPT_DISCARDED_EVENT, RECEIPT_SCANNED_EVENT } from './receiptScanEvents';
 import type { ReceiptQuery } from './receipt-filter.utils';
 import type { FinishedReceiptScan, ReceiptScan, RecentReceiptScan, RecentReceiptScans } from './receipt-scan.schema';
 
@@ -16,7 +16,10 @@ const NO_FILTER: ReceiptQuery = {};
  * Refreshes itself after a new scan and while one is still being read.
  */
 export function useReceiptScans(filter: ReceiptQuery = NO_FILTER) {
-  const [scans, setScans] = useState<RecentReceiptScan[] | null>(null);
+  const [loaded, setScans] = useState<RecentReceiptScan[] | null>(null);
+  // Kept apart from the list, so an answer that was already on its way can't bring one back.
+  const [discarded, setDiscarded] = useState<ReadonlySet<string>>(new Set());
+  const scans = useMemo(() => loaded?.filter(({ id }) => !discarded.has(id)) ?? null, [loaded, discarded]);
   const [more, setMore] = useState(false);
   const [failed, setFailed] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -68,6 +71,17 @@ export function useReceiptScans(filter: ReceiptQuery = NO_FILTER) {
     window.addEventListener(RECEIPT_SCANNED_EVENT, refresh);
     return () => window.removeEventListener(RECEIPT_SCANNED_EVENT, refresh);
   }, [refresh]);
+
+  useEffect(() => {
+    const drop = (event: Event) => {
+      const { detail: id } = event as CustomEvent<string>;
+      setDiscarded(old => new Set(old).add(id));
+      // The filtered pages after it move up by one.
+      if (next.current && shown.current?.some(scan => scan.id === id)) next.current -= 1;
+    };
+    window.addEventListener(RECEIPT_DISCARDED_EVENT, drop);
+    return () => window.removeEventListener(RECEIPT_DISCARDED_EVENT, drop);
+  }, []);
 
   const reading = scans?.some(scan => scan.status === ReceiptScanStatuses.Reading) ?? false;
   useEffect(() => {

@@ -86,6 +86,9 @@ mostly through the Finances MCP; the Hub is for looking, correcting and planning
 - **A doubtful receipt stays marked until the user says it is right.** Nothing depends on it: the payment is added
   either way and is not changed by the check.
 - **A bad photo can be retaken after opening the receipt,** also one that could not be read. The new photo takes the old one's place, and the receipt is read again.
+- **A scan can be discarded,** right after it is taken or later, also one that could not be read. It asks first and
+  then deletes the photo for good, together with a payment made from it; a payment that was already there only loses the
+  receipt's items. _Rejected:_ hiding it and keeping the photo, because people expect a discarded photo to be gone.
 - **On phones scanning is half of the bottom bar's add button,** for users who may scan; others keep the plain one.
 - **The same item at the same price is one line with a count,** on the receipt and on its payment, even when the till
   printed it several times. Weighed items stay apart.

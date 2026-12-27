@@ -6,6 +6,7 @@
  * - getReceiptPaymentOptions(userId, receiptId) — payments around its date, likeliest first, and the accounts a new payment can go to
  * - setReceiptPayment(userId, receiptId, transactionId | null) — the user's own choice; null removes the link for good
  * - addReceiptPayment(userId, receiptId, accountId) — adds a payment to the account the user chose, which is remembered
+ * - deleteReceipts(userId, receiptIds) — forgets discarded receipts; a payment made from one is deleted, another payment only loses its items
  * - deleteAllUserReceipts(userId) — bulk delete
  * An existing payment never gets another amount, category or payee here: a receipt only adds items to one that has
  * none. The exception is a payment labelled "check" (check-payments.ts).
@@ -553,6 +554,24 @@ export async function addReceiptPayment(
     .set(receipt.paidInCash ? { receiptCashAccountId: accountId } : { receiptCardAccountId: accountId })
     .where(and(eq(financeBudgetMembers.budgetId, receipt.budgetId), eq(financeBudgetMembers.userId, userId)));
   return getPayment(userId, receiptId);
+}
+
+/**
+ * Forgets receipts the user discarded. A payment made from one is deleted; another payment stays, without the items the
+ * receipt gave it.
+ */
+export async function deleteReceipts(userId: string, receiptIds: string[]): Promise<void> {
+  // In turn with syncReceipts, which may be storing one of them right now.
+  await syncInTurn(userId, async () => {
+    const own = and(eq(financeReceipts.userId, userId), inArray(financeReceipts.id, receiptIds));
+    const receipts = await db.select().from(financeReceipts).where(own);
+    for (const { id, budgetId, transactionId } of receipts) {
+      if (transactionId !== null && (await hasAccessToBudget(userId, budgetId))) {
+        await setReceiptPayment(userId, id, null);
+      }
+    }
+    await db.delete(financeReceipts).where(own);
+  });
 }
 
 /** Deletes the user's stored receipts. Payments and the items on them stay. */

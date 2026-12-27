@@ -136,6 +136,26 @@ describe('ReceiptHistory', () => {
     expect(screen.getByText('New photo')).toBeTruthy();
   });
 
+  it('discards a receipt after asking, and a late answer does not bring it back', async () => {
+    const paid = { ...done(2, 'Bad'), paymentAdded: true, payment: { id: 1, date: '2026-12-20', amount: 5, currency: 'MDL', name: 'Bad' } }; // prettier-ignore
+    pages({ scans: [paid, done(1, 'Linella')], more: false });
+    render(<ReceiptHistory />);
+    await tick();
+    fireEvent.click(screen.getByRole('button', { name: /Bad/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard scan' }));
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/payment made from it is deleted too/)).toBeTruthy();
+    pages({}, { scans: [paid, done(1, 'Linella')], more: false });
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    await tick();
+    expect(vi.mocked(apiFetch).mock.calls[1]).toEqual(['/api/finances/receipts/r2', { method: 'DELETE' }]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    window.dispatchEvent(new Event(RECEIPT_SCANNED_EVENT));
+    await tick();
+    expect(screen.queryByText('Bad')).toBeNull();
+    expect(screen.getByText('Linella')).toBeTruthy();
+  });
+
   it('marks a doubtful receipt as checked', async () => {
     pages({ scans: [{ ...done(1, 'Linella'), needsReview: true, reasons: ['odd'] }], more: false }, done(1, 'Linella'));
     render(<ReceiptHistory />);

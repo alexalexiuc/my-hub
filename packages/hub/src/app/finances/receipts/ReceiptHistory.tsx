@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { Button, Card, Modal } from '@/components';
 import { CameraOutlineIcon } from '@/components/icons';
 import { ReceiptScanStatuses } from '@my-hub/shared/constants';
+import { ReceiptDiscardButton } from './ReceiptDiscardButton';
 import { ReceiptPhotos, receiptPhotoUrls } from './ReceiptPhotos';
 import { ReceiptScanResult } from './ReceiptScanResult';
 import { ReceiptScanRow } from './ReceiptScanRow';
@@ -108,14 +109,17 @@ export function ReceiptHistory({ filter }: ReceiptHistoryProps) {
               className="hidden"
               onChange={handleRetake}
             />
-            <Button
-              variant="neutral"
-              onClick={() => retakeRef.current?.click()}
-              className="flex items-center gap-1.5 self-center"
-            >
-              <CameraOutlineIcon />
-              Retake photo
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button
+                variant="neutral"
+                onClick={() => retakeRef.current?.click()}
+                className="flex items-center gap-1.5"
+              >
+                <CameraOutlineIcon />
+                Retake photo
+              </Button>
+              <ReceiptDiscardButton id={open.id} scan={open} onDiscarded={() => setOpen(null)} />
+            </div>
           </div>
         </Modal>
       )}
