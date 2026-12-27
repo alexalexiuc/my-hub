@@ -10,9 +10,17 @@ vi.mock('@/lib/utils', async () => {
 
 const MONDAY = '2026-11-23';
 
-function renderModal() {
+function renderModal(gymDays?: number[]) {
   const onClose = vi.fn();
-  render(<CreateMenuModal onClose={onClose} onCreated={vi.fn()} today={MONDAY} defaultWeekStart={MONDAY} />);
+  render(
+    <CreateMenuModal
+      onClose={onClose}
+      onCreated={vi.fn()}
+      today={MONDAY}
+      defaultWeekStart={MONDAY}
+      gymDays={gymDays}
+    />,
+  );
   return { onClose };
 }
 
@@ -76,16 +84,7 @@ describe('CreateMenuModal', () => {
         .getAllByRole('button')
         .filter(b => within(b).queryByTitle('Gym day'))
         .map(b => b.textContent?.slice(0, 3));
-    const open = () =>
-      render(
-        <CreateMenuModal
-          onClose={vi.fn()}
-          onCreated={vi.fn()}
-          today={MONDAY}
-          defaultWeekStart={MONDAY}
-          gymDays={[3]}
-        />,
-      );
+    const open = () => renderModal([3]);
 
     vi.mocked(apiFetch).mockResolvedValueOnce({ days: Array.from({ length: 7 }, (_, d) => ({ isGymDay: d === 1 })) });
     open();
@@ -102,6 +101,19 @@ describe('CreateMenuModal', () => {
       await Promise.resolve();
     });
     expect(gymTabs()).toEqual(['Thu']);
+  });
+
+  // In the accent colour the mark disappeared on the selected day, whose background is the accent.
+  it('keeps the gym mark readable on the selected day', () => {
+    renderModal([0, 2]);
+    const markClass = (day: RegExp) =>
+      within(screen.getByRole('button', { name: day }))
+        .getByTitle('Gym day')
+        .closest('svg')!
+        .getAttribute('class');
+    // Takes the tab's own text colour.
+    expect(markClass(/^Mon/)).not.toContain('text-[var(--accent)]');
+    expect(markClass(/^Wed/)).toContain('text-[var(--accent)]');
   });
 
   // Two rows with the same error shared a React key, and the message didn't say which row it was.
