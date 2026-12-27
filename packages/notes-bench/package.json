@@ -18,15 +18,15 @@
     "bench:compare": "tsx src/cli.ts compare"
   },
   "dependencies": {
-    "@modelcontextprotocol/client": "^2.4.0",
+    "@modelcontextprotocol/client": "^2.6.0",
     "@my-hub/embeddings": "workspace:*",
     "@my-hub/notes": "workspace:*",
     "@my-hub/shared": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
-    "tsx": "^4.23.15",
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
     "typescript": "~6.0.3",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   }
 }

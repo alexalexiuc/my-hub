@@ -21,32 +21,32 @@
     "list-tools": "tsx scripts/list-tools.ts"
   },
   "dependencies": {
-    "@fastify/cors": "^11.3.0",
-    "@fastify/formbody": "^9.0.0",
-    "@modelcontextprotocol/node": "^2.1.2",
-    "@modelcontextprotocol/server": "^2.3.1",
+    "@fastify/cors": "^11.4.3",
+    "@fastify/formbody": "^9.0.2",
+    "@modelcontextprotocol/node": "^2.1.3",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@my-hub/notes": "workspace:*",
     "@my-hub/shared": "workspace:*",
-    "close-with-grace": "^2.0.0",
+    "close-with-grace": "^2.5.0",
     "dotenv-mono": "^1.5.1",
-    "fastify": "^5.12.5",
+    "fastify": "^5.12.10",
     "fastify-mcp-server": "^1.1.0",
-    "fastify-plugin": "^6.0.0",
+    "fastify-plugin": "^6.0.1",
     "fuse.js": "^7.5.0",
-    "jose": "^6.2.12",
-    "pino-pretty": "^13.0.0",
+    "jose": "^6.3.1",
+    "pino-pretty": "^13.2.0",
     "promise-cachex": "^2.0.0",
-    "zod": "^4.6.5"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "^2.4.0",
-    "@types/node": "^26.6.6",
-    "@vitest/coverage-v8": "^5.1.0",
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
     "nodemon": "^3.1.14",
     "tsup": "^9.0.0",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "~6.0.3",
-    "vite": "^8.3.8",
-    "vitest": "^5.1.0"
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   }
 }

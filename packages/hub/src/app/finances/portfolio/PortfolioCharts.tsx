@@ -403,8 +403,8 @@ function BuyPricePanel({
                 fillOpacity={0.55}
                 stroke={color}
                 isAnimationActive={false}
-                shape={(props: BuyDotProps) => (
-                  <BuyDot {...props} ring={props.payload ? dipRing(props.payload.date) : null} />
+                shape={(props: Omit<BuyDotProps, 'fill'>) => (
+                  <BuyDot {...props} fill={color} ring={props.payload ? dipRing(props.payload.date) : null} />
                 )}
               />
             </ScatterChart>
