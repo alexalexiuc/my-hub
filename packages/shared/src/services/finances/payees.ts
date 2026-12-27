@@ -1,7 +1,7 @@
 /**
  * Finance payee CRUD + usage stats
  * - findPayeeByNameOrAlias(userId, budgetId, name) — resolves a payee by canonical name or aliases
- * - getUsualCategory(budgetId, payeeId) — the category most of the payee's latest expenses have, and whether that is clear
+ * - getUsualCategory(budgetId, payeeId, type?) — the category most of the payee's latest expenses (or income) have, and whether that is clear
  * - upsertPayee(userId, budgetId, name) — insert-or-return, case-insensitive via normalizedName/aliases matching
  * - resolvePayeeIdByNameOrAlias(userId, budgetId, name) — resolves payee id or undefined
  * - updatePayee(userId, budgetId, payeeId, patch) — updates payee name/aliases/description; throws a clear error (not a DB constraint violation) when the new name collides with another payee in the budget
@@ -19,7 +19,7 @@ import { hasAccessToBudget } from './budgets';
 import { notRefundSql, spendingAmountSql } from './refunds';
 import type { FinancePayee } from '../../types';
 import { omitNullish } from '../../utils';
-import { TransactionTypes, type CategoryIcon } from '../../constants/finances';
+import { TransactionTypes, type CategoryIcon, type TransactionType } from '../../constants/finances';
 
 export interface Payee {
   id: number;
@@ -86,6 +86,7 @@ const SURE_SHARE = 0.6;
 export async function getUsualCategory(
   budgetId: number,
   payeeId: number,
+  type: TransactionType = TransactionTypes.Expense,
 ): Promise<{ categoryId: number | null; sure: boolean }> {
   const history = await db
     .select({ categoryId: financeTransactions.categoryId })
@@ -94,7 +95,7 @@ export async function getUsualCategory(
       and(
         eq(financeTransactions.budgetId, budgetId),
         eq(financeTransactions.payeeId, payeeId),
-        eq(financeTransactions.type, TransactionTypes.Expense),
+        eq(financeTransactions.type, type),
       ),
     )
     .orderBy(desc(financeTransactions.date), desc(financeTransactions.id))

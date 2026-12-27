@@ -103,7 +103,9 @@ mostly through the Finances MCP; the Hub is for looking, correcting and planning
   entry usually comes within minutes and names the right card.
 - **Bank messages are added without AI.** The payee is found by name or alias and the category is its usual one. An
   unknown spelling gets its own payee, no category and the label `check`; merging that payee into the right one teaches
-  the spelling. _Rejected:_ Claude deciding per payment, which was slower and sometimes picked the wrong shop.
+  the spelling. Collected cashback paid into the account is income from the payee "Cashback"; the cashback a purchase
+  message mentions is only noted on that purchase. _Rejected:_ Claude deciding per payment, which was slower and
+  sometimes picked the wrong shop.
 - **A receipt settles a payment labelled `check`.** Its items show what was bought, which the bank's message does not. A
   model picks from the existing categories and payees only, once per receipt; what stays unclear keeps the label. When
   Claude adds the items in a chat, it is asked to do the same.
