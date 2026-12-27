@@ -21,13 +21,23 @@ export const getProfileTool: ToolHandler = async (_input, context) => {
 };
 
 export const UpdateProfileSchema = z.object({
+  birthDate: yyyyMmDdSchema
+    .optional()
+    .nullable()
+    .describe(
+      'Birth date as YYYY-MM-DD, preferred over age: the age then stays right by itself. Only pass a date the user ' +
+        'gave, never one guessed from an age. It is not read back; the profile returns the age. Pass null to clear.',
+    ),
   age: z
     .number()
     .int()
     .min(CalorieInputLimits.ageMin)
     .max(CalorieInputLimits.ageMax)
     .optional()
-    .describe('Age in years'),
+    .describe(
+      'Age in years, for a user who would rather not give a birth date. It does not go up by itself. ' +
+        'While a birth date is saved, any age but the one it gives is refused.',
+    ),
   sex: z.enum(Sexes).optional().describe('Biological sex for BMR calculation: "male" | "female"'),
   heightCm: z
     .number()
@@ -162,6 +172,7 @@ export const updateProfileTool: ToolHandler<typeof UpdateProfileSchema.shape> = 
   }
 
   const updates: Record<string, unknown> = omitUndefined({
+    birthDate: input.birthDate,
     age: input.age,
     sex: input.sex,
     heightCm: input.heightCm,

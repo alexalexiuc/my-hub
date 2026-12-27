@@ -30,6 +30,7 @@ const paymentSchema = z.discriminatedUnion('kind', [
     cashback: z.string().max(40).optional(),
   }),
   z.object({ ...message, kind: z.literal('transfer_to_card'), fromAccount: accountNumber, toCard: accountNumber }),
+  z.object({ ...message, kind: z.literal('cashback_payout'), account: accountNumber }),
 ]);
 
 /** Adds payments parsed from bank messages. Sending the same `id` again changes nothing. */

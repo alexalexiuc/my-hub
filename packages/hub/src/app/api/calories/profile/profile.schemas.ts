@@ -6,7 +6,7 @@ import {
   GymTimesValues,
   SexesValues,
 } from '@my-hub/shared/constants';
-import { pastOrTodayDateSchema } from '@/lib/schemas/common';
+import { isoDateSchema, pastOrTodayDateSchema } from '@/lib/schemas/common';
 
 const macroGoal = (label: string) =>
   z
@@ -27,6 +27,8 @@ export const MacroGoalsSchema = z.object({
 export const ProfileUpdateSchema = z
   .object({
     // null clears the field (the form's blank option); omitted leaves it alone.
+    // Range-checked by the service. A profile has this or `age`, never both.
+    birthDate: isoDateSchema.nullable().optional(),
     age: z.number().int().min(L.ageMin).max(L.ageMax).nullable().optional(),
     sex: z
       .enum(SexesValues as [string, ...string[]])

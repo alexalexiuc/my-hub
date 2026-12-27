@@ -28,7 +28,8 @@ export const calorieProfiles = pgTable('calorie_profiles', {
     .references(() => users.id),
   // Demographic & goal info for BMR/TDEE calculation (Mifflin-St Jeor)
   // Height is stored here (stable); weight and other changing measurements are in body_measurements table
-  age: integer('age'),
+  birthDate: date('birth_date'), // YYYY-MM-DD; the age is worked out from it
+  age: integer('age'), // only for a profile without a birth date; null once it has one
   sex: text('sex').$type<Sex>(), // 'male' | 'female'
   heightCm: real('height_cm'), // cm — stable, stored directly on profile
   activityLevel: text('activity_level').$type<ActivityLevel>(), // 'sedentary' | 'lightly_active' | ...

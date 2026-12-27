@@ -2,7 +2,7 @@
  * Calorie profile service.
  *
  * Exports:
- *   getCalorieProfile              — fetch a user's calorie profile
+ *   getCalorieProfile              — fetch a user's calorie profile, its age as of today
  *   upsertCalorieProfile           — create or update a calorie profile
  *   deleteCalorieProfile           — delete a calorie profile
  *   deleteAllUserCalorieProfiles   — bulk delete all profiles for a user
@@ -12,7 +12,8 @@ import { db } from '../../db/client';
 import { calorieProfiles } from '../../db/schema/calories';
 import type { CalorieProfile } from '../../types';
 import { GoalTypes } from '../../constants/calories';
-import { currentDateString } from '../../utils/dates';
+import { ageOn, birthDateError, profileAge } from '../../utils/calories';
+import { currentDateString, latestPossibleTodayStr } from '../../utils/dates';
 import { UserInputError } from '../../utils/errors';
 import { omitUndefined } from '../../utils/objects';
 import { findUserById } from '../users/users';
@@ -24,10 +25,26 @@ export class CalorieProfileError extends UserInputError {}
 // Excludes body measurement fields — those live in body_measurements table
 export type ProfileUpdates = Partial<Omit<typeof calorieProfiles.$inferInsert, 'id' | 'userId' | 'createdAt'>>;
 
+/** The user's own today: the server's date is a day off around midnight for anyone not on its timezone. */
+async function userToday(userId: string): Promise<string> {
+  return currentDateString((await findUserById(userId))?.timezone);
+}
+
+/**
+ * The row with `age` as it is on the user's own today, the day its range is worked out for: by any other
+ * date the profile and that range disagree around a birthday. A fixed age needs no timezone lookup.
+ */
+async function withCurrentAge(row: CalorieProfile): Promise<CalorieProfile> {
+  if (!row.birthDate) return row;
+  return { ...row, age: profileAge(row, await userToday(row.userId)) };
+}
+
+/** The user's calorie profile. `age` is worked out from the birth date when there is one. */
 export async function getCalorieProfile(userId: string): Promise<CalorieProfile | undefined> {
-  return db.query.calorieProfiles.findFirst({
+  const row = await db.query.calorieProfiles.findFirst({
     where: eq(calorieProfiles.userId, userId),
   });
+  return row && withCurrentAge(row);
 }
 
 export async function deleteCalorieProfile(userId: string): Promise<boolean> {
@@ -82,11 +99,31 @@ async function goalBaselinePatch(
   const weightKg = await queryLatestWeightKg(userId);
   if (weightKg === null) return {};
 
-  // The user's own today, like every reader of the baseline: the server's date is a day off
-  // around midnight for anyone not on its timezone.
-  return { goalStartDate: currentDateString((await findUserById(userId))?.timezone), goalStartWeightKg: weightKg };
+  // The user's own today, like every reader of the baseline.
+  return { goalStartDate: await userToday(userId), goalStartWeightKg: weightKg };
 }
 
+/**
+ * A profile has a birth date or a fixed age, never both: saving a birth date drops the age, and a different
+ * age is refused while there is a birth date, since it would be ignored without a word. The age the birth
+ * date gives is let through and dropped: Claude reads it and sends it back along with other changes.
+ */
+async function birthDatePatch(
+  userId: string,
+  updates: ProfileUpdates,
+  existing: CalorieProfile | undefined,
+): Promise<ProfileUpdates> {
+  const birthDate = updates.birthDate !== undefined ? updates.birthDate : existing?.birthDate;
+  if (!birthDate) return {};
+  const error = updates.birthDate && birthDateError(updates.birthDate, latestPossibleTodayStr());
+  if (error) throw new CalorieProfileError(error);
+  if (updates.age != null && updates.age !== ageOn(birthDate, await userToday(userId))) {
+    throw new CalorieProfileError('The age is worked out from the birth date, so change the birth date instead');
+  }
+  return { age: null };
+}
+
+/** Creates or updates the profile; returns it with `age` as `getCalorieProfile` does. */
 export async function upsertCalorieProfile(userId: string, updates: ProfileUpdates): Promise<CalorieProfile> {
   const existing = await db.query.calorieProfiles.findFirst({
     where: eq(calorieProfiles.userId, userId),
@@ -102,6 +139,8 @@ export async function upsertCalorieProfile(userId: string, updates: ProfileUpdat
     }
   }
 
+  const agePatch = await birthDatePatch(userId, updates, existing);
+
   // Past days keep the range they had before this change.
   await freezeDayTargets(userId);
 
@@ -109,6 +148,7 @@ export async function upsertCalorieProfile(userId: string, updates: ProfileUpdat
   const gymDays = updates.gymDays ? [...new Set(updates.gymDays)].sort((a, b) => a - b) : updates.gymDays;
   const patch = omitUndefined({
     ...updates,
+    ...agePatch,
     gymDays,
     ...(await goalBaselinePatch(userId, updates, existing)),
     updatedAt: new Date(),
@@ -117,7 +157,7 @@ export async function upsertCalorieProfile(userId: string, updates: ProfileUpdat
   if (existing) {
     const [row] = await db.update(calorieProfiles).set(patch).where(eq(calorieProfiles.userId, userId)).returning();
     if (!row) throw new Error('Update did not return a row');
-    return row;
+    return withCurrentAge(row);
   }
 
   const [row] = await db
@@ -125,5 +165,5 @@ export async function upsertCalorieProfile(userId: string, updates: ProfileUpdat
     .values({ userId, ...patch })
     .returning();
   if (!row) throw new Error('Insert did not return a row');
-  return row;
+  return withCurrentAge(row);
 }

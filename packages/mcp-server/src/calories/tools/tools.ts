@@ -117,7 +117,7 @@ const caloriesTools = [
   defineTool({
     name: 'calories_update_profile',
     description:
-      'Save or update health profile (age, sex, height, activity level, goal) and daily targets (calorie bounds, macro targets). ' +
+      'Save or update health profile (birth date or age, sex, height, activity level, goal) and daily targets (calorie bounds, macro targets). ' +
       'Computes BMR and TDEE via the Mifflin-St Jeor equation. ' +
       'IMPORTANT: Always ask the user what their goal is (weight_loss, weight_gain, or maintain) before calling this tool. ' +
       'For weight_loss or weight_gain, also ask for the weekly rate in kg. ' +

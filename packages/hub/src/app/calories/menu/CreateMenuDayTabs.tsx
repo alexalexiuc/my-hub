@@ -3,6 +3,7 @@
 import { DAY_LABELS_SHORT, DaysOfWeekValues } from '@my-hub/shared/constants';
 import type { DayOfWeek } from '@my-hub/shared/constants';
 import { DumbbellIcon } from '@/components/icons';
+import { cn } from '@/lib/utils';
 
 export interface CreateMenuDayTabsProps {
   activeDay: DayOfWeek;
@@ -44,11 +45,16 @@ export function CreateMenuDayTabs({
               }`}
             >
               {DAY_LABELS_SHORT[d]}
-              {isGymDay && <DumbbellIcon className="inline-block ml-0.5 size-3 text-[var(--accent)]" title="Gym day" />}
+              {isGymDay && (
+                <DumbbellIcon
+                  className={cn('inline-block ml-0.5 size-3', !isActive && 'text-[var(--accent)]')}
+                  title="Gym day"
+                />
+              )}
               {count > 0 && (
                 <span
                   className={`ml-1 rounded-full px-1 text-[10px] font-semibold ${
-                    isActive ? 'bg-white/20 text-white' : 'bg-[var(--accent)]/20 text-[var(--accent)]'
+                    isActive ? 'bg-[var(--on-accent)]/20' : 'bg-[var(--accent)]/20 text-[var(--accent)]'
                   }`}
                 >
                   {count}

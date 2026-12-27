@@ -26,6 +26,8 @@ import {
   isIsoDateStr,
   weekStartStr,
   formatDayHeadingLong,
+  formatDateRangeStr,
+  formatWeekRangeStr,
   latestPossibleTodayStr,
   earliestPossibleTodayStr,
   latestTodayFor,
@@ -511,6 +513,27 @@ describe('weekStartStr', () => {
     expect(weekStartStr('2026-10-25')).toBe('2026-10-19'); // Sunday
     expect(weekStartStr('2026-10-19')).toBe('2026-10-19');
     expect(weekStartStr('2026-11-01')).toBe('2026-10-26'); // across a month boundary
+  });
+});
+
+describe('formatDateRangeStr', () => {
+  it('names the year once within a year, and both across years', () => {
+    expect(formatDateRangeStr('2026-01-05', '2026-03-31')).toBe('Jan 5 – Mar 31');
+    expect(formatDateRangeStr('2026-01-05', '2026-03-31', true)).toBe('Jan 5 – Mar 31, 2026');
+    expect(formatDateRangeStr('2025-01-01', '2026-12-31', true)).toBe('Jan 1, 2025 – Dec 31, 2026');
+  });
+});
+
+describe('formatWeekRangeStr', () => {
+  it('formats the week, with the year when asked', () => {
+    expect(formatWeekRangeStr('2026-06-01')).toBe('Jun 1 – Jun 7');
+    expect(formatWeekRangeStr('2026-06-01', true)).toBe('Jun 1 – Jun 7, 2026');
+  });
+
+  // Read "Dec 28 – Jan 3, 2026": the January days are in 2027.
+  it('names both years for a week across New Year', () => {
+    expect(formatWeekRangeStr('2026-12-28', true)).toBe('Dec 28, 2026 – Jan 3, 2027');
+    expect(formatWeekRangeStr('2026-12-28')).toBe('Dec 28 – Jan 3');
   });
 });
 

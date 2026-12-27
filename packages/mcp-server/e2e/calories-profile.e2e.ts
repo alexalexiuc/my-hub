@@ -99,6 +99,21 @@ describe('calories — profile update', () => {
     expect(data.calculated.goalCalories === null || typeof data.calculated.goalCalories === 'number').toBe(true);
   });
 
+  it('works the age out from a birth date, and returns only the age', async () => {
+    const update = async (args: Record<string, unknown>) =>
+      parseToolResult<UpdateProfileResult>(await client.callTool({ name: 'calories_update_profile', arguments: args }));
+    try {
+      const { profile } = await update({ birthDate: `${new Date().getUTCFullYear() - 45}-01-01` });
+      expect(profile.age).toBe(45);
+      expect(profile).not.toHaveProperty('birthDate');
+      // Sent back as read, next to another change.
+      expect((await update({ age: 45, heightCm: 179 })).profile.heightCm).toBe(179);
+    } finally {
+      // The other tests set an age, which is refused while there is a birth date.
+      await update({ birthDate: null, age: 30 });
+    }
+  });
+
   it('TDEE is computed (non-null) when age, sex, height, weight, and activity are set', async () => {
     const result = await client.callTool({
       name: 'calories_update_profile',

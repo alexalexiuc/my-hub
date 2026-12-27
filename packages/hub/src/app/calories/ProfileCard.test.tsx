@@ -55,6 +55,54 @@ function renderEditing() {
 describe('ProfileCard', () => {
   beforeEach(() => vi.clearAllMocks());
 
+  // A profile from before birth dates has only the age: it stays in use, and saving must not wipe it.
+  it('shows the stored age until a birth date is added, then the age it gives', async () => {
+    renderEditing();
+    expect(screen.getByText('Using age 36 until you add it')).toBeTruthy();
+
+    const birthDate = `${new Date().getFullYear() - 40}-01-01`;
+    fireEvent.change(screen.getByLabelText(/birth date/i, INPUT), { target: { value: birthDate } });
+    expect(screen.getByText('40 years old')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalled());
+    const body = vi.mocked(apiFetch).mock.calls[0]![1]!.body as Record<string, unknown>;
+    expect(body.birthDate).toBe(birthDate);
+    expect(body).not.toHaveProperty('age');
+  });
+
+  // A date input reports '' while a part is missing, which used to be saved as "clear the birth date".
+  it('refuses a half-typed birth date instead of clearing the saved one', async () => {
+    const profile = { ...PROFILE, birthDate: '1990-05-14' } as CalorieProfile;
+    render(<ProfileCard profile={profile} latestMeasurements={MEASUREMENTS} onUpdated={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /edit/i }));
+
+    const input = screen.getByLabelText(/birth date/i, INPUT);
+    fireEvent.change(input, { target: { value: '' } });
+    Object.defineProperty(input, 'validity', { configurable: true, value: { badInput: true } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Enter a full, real date')).toBeTruthy();
+    expect(apiFetch).not.toHaveBeenCalled();
+    // On a phone the field is far above Save.
+    expect(document.activeElement).toBe(input);
+
+    // Emptied on purpose, it is cleared.
+    Object.defineProperty(input, 'validity', { configurable: true, value: { badInput: false } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalled());
+    expect(vi.mocked(apiFetch).mock.calls[0]![1]!.body).toMatchObject({ birthDate: null });
+  });
+
+  it("doesn't clear a birth date saved elsewhere while the form was open", async () => {
+    renderEditing();
+    fireEvent.change(screen.getByLabelText(/height/i, INPUT), { target: { value: '180' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalled());
+    const { body } = vi.mocked(apiFetch).mock.calls[0]![1]!;
+    expect(body).toMatchObject({ heightCm: 180 });
+    expect(body).not.toHaveProperty('birthDate');
+  });
+
   /**
    * A number input whose stored value fails native constraint validation blocks form submission in
    * the browser *before* React's onSubmit runs — no error, no request, no clue. `step="0.1"` on the

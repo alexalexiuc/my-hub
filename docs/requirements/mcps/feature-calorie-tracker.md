@@ -16,7 +16,7 @@ shopping list around training days. The Hub answers "how much is left today?" an
 
 ## What it is
 
-- **Profile and targets:** sex, age, activity, height and weight, a goal (lose / maintain / gain at a weekly
+- **Profile and targets:** sex, birth date (or age), activity, height and weight, a goal (lose / maintain / gain at a weekly
   rate, optionally a goal weight), gym days with a calorie bonus, and a training time band. From these, each
   day gets a calorie range (floor to ceiling).
 - **Logging** meals (Claude or the Hub, with "log again" and favourites) and body measurements.
@@ -38,6 +38,9 @@ shopping list around training days. The Hub answers "how much is left today?" an
 
 - **Weight lives in measurements, not the profile;** targets use the latest weigh-in. The profile form still
   shows and edits weight, because every target depends on it.
+- **The birth date is stored, the age worked out from it.** A typed age stays wrong until someone remembers to
+  change it. A plain age is still accepted from Claude and kept on older profiles, because a birth date can't be
+  worked out from it. Claude reads only the age: the date is not needed for any answer.
 - **Cumulative goal progress from a stored baseline.** _Rejected:_ re-anchoring each week, which silently
   forgave misses: a week ending 1 kg over became next week's start, and a month of misses still read "on
   track". The baseline moves only when the goal changes or the user taps "Restart from today".
@@ -99,6 +102,7 @@ shopping list around training days. The Hub answers "how much is left today?" an
 | R-18 | A period's target and room left skip past days with nothing logged; today and later dates always count. The average is over logged days only, and how many were logged is reported.                                                                                                                            | Two forgotten days read as 5,600 kcal of room; leaving today out made the room go up at breakfast.                                       |
 | R-19 | Without a date Claude reads the newest meals first, by day and then time eaten; within a date, morning to evening.                                                                                                                                                                                             | Asking for "the last meals" returned the oldest ones; a dinner added later to a past day must not read as the newest.                    |
 | R-20 | Measured TDEE: 28 finished days, at least 8 weigh-in days spanning 14 days, intake averaged from the first weigh-in to the last, at least 80% of those days logged; a suggestion moves the target at most 100 kcal a week, counting what it already moved.                                                     | Three weigh-ins and estimated meals can be off by hundreds of kcal.                                                                      |
+| R-21 | A profile has a birth date or a fixed age, never both: saving a birth date drops the age, and any age but the one it gives is refused while there is a birth date. Each day's range uses the age on that day.                                                                                                  | A stored age next to a birth date would be ignored without a word; a birthday must not re-judge the days before it (R-03).               |
 
 ## Scenarios
 

@@ -185,6 +185,18 @@ describe('ReceiptScanButton', () => {
     vi.unstubAllGlobals();
   });
 
+  it.each(['reading', 'done', 'failed'])('discards a scan that is %s and is ready for the next photo', async status => {
+    answer([status === 'done' ? DONE : { id: ID, status, photos: 1 }]);
+    await scan();
+    await tick(2000);
+    fireEvent.click(screen.getByRole('button', { name: 'Discard scan' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    await tick();
+    expect(apiFetch).toHaveBeenCalledWith(`/api/finances/receipts/${ID}`, { method: 'DELETE' });
+    expect(screen.getByRole('button', { name: 'Take photo' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Discard scan' })).toBeNull();
+  });
+
   it('says when the receipt could not be read', async () => {
     answer([{ id: ID, status: 'failed' }]);
     await scan();

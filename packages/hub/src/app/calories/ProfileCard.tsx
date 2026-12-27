@@ -1,16 +1,18 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { CalorieProfile } from '@my-hub/shared/types';
 import { apiFetch } from '@/lib/utils';
 import type { MeasurementWithType } from '@my-hub/shared/services';
-import { dateToString, latestWeightKg } from '@my-hub/shared/utils';
+import { dateToString, latestWeightKg, omitUndefined } from '@my-hub/shared/utils';
 import { MeasurementTypes, Sexes } from '@my-hub/shared/constants';
 import { Card, Field, Button, Input, Select, Textarea } from '@/components';
 import { pctToGrams, gramsToPct, computeMacroSummary } from './calories.utils';
+import { useCaloriesToday } from './caloriesToday';
 import {
+  birthDateHint,
   ACTIVITY_DESCRIPTIONS,
   ACTIVITY_OPTIONS,
   FIELD_INFO,
@@ -55,12 +57,17 @@ export function ProfileCard({ profile, latestMeasurements, onUpdated }: Props) {
     defaultValues: buildFormValues(profile, currentWeight),
   });
 
+  const birthDate = watch('birthDate');
+  const birthDateField = register('birthDate');
+  const birthDateInput = useRef<HTMLInputElement | null>(null);
   const goalType = watch('goalType');
   const activityLevel = watch('activityLevel');
   const goalMaxCalories = watch('goalMaxCalories');
   const goalProtein = watch('goalProtein');
   const goalCarbs = watch('goalCarbs');
   const goalFat = watch('goalFat');
+
+  const ageHint = birthDateHint(birthDate, profile, useCaloriesToday());
 
   const showRate = goalTypeHasRate(goalType);
   const maxCalNum = goalMaxCalories ? Math.round(Number(goalMaxCalories)) : null;
@@ -79,6 +86,11 @@ export function ProfileCard({ profile, latestMeasurements, onUpdated }: Props) {
   }
 
   async function save(values: ProfileFormValues) {
+    // A half-typed or impossible date reads as blank, which would clear the saved one.
+    if (birthDateInput.current?.validity.badInput) {
+      setError('birthDate', { message: 'Enter a full, real date' }, { shouldFocus: true });
+      return;
+    }
     const body = formToProfileBody(values, macroMode, maxCalNum);
     const macroErrors = macroGoalErrors(body);
     if (macroErrors.length > 0) {
@@ -111,8 +123,11 @@ export function ProfileCard({ profile, latestMeasurements, onUpdated }: Props) {
       resetField('weightKg', { defaultValue: values.weightKg });
     }
 
+    // The birth date only when it was changed here: one saved through Claude while the form was open
+    // must not be cleared by the blank the form still holds.
+    const update = omitUndefined({ ...body, birthDate: dirtyFields.birthDate ? body.birthDate : undefined });
     try {
-      await apiFetch('/api/calories/profile', { method: 'PUT', body });
+      await apiFetch('/api/calories/profile', { method: 'PUT', body: update });
     } catch {
       // apiFetch has shown the error. The weigh-in is stored even so: show it, or reopening Edit
       // offers the old weight again.
@@ -162,9 +177,17 @@ export function ProfileCard({ profile, latestMeasurements, onUpdated }: Props) {
         {/* noValidate: ranges are checked by ProfileFormSchema, with a message under the field. */}
         <form noValidate onSubmit={handleSubmit(save)} className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Age">
-              <Input type="number" {...register('age')} />
-              <FieldErrorText message={errors.age?.message} />
+            <Field label="Birth date" info={FIELD_INFO.birthDate}>
+              <Input
+                type="date"
+                {...birthDateField}
+                ref={el => {
+                  birthDateField.ref(el);
+                  birthDateInput.current = el;
+                }}
+              />
+              <FieldErrorText message={errors.birthDate?.message} />
+              {ageHint && <p className="mt-1 text-xs text-[var(--subtle)]">{ageHint}</p>}
             </Field>
             <Field label="Sex">
               <Select

@@ -19,7 +19,7 @@ const DATA_FEATURES: { key: Feature; label: string; description: string }[] = [
   {
     key: 'calories_profile',
     label: 'Calorie profile',
-    description: 'Health profile settings (age, sex, activity level, goals)',
+    description: 'Health profile settings (birth date or age, sex, activity level, goals)',
   },
   {
     key: 'my_travels',
