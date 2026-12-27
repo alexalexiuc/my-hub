@@ -12,8 +12,9 @@ export interface RouteContext<TParams extends ParamsRecord = ParamsRecord> {
 }
 
 interface ErrorLoggingOptions {
-  userId?: string;
+  userId?: string | undefined;
   clientId?: string;
+  apiKeyId?: string | undefined;
 }
 
 function toErrorMessage(err: unknown): string {
@@ -53,6 +54,7 @@ export async function writeApiLog(
       ip: getClientIp(req),
       userId: options?.userId,
       clientId: options?.clientId,
+      apiKeyId: options?.apiKeyId,
       error,
     });
   } catch (logErr) {

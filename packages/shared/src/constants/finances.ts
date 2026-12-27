@@ -280,11 +280,22 @@ export const CASHFLOW_ACCOUNT_TYPES = new Set<AccountType>([AccountTypes.Bank, A
 export const TransactionSources = {
   hub: 'hub',
   mcp: 'mcp',
+  /** Added by the Hub itself, e.g. from a scanned receipt. */
   automation: 'automation',
   import: 'import',
+  /** Sent to `/api/external` with an API key. */
+  api: 'api',
 } as const;
 export type TransactionSource = (typeof TransactionSources)[keyof typeof TransactionSources];
 export const transactionSourceValues = Object.values(TransactionSources) as TransactionSource[];
+
+/** Labels of payments nobody typed in. */
+export const PaymentLabels = {
+  /** Added by a bank message or a receipt. */
+  Auto: 'auto',
+  /** Its category or payee is a guess or missing. */
+  Check: 'check',
+} as const;
 
 export const ImportBatchStatuses = {
   completed: 'completed',

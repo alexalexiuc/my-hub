@@ -63,8 +63,11 @@ export const measurementTypeDefinitions: MeasurementTypeDefinition[] = Object.en
 /** Tracks the origin of a measurement row — reusable across tables that need provenance tracking. */
 export const MeasurementEntrySources = {
   hub: 'hub',
+  /** Before API keys had their own value. */
   automation: 'automation',
   mcp: 'mcp',
+  /** Sent to `/api/external` with an API key. */
+  api: 'api',
 } as const;
 
 export type MeasurementEntrySource = (typeof MeasurementEntrySources)[keyof typeof MeasurementEntrySources];

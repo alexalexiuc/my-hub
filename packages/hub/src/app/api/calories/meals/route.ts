@@ -1,6 +1,7 @@
 import { route, created } from '@/lib/api/route';
 import { getMeals, getMealsForDateRange, logMeal } from '@my-hub/shared/services';
 import { MealCreateSchema, MealQuerySchema } from './meals.schemas';
+import { MealSources } from '@my-hub/shared/constants';
 import { userTodayStr } from '@my-hub/shared/utils';
 
 export const GET = route({ query: MealQuerySchema })(async ({ user, query }) => {
@@ -31,6 +32,7 @@ export const POST = route({ body: MealCreateSchema })(async ({ user, body }) => 
       carbs: body.carbs ?? null,
       fat: body.fat ?? null,
       notes: body.notes ?? null,
+      source: MealSources.hub,
     },
     { timezone: user.timezone },
   );

@@ -1,11 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  CalorieProfileError,
-  deleteCalorieProfile,
-  generateCaloriesAutomationKey,
-  upsertCalorieProfile,
-} from './profile';
+import { CalorieProfileError, deleteCalorieProfile, upsertCalorieProfile } from './profile';
 
 vi.mock('../../db/client.js', () => ({
   db: {
@@ -30,7 +25,7 @@ import { freezeDayTargets } from './day-targets';
 // Drizzle signature — which has no `mockResolvedValueOnce`. Alias the mock once, typed as one.
 const findFirst = db.query.calorieProfiles.findFirst as unknown as ReturnType<typeof vi.fn>;
 
-const PROFILE = { id: 1, userId: 'user-1', age: 34, sex: 'male', heightCm: 178, automationApiKey: null };
+const PROFILE = { id: 1, userId: 'user-1', age: 34, sex: 'male', heightCm: 178 };
 
 function mockUpdate(rows: unknown[]) {
   const set = vi.fn().mockReturnThis();
@@ -232,30 +227,6 @@ describe('deleteCalorieProfile', () => {
 
     mockDelete([]);
     expect(await deleteCalorieProfile('user-1')).toBe(false);
-  });
-});
-
-describe('generateCaloriesAutomationKey', () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it('persists a 64-character hex key', async () => {
-    findFirst.mockResolvedValueOnce(PROFILE as any);
-    const set = mockUpdate([{ ...PROFILE, automationApiKey: 'x'.repeat(64) }]);
-
-    const key = await generateCaloriesAutomationKey('user-1');
-
-    expect(key).toMatch(/^[0-9a-f]{64}$/);
-    expect(set).toHaveBeenCalledWith(expect.objectContaining({ automationApiKey: key }));
-  });
-
-  it('issues a different key each time, so regenerating actually rotates it', async () => {
-    findFirst.mockResolvedValue(PROFILE as any);
-    mockUpdate([PROFILE]);
-    const first = await generateCaloriesAutomationKey('user-1');
-    mockUpdate([PROFILE]);
-    const second = await generateCaloriesAutomationKey('user-1');
-
-    expect(first).not.toBe(second);
   });
 });
 

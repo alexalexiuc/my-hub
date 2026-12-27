@@ -30,6 +30,7 @@ function mealRow(overrides: Partial<MealLog> = {}): MealLog {
   return {
     id: 1,
     mealId: 'meal-1',
+    source: 'mcp',
     userId: ctx.userId,
     date: '2026-12-19',
     loggedAt: NOW,

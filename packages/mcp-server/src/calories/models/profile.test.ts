@@ -24,7 +24,6 @@ const EMPTY_ROW: CalorieProfile = {
   gymDayCalorieBonus: null,
   gymTime: null,
   notes: null,
-  automationApiKey: null,
   createdAt: new Date('2026-01-01T00:00:00Z'),
   updatedAt: new Date('2026-01-02T00:00:00Z'),
 };
@@ -50,14 +49,13 @@ const FULL_ROW: CalorieProfile = {
   gymDayCalorieBonus: 300,
   gymTime: 'evening',
   notes: 'no dairy',
-  automationApiKey: 'secret-key',
 };
 
 /**
  * Columns deliberately withheld from the assistant: internal keys, a bookkeeping timestamp,
  * and the automation secret. Everything else must reach it.
  */
-const NOT_EXPOSED: (keyof CalorieProfile)[] = ['id', 'userId', 'createdAt', 'automationApiKey'];
+const NOT_EXPOSED: (keyof CalorieProfile)[] = ['id', 'userId', 'createdAt'];
 
 /** Columns exposed under the name `calories_update_profile` takes them by, so reads and writes match. */
 const EXPOSED_AS: Partial<Record<keyof CalorieProfile, string>> = {

@@ -15,3 +15,4 @@ export * from './vacation';
 export * from './deals';
 export * from './shopping-lists';
 export * from './embeddings';
+export * from './api-keys';

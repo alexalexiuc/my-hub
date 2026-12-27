@@ -9,7 +9,7 @@ import { omitNullish, omitUndefined, localDateString, localHour, defaultMealType
 import { resolveMealEntries, rowToMealEntry } from '../models/meals';
 import { buildDayRemaining } from '../models/remaining';
 import { MealEntry } from '../types';
-import { CalorieInputLimits, MealTypes } from '@my-hub/shared/constants';
+import { CalorieInputLimits, MealSources, MealTypes } from '@my-hub/shared/constants';
 
 const { mealKcal, mealMacroG, descriptionLength, notesLength } = CalorieInputLimits;
 const mealKcalSchema = z.number().int().positive().max(mealKcal);
@@ -131,7 +131,13 @@ export const logMealTool: ToolHandler<typeof LogMealSchema.shape> = async (input
   // One insert; the items are stamped a millisecond apart so the day keeps them in listed order.
   const rows = await logMeals(
     { userId, date, loggedAt: eaten?.at },
-    entries.map(entry => ({ ...entry, mealId: crypto.randomUUID(), mealType, notes: input.notes ?? null })),
+    entries.map(entry => ({
+      ...entry,
+      mealId: crypto.randomUUID(),
+      mealType,
+      notes: input.notes ?? null,
+      source: MealSources.mcp,
+    })),
     { timezone },
   );
 

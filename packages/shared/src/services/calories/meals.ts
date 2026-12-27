@@ -2,7 +2,7 @@ import { and, asc, between, desc, eq, isNotNull, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
 import { mealLogs } from '../../db/schema/calories';
 import type { MealLog, NewMealLog } from '../../types';
-import { MealType } from '../../constants';
+import { MealSources, type MealType } from '../../constants';
 import { omitUndefined } from '../../utils/objects';
 import { UserInputError } from '../../utils/errors';
 import { isFutureDateForUser } from '../users/users';
@@ -274,6 +274,7 @@ export async function copyMealsToDate(
           carbs: meal.carbs,
           fat: meal.fat,
           notes: meal.notes,
+          source: MealSources.hub,
         })),
       )
       .returning();

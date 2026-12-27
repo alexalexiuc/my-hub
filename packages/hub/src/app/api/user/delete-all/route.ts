@@ -1,5 +1,6 @@
 import { route } from '@/lib/api/route';
 import {
+  deleteAllUserApiKeys,
   deleteAllUserPerkData,
   deleteAllUserMeals,
   deleteAllUserFavouriteMeals,
@@ -70,6 +71,7 @@ export const POST = route(async ({ user }) => {
     themePreferences,
     vacation,
     perkPrograms,
+    apiKeys,
   ] = await Promise.all([
     deleteAllUserMeals(user.id),
     deleteAllUserFavouriteMeals(user.id),
@@ -97,6 +99,7 @@ export const POST = route(async ({ user }) => {
     deleteAllUserThemePreferences(user.id),
     deleteAllUserVacationData(user.id),
     deleteAllUserPerkData(user.id),
+    deleteAllUserApiKeys(user.id),
   ]);
 
   return {
@@ -128,6 +131,7 @@ export const POST = route(async ({ user }) => {
       vacation,
       shopLists,
       perkPrograms,
+      apiKeys,
       notes,
     },
   };

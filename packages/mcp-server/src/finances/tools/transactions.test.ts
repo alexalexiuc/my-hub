@@ -750,6 +750,7 @@ describe('finances_itemize_transaction', () => {
     } as never);
     vi.mocked(updateTransaction).mockResolvedValue({
       ...baseTransaction,
+      labels: [],
       extras: { kind: 'receipt', source: 'mcp', items: [{ name: 'Milk', totalPrice: 20 }] },
     } as never);
 
@@ -777,6 +778,24 @@ describe('finances_itemize_transaction', () => {
     expect(payload.suggestion).toBeUndefined();
   });
 
+  it('asks to settle a payment labelled check, and only that one', async () => {
+    const items = [{ name: 'Toy', totalPrice: 20 }];
+    const itemize = async (labels: string[]) => {
+      vi.mocked(getTransactionById).mockResolvedValue({ ...baseTransaction, extras: null } as never);
+      vi.mocked(updateTransaction).mockResolvedValue({
+        ...baseTransaction,
+        labels,
+        extras: { kind: 'receipt', items },
+      } as never);
+      return parseToolPayload(
+        await itemizeTransactionTool({ ...baseItemizeInput, transactionId: 10, items }, financesContext),
+      ) as { check?: { labels: string[] } };
+    };
+
+    expect((await itemize(['auto', 'check'])).check?.labels).toEqual(['auto', 'check']);
+    expect((await itemize(['auto'])).check).toBeUndefined();
+  });
+
   it('suggests providing price info when itemized items are missing both unitPrice and totalPrice', async () => {
     vi.mocked(getTransactionById).mockResolvedValue({
       ...baseTransaction,
@@ -784,6 +803,7 @@ describe('finances_itemize_transaction', () => {
     } as never);
     vi.mocked(updateTransaction).mockResolvedValue({
       ...baseTransaction,
+      labels: [],
       extras: { kind: 'receipt', source: 'mcp', items: [{ name: 'Milk', quantity: 2 }, { name: 'Bread' }] },
     } as never);
 
@@ -811,6 +831,7 @@ describe('finances_itemize_transaction', () => {
     } as never);
     vi.mocked(updateTransaction).mockResolvedValue({
       ...baseTransaction,
+      labels: [],
       extras: { kind: 'receipt', items: [{ name: 'Eggs', totalPrice: 30 }] },
     } as never);
 
@@ -840,6 +861,7 @@ describe('finances_itemize_transaction', () => {
     } as never);
     vi.mocked(updateTransaction).mockResolvedValue({
       ...baseTransaction,
+      labels: [],
       extras: {
         kind: 'receipt',
         receiptNumber: 'R-100',
@@ -872,6 +894,7 @@ describe('finances_itemize_transaction', () => {
     } as never);
     vi.mocked(updateTransaction).mockResolvedValue({
       ...baseTransaction,
+      labels: [],
       extras: { kind: 'receipt', items: [{ name: 'Eggs', totalPrice: 30 }] },
     } as never);
 
