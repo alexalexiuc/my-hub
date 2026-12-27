@@ -55,7 +55,7 @@ export function DealWatchModal({ item, onClose, onSaved }: DealWatchModalProps) 
         </label>
         <Field
           label="Catalogue words"
-          info={`Up to ${SHOP_LIST_MAX_DEAL_TERMS}, comma-separated, as Romanian catalogues print them. Claude fills them in when it adds an item.`}
+          info={`Up to ${SHOP_LIST_MAX_DEAL_TERMS}, comma-separated, as the catalogues print them. Claude fills them in when it adds an item.`}
         >
           <Input
             value={terms}

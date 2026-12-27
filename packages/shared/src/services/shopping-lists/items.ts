@@ -41,7 +41,7 @@ export type ShopListItemView = {
   productGroup: string | null;
   /** Where it came from, e.g. "weekly-menu:<id>" for a Calories weekly menu's groceries; null = added directly. */
   source: string | null;
-  /** Catalogue words for deal watching (Romanian, as catalogues print them); empty = not watched. */
+  /** Catalogue words for deal watching (as catalogues print them, in their language); empty = not watched. */
   dealTerms: string[];
   /** Whether new offers matching dealTerms are emailed (see deal-watch.ts). */
   dealWatched: boolean;
@@ -293,9 +293,7 @@ export async function updateShopListItems(
     } else if (input.action === 'watch' || input.action === 'unwatch') {
       const dealTerms = input.dealTerms === undefined ? undefined : normalizeDealTerms(input.dealTerms);
       if (input.action === 'watch' && !dealTerms?.length && rows.some(r => !r.dealTerms.length)) {
-        throw new ShopListError(
-          'Watching needs dealTerms: the words catalogues use for it, in Romanian (e.g. "cârnați", "crenvurști").',
-        );
+        throw new ShopListError('Watching needs dealTerms: the words catalogues use for it, in their language.');
       }
       await db
         .update(shopListItems)

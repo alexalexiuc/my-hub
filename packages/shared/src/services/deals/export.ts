@@ -3,6 +3,7 @@
  *
  * Exports:
  *   getDealsOverview — what the export holds: freshness, groups, shops with their groups, valid catalogues
+ *   getDealsMarket   — which shops and region the export covers, for the texts Claude reads
  *   readDealsIndex   — index.json, version-checked
  *   readExportJson   — any versioned JSON file of the export (index.json, perks.json)
  *   exportAgeWarnings — the "export is N days old" warning
@@ -14,7 +15,7 @@
  * Only files listed in `index.json` are ever read, so callers can't reach other paths.
  */
 import { readFile } from 'node:fs/promises';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { join, relative, resolve } from 'node:path';
 import { DEALS_INDEX_VERSION, DEALS_STALE_AFTER_DAYS } from '../../constants/deals';
 import { UserInputError } from '../../utils/errors';
@@ -36,6 +37,8 @@ type IndexFile = {
   version: number;
   generatedOn: string;
   generatedAt: string;
+  /** Added after format v1 shipped: older exports lack it. Checked by `marketSchema`, not trusted as typed. */
+  market?: unknown;
   groups: { id: string; label: string }[];
   shops: {
     id: string;
@@ -53,6 +56,18 @@ type IndexFile = {
     items: number;
     url: string | null;
   }[];
+};
+
+/** Where the export's offers come from. A detail the export doesn't give is null. */
+export type DealsMarket = {
+  /** Country or area, e.g. "Moldova". */
+  region: string | null;
+  /** Currency of every price, e.g. "MDL". */
+  currency: string | null;
+  /** Language product names are printed in, e.g. "Romanian". */
+  language: string | null;
+  /** Display names of the shops with offers or a current catalogue. */
+  shops: string[];
 };
 
 export type DealsOverview = {
@@ -123,6 +138,30 @@ export function readDealsIndex(dir: string): Promise<IndexFile> {
     'Deals export',
     'Deals data is not available on this server yet (no export found).',
   );
+}
+
+/** One short line: these values go into the MCP server instructions, so nothing longer is let through. */
+const marketDetail = z
+  .string()
+  .trim()
+  .min(1)
+  .max(60)
+  .regex(/^[^\r\n]+$/)
+  .nullable()
+  .catch(null);
+const marketSchema = z
+  .object({ region: marketDetail, currency: marketDetail, language: marketDetail })
+  .catch({ region: null, currency: null, language: null });
+
+/**
+ * The shops and region the export covers. my-hub keeps no copy of these (another region has other shops), so
+ * whatever names them reads them here. Shops that only have a catalogue without read offers count too.
+ */
+export async function getDealsMarket(dir: string): Promise<DealsMarket> {
+  const index = await readDealsIndex(dir);
+  const names = [...index.shops.map(s => s.name), ...index.catalogues.map(c => c.shopName)];
+  const shops = [...new Set(names)].filter(name => marketDetail.parse(name) !== null);
+  return { ...marketSchema.parse(index.market), shops: shops.sort((a, b) => a.localeCompare(b)) };
 }
 
 /** Resolves an index entry inside `dir`; an absolute path or one climbing out of it is refused. */

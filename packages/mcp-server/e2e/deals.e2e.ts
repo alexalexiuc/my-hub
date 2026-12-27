@@ -33,7 +33,7 @@ describe('deals — overview and offers', () => {
     ]);
     expect(tools.filter(t => t.name.startsWith('grocery_deals_')).every(t => t.annotations?.readOnlyHint)).toBe(true);
     const offers = tools.find(t => t.name === 'grocery_deals_get_offers');
-    expect(offers?.description).toMatch(/^Supermarket grocery deals for a shopping list in Moldova/);
+    expect(offers?.description).toMatch(/^Supermarket grocery deals for a shopping list\./);
     expect(offers?.inputSchema.properties).toHaveProperty('neededBy');
   });
 

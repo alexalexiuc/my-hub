@@ -49,7 +49,8 @@ const dealTerms = z
   .array(z.string().trim().min(1).max(SHOP_LIST_DEAL_TERM_MAX_LENGTH))
   .max(SHOP_LIST_MAX_DEAL_TERMS)
   .describe(
-    'Deal alerts: 1–4 words or short phrases as Romanian catalogues print this product, e.g. sausage → ' +
+    'Deal alerts: 1–4 words or short phrases as the catalogues print this product, in their language, e.g. in ' +
+      'Romanian: sausage → ' +
       '["cârnați", "crenvurști", "salam"], dish soap → ["detergent vase"], Pampers size 4 → ["scutece pampers"] ' +
       '(specific enough that wipes or other products do not match). The user is emailed when a new catalogue ' +
       'has it on offer (once per catalogue, again only when cheaper). Give them for grocery and household items ' +

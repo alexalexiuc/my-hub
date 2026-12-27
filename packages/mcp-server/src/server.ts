@@ -17,6 +17,7 @@ import { createTravelServer } from './travel/server.js';
 import { createFinancesServer } from './finances/server.js';
 import { createVacationServer } from './vacation/server.js';
 import { createNotesServer } from './notes/server.js';
+import { startDealsMarketRefresh } from './deals/market.js';
 import { createDealsServer } from './deals/server.js';
 import { warmNotesRuntime } from './notes/runtime.js';
 import { notesInternalRoutes } from './notes/routes.js';
@@ -87,6 +88,10 @@ export async function buildServer() {
   registerMcpSubServer(app, '/api/vacation/mcp', McpServerNames.Vacation, createVacationServer);
   registerMcpSubServer(app, '/api/notes/mcp', McpServerNames.Notes, createNotesServer);
   registerMcpSubServer(app, '/api/deals/mcp', McpServerNames.Deals, createDealsServer);
+
+  // The shops and region named in the deals server's texts come from the export on disk, read outside requests.
+  const stopDealsMarketRefresh = await startDealsMarketRefresh();
+  app.addHook('onClose', async () => stopDealsMarketRefresh());
 
   // Internal, Hub-only: POST /api/notes/delete-all ("Delete all my data").
   await app.register(notesInternalRoutes);

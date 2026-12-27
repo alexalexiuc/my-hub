@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { getDealsOffers, getDealsOverview } from './export';
+import { getDealsMarket, getDealsOffers, getDealsOverview } from './export';
 
 let dir: string;
 
@@ -224,5 +224,37 @@ describe('getDealsOffers', () => {
     await expect(getDealsOffers(dir, { groups: ['alcohol'], shops: ['Fourchette'] }, '2026-12-05')).rejects.toThrow(
       /Unknown shop: Fourchette\. Known shops: Local \(local-discounter\), Metro \(metro\)/,
     );
+  });
+});
+
+describe('getDealsMarket', () => {
+  let marketDir: string;
+  const write = (market?: unknown) =>
+    writeFileSync(
+      join(marketDir, 'index.json'),
+      JSON.stringify({
+        version: 1,
+        market,
+        shops: [{ name: 'Metro' }],
+        catalogues: [{ shopName: 'Metro' }, { shopName: 'Aldi' }],
+      }),
+    );
+  beforeAll(() => {
+    marketDir = mkdtempSync(join(tmpdir(), 'deals-market-'));
+  });
+  afterAll(() => rmSync(marketDir, { recursive: true, force: true }));
+
+  it('gives the region details and every shop once, those with only a catalogue included', async () => {
+    const market = { region: 'Austria', currency: 'EUR', language: 'German' };
+    write(market);
+    await expect(getDealsMarket(marketDir)).resolves.toEqual({ ...market, shops: ['Aldi', 'Metro'] });
+  });
+
+  it('leaves unknown or unusable details out instead of failing', async () => {
+    const unknown = { region: null, currency: null, language: null, shops: ['Aldi', 'Metro'] };
+    write();
+    await expect(getDealsMarket(marketDir)).resolves.toEqual(unknown);
+    write({ region: 'two\nlines', currency: 5, language: 'x'.repeat(61) });
+    await expect(getDealsMarket(marketDir)).resolves.toEqual(unknown);
   });
 });
