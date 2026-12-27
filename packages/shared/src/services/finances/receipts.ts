@@ -7,7 +7,8 @@
  * - setReceiptPayment(userId, receiptId, transactionId | null) — the user's own choice; null removes the link for good
  * - addReceiptPayment(userId, receiptId, accountId) — adds a payment to the account the user chose, which is remembered
  * - deleteAllUserReceipts(userId) — bulk delete
- * An existing payment never gets another amount, category or payee: a receipt only adds items to one that has none.
+ * An existing payment never gets another amount, category or payee here: a receipt only adds items to one that has
+ * none. The exception is a payment labelled "check" (check-payments.ts).
  * Types: ReceiptFilters, ReceiptInput, ReceiptPayment, ReceiptState, ReceiptPaymentOptions
  */
 import { isDeepStrictEqual } from 'node:util';
@@ -22,6 +23,7 @@ import {
 } from '../../db/schema/finances';
 import {
   AccountTypes,
+  PaymentLabels,
   RECEIPT_AUTO_ADD_MAX_DAYS,
   RECEIPT_BANK_WAIT_MINUTES,
   RECEIPT_EXTRAS_SOURCE,
@@ -45,7 +47,7 @@ import {
 } from '../../utils';
 import type { FinanceReceipt, ReceiptFields, ReceiptTransactionDetails } from '../../types';
 import { getUserActiveBudget, hasAccessToBudget } from './budgets';
-import { findPayeeByNameOrAlias, upsertPayee } from './payees';
+import { findPayeeByNameOrAlias, getUsualCategory, upsertPayee } from './payees';
 import {
   handOverItems,
   hasReceipt,
@@ -113,12 +115,7 @@ export interface ReceiptFilters {
 const PAGE_SIZE = 20;
 const OPTION_DAYS = 7;
 const OPTION_LIMIT = 15;
-/** Payments of a shop to learn its category from, and the share one category needs to be sure. */
-const HISTORY = 10;
-const SURE_SHARE = 0.6;
 const syncInTurn = createQueue();
-const LABEL_AUTO = 'auto';
-const LABEL_CHECK = 'check';
 const PAYING_ACCOUNTS = [AccountTypes.Bank, AccountTypes.Cash, AccountTypes.CreditCard];
 
 /** Receipts are the scanning user's own, and only while they can still see the budget. */
@@ -208,22 +205,7 @@ async function findPayeeAndCategory(r: FinanceReceipt) {
   for (const name of names) payeeId ??= (await findPayeeByNameOrAlias(r.userId, r.budgetId, name))?.id ?? null;
   if (payeeId === null && names[0]) payeeId = (await upsertPayee(r.userId, r.budgetId, names[0])).id;
   if (payeeId === null) return { payeeId, categoryId: null, sure: false };
-
-  const history = await db
-    .select({ categoryId: financeTransactions.categoryId })
-    .from(financeTransactions)
-    .where(
-      and(
-        eq(financeTransactions.budgetId, r.budgetId),
-        eq(financeTransactions.payeeId, payeeId),
-        eq(financeTransactions.type, TransactionTypes.Expense),
-      ),
-    )
-    .orderBy(desc(financeTransactions.date), desc(financeTransactions.id))
-    .limit(HISTORY);
-  const count = (id: number | null) => history.filter(t => t.categoryId === id).length;
-  const [best = null] = history.map(t => t.categoryId).sort((a, b) => count(b) - count(a));
-  return { payeeId, categoryId: best, sure: best !== null && count(best) / history.length >= SURE_SHARE };
+  return { payeeId, ...(await getUsualCategory(r.budgetId, payeeId)) };
 }
 
 const newExtras = (r: Pick<FinanceReceipt, 'time' | 'details'>): ReceiptTransactionDetails => ({
@@ -262,7 +244,7 @@ async function addPayment(r: FinanceReceipt, accountId: number): Promise<boolean
       payeeId,
       categoryId,
       notes: r.shop ?? r.company,
-      labels: sure && !r.needsReview ? [LABEL_AUTO] : [LABEL_AUTO, LABEL_CHECK],
+      labels: sure && !r.needsReview ? [PaymentLabels.Auto] : [PaymentLabels.Auto, PaymentLabels.Check],
       source: TransactionSources.automation,
       extras: newExtras(r),
     });
@@ -342,7 +324,10 @@ async function saveReceipt(
     }
     const own = current.paymentAdded ? current.transactionId : null;
     if (own === null) await unlink(tx, current, current.linkedBy);
-    await tx.update(financeReceipts).set(reading).where(eq(financeReceipts.id, id));
+    await tx
+      .update(financeReceipts)
+      .set({ ...reading, checkTriedAt: null })
+      .where(eq(financeReceipts.id, id));
     // The match still holds when only the items changed.
     const samePurchase = isDeepStrictEqual(
       [current.date, current.time, current.total, current.currency],

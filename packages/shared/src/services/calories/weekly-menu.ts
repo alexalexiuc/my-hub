@@ -29,7 +29,7 @@ import { and, asc, eq, gte, inArray, lte, notExists, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
 import { weeklyMenus, weeklyMenuMeals, weeklyMenuDayLogs, mealLogs } from '../../db/schema/calories';
 import { users } from '../../db/schema/users';
-import type { MealType } from '../../constants/calories';
+import { MealSources, type MealType } from '../../constants/calories';
 import type { DayOfWeek } from '../../constants/weekly-menu';
 import {
   menuShopListSource,
@@ -684,6 +684,7 @@ export async function logMenuMeal(
       protein: meal.protein ?? null,
       carbs: meal.carbs ?? null,
       fat: meal.fat ?? null,
+      source: MealSources.hub,
     });
 
     // Point the marker at the row it just created. Separate statement because the foreign key is
@@ -792,6 +793,7 @@ export async function logMenuDay(
         protein: m.protein,
         carbs: m.carbs,
         fat: m.fat,
+        source: MealSources.hub,
       }));
 
     await tx.insert(mealLogs).values(rows);

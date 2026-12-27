@@ -16,6 +16,8 @@ export const apiRequestLogs = pgTable(
     ip: inet('ip'),
     userId: uuid('user_id'),
     clientId: text('client_id').references(() => oauthClients.clientId, { onDelete: 'set null' }),
+    /** The API key used, kept after the key is deleted. */
+    apiKeyId: uuid('api_key_id'),
     requestBody: jsonb('request_body'),
     responseBody: jsonb('response_body'),
     error: text('error'),

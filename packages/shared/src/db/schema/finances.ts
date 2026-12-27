@@ -290,7 +290,7 @@ export const financeTransactions = pgTable(
     fromAccountBalanceAfter: numericCasted('from_account_balance_after', { precision: 18, scale: 4 }),
     toAccountBalanceAfter: numericCasted('to_account_balance_after', { precision: 18, scale: 4 }),
 
-    // Tracks which surface created this transaction: 'hub', 'mcp', 'automation', 'import'.
+    // Tracks which surface created this transaction: 'hub', 'mcp', 'automation', 'import', 'api'.
     source: text('source').$type<TransactionSource>().notNull().default('hub'),
 
     // Owner — always assigned from session in the service layer, never from client input.
@@ -365,6 +365,8 @@ export const financeReceipts = pgTable(
     itemsAdded: boolean('items_added').notNull().default(false),
     /** The payment was made from this receipt. Stays true when the user deletes that payment, so it isn't made again. */
     paymentAdded: boolean('payment_added').notNull().default(false),
+    /** When its items were used to settle a payment labelled "check"; tried once per reading. */
+    checkTriedAt: timestamp('check_tried_at'),
     createdAt: timestamp('created_at').notNull().defaultNow(),
     updatedAt: timestamp('updated_at').notNull().defaultNow(),
   },

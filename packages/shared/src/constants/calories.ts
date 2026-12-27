@@ -46,6 +46,10 @@ export const MealTypes = {
 } as const;
 
 export type MealType = (typeof MealTypes)[keyof typeof MealTypes];
+/** Where a meal was logged. */
+export const MealSources = { hub: 'hub', mcp: 'mcp' } as const;
+export type MealSource = (typeof MealSources)[keyof typeof MealSources];
+
 export const MealTypesValues: MealType[] = Object.values(MealTypes);
 
 /** How one day's logged intake reads against that day's calorie range. */

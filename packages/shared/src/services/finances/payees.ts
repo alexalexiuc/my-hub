@@ -1,6 +1,7 @@
 /**
  * Finance payee CRUD + usage stats
  * - findPayeeByNameOrAlias(userId, budgetId, name) — resolves a payee by canonical name or aliases
+ * - getUsualCategory(budgetId, payeeId) — the category most of the payee's latest expenses have, and whether that is clear
  * - upsertPayee(userId, budgetId, name) — insert-or-return, case-insensitive via normalizedName/aliases matching
  * - resolvePayeeIdByNameOrAlias(userId, budgetId, name) — resolves payee id or undefined
  * - updatePayee(userId, budgetId, payeeId, patch) — updates payee name/aliases/description; throws a clear error (not a DB constraint violation) when the new name collides with another payee in the budget
@@ -11,7 +12,7 @@
  * - decrementPayeeStats(tx, payeeId, userId) — called inside transaction deletes
  * Types: Payee, PayeeSummary
  */
-import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
 import { financeAccounts, financeCategories, financePayees, financeTransactions } from '../../db/schema/finances';
 import { hasAccessToBudget } from './budgets';
@@ -75,6 +76,32 @@ export async function findPayeeByNameOrAlias(
     .limit(1);
 
   return existing ?? null;
+}
+
+/** Payments of a payee to learn its category from, and the share one category needs to be sure. */
+const HISTORY = 10;
+const SURE_SHARE = 0.6;
+
+/** The category most of the payee's latest expenses have; `sure` when it is clearly the usual one. No access check. */
+export async function getUsualCategory(
+  budgetId: number,
+  payeeId: number,
+): Promise<{ categoryId: number | null; sure: boolean }> {
+  const history = await db
+    .select({ categoryId: financeTransactions.categoryId })
+    .from(financeTransactions)
+    .where(
+      and(
+        eq(financeTransactions.budgetId, budgetId),
+        eq(financeTransactions.payeeId, payeeId),
+        eq(financeTransactions.type, TransactionTypes.Expense),
+      ),
+    )
+    .orderBy(desc(financeTransactions.date), desc(financeTransactions.id))
+    .limit(HISTORY);
+  const count = (id: number | null) => history.filter(t => t.categoryId === id).length;
+  const [best = null] = history.map(t => t.categoryId).sort((a, b) => count(b) - count(a));
+  return { categoryId: best, sure: best !== null && count(best) / history.length >= SURE_SHARE };
 }
 
 export async function upsertPayee(userId: string, budgetId: number, name: string): Promise<FinancePayee> {

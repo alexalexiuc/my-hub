@@ -5,6 +5,8 @@ export * from './transactions';
 export * from './refunds';
 export * from './receipt-links';
 export * from './receipts';
+export * from './bank-payments';
+export * from './check-payments';
 export * from './transaction-money';
 export * from './payees';
 export * from './exchangeRates';

@@ -31,7 +31,6 @@ const PROFILE = {
   gymDayCalorieBonus: 300,
   gymTime: 'evening',
   notes: null,
-  automationApiKey: null,
   createdAt: new Date('2026-07-01T00:00:00Z'),
   updatedAt: new Date('2026-09-18T00:00:00Z'),
 } as unknown as CalorieProfile;

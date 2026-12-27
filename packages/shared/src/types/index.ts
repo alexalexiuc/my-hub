@@ -214,3 +214,7 @@ export type ShopListItem = InferSelectModel<typeof shopListItems>;
 
 // Text embeddings (notes search)
 export type { EmbeddingProvider } from './embeddings';
+
+// API keys
+import type { apiKeys } from '../db/schema/api-keys';
+export type ApiKey = InferSelectModel<typeof apiKeys>;

@@ -311,6 +311,7 @@ const financeTools = [
       'items fully REPLACES the existing items array — it is not a merge, so pass the complete set of items you want ' +
       'on the transaction (including any already recorded). Fields you omit keep their previously stored value. ' +
       'Only include line items you can actually read from the receipt — do not guess or fabricate entries. ' +
+      'When the result has `check`, the category or payee was a guess: settle it from the items as it says. ' +
       CHECK_OFF_BOUGHT_ITEMS,
     inputSchema: ItemizeTransactionSchema.shape,
     annotations: { idempotentHint: false, destructiveHint: false },

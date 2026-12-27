@@ -3,7 +3,13 @@ import { existsSync } from 'node:fs';
 import { request } from 'node:http';
 import { z } from 'zod';
 import { hubEnvConfig } from '@/config/env';
-import { findReceipts, findUserById, type ReceiptFilters } from '@my-hub/shared/services';
+import {
+  findReceipts,
+  findUserById,
+  type CheckAnswer,
+  type CheckQuestion,
+  type ReceiptFilters,
+} from '@my-hub/shared/services';
 import type { User } from '@my-hub/shared/types';
 import {
   receiptScanSchema,
@@ -32,7 +38,14 @@ const toJson = (answer: Buffer): unknown => JSON.parse(answer.toString('utf8'));
  * One call to the receipt reader; `parse` turns a successful answer into the result. The reader trusts the Hub for who
  * the user is, so `userId` must come from the session.
  */
-function callReader<T>(parse: (answer: Buffer) => T, userId: string, method: string, path: string, body?: Buffer) {
+function callReader<T>(
+  parse: (answer: Buffer) => T,
+  userId: string,
+  method: string,
+  path: string,
+  body?: Buffer,
+  timeoutMs = TIMEOUT_MS,
+) {
   return new Promise<ScanReply<T>>((resolve, reject) => {
     const req = request(
       {
@@ -40,7 +53,7 @@ function callReader<T>(parse: (answer: Buffer) => T, userId: string, method: str
         method,
         path,
         headers: { 'x-user-id': userId, 'content-length': body?.length ?? 0 },
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       },
       res => {
         const chunks: Buffer[] = [];
@@ -121,4 +134,29 @@ export function getReceiptThumb(userId: string, id: string): Promise<ScanReply<B
 /** One of a scan's photos, counted from 1, for viewing (JPEG): straightened and trimmed to the paper when it was found. */
 export function getReceiptPhoto(userId: string, id: string, n: number): Promise<ScanReply<Buffer>> {
   return callReader(answer => answer, userId, 'GET', `/scans/${id}/photo/${n}`);
+}
+
+/** What a bought list of items says about its payment. Answers are positions in the lists that were sent. */
+const settleSchema = z.object({ category: z.number().int().nullable(), payee: z.number().int().nullable() });
+
+/** Asks which category (and payee) a payment has, from the items on its receipt. The model can only pick from the lists. */
+export async function askAboutPayment(userId: string, question: CheckQuestion): Promise<ScanReply<CheckAnswer>> {
+  const { shop, company, merchant, items, category, categories, payees } = question;
+  const body = {
+    shop,
+    company,
+    merchant,
+    items: items.map(({ name, totalPrice }) => ({ name, total: totalPrice ?? null })),
+    category,
+    categories: categories.map(c => c.name),
+    payees: payees.map(p => p.name),
+  };
+  const parse = (answer: Buffer) => {
+    const picked = settleSchema.parse(toJson(answer));
+    return {
+      categoryId: categories[picked.category ?? -1]?.id ?? null,
+      payeeId: payees[picked.payee ?? -1]?.id ?? null,
+    };
+  };
+  return callReader(parse, userId, 'POST', '/settle', Buffer.from(JSON.stringify(body)), 2 * 60_000);
 }

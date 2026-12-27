@@ -12,7 +12,7 @@ import {
   unique,
   boolean,
 } from 'drizzle-orm/pg-core';
-import type { ActivityLevel, GoalType, GymTime, MealType, Sex } from '../../constants/calories';
+import type { ActivityLevel, GoalType, GymTime, MealSource, MealType, Sex } from '../../constants/calories';
 import { users } from './users';
 import type { DayOfWeek } from '../../constants/weekly-menu';
 
@@ -51,7 +51,6 @@ export const calorieProfiles = pgTable('calorie_profiles', {
   gymDayCalorieBonus: real('gym_day_calorie_bonus').default(300), // kcal added to the daily target on gym days
   gymTime: text('gym_time').$type<GymTime>(), // when in the day training happens: morning | midday | evening
   notes: text('notes'),
-  automationApiKey: text('automation_api_key'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });
@@ -74,6 +73,7 @@ export const mealLogs = pgTable(
     fat: real('fat'),
     notes: text('notes'),
     data: jsonb('data'), // raw nutritional payload
+    source: text('source').$type<MealSource>(), // where it was logged; null = before this was kept
     createdAt: timestamp('created_at').notNull().defaultNow(),
   },
   table => [

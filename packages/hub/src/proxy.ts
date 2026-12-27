@@ -62,6 +62,7 @@ export default async function proxy(request: NextRequest) {
   const isPublic =
     pathname.startsWith('/auth/') ||
     pathname.startsWith('/api/auth') ||
+    pathname.startsWith('/api/external/') || // called with an API key, checked by the routes themselves
     pathname.startsWith('/_next/') ||
     pathname.startsWith('/favicon') ||
     pathname.startsWith('/maplibre/') || // MapLibre worker files copied into public/

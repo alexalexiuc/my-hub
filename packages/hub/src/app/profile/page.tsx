@@ -6,6 +6,7 @@ import { apiFetch } from '@/lib/utils';
 import { AccountSection } from './AccountSection';
 import { DataDeletionSection } from './DataDeletionSection';
 import { DangerZoneSection } from './DangerZoneSection';
+import { ApiKeysSection } from './ApiKeysSection';
 import { AppearanceSection } from './AppearanceSection';
 import { NotificationsSection } from './NotificationsSection';
 import { PersonalInfoSection } from './PersonalInfoSection';
@@ -39,6 +40,7 @@ export default function ProfilePage() {
       <DataDeletionSection />
       <AppearanceSection />
       <NotificationsSection />
+      <ApiKeysSection />
       <DangerZoneSection />
       {user && <SessionSection email={user.email} />}
     </main>

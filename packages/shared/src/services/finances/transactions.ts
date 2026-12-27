@@ -44,6 +44,7 @@ import {
   FxRateSources,
   TransactionTypes,
   type SupportedCurrency,
+  type TransactionSource,
   type TransactionType,
 } from '../../constants/finances';
 
@@ -103,6 +104,7 @@ export interface GetTransactionsOpts {
   search?: string;
   itemName?: string;
   label?: string | null;
+  source?: TransactionSource;
   addedByUserId?: string;
   amountGte?: number;
   amountLte?: number;
@@ -151,6 +153,8 @@ export interface TransactionListItem {
   categoryIcon: CategoryIcon | null;
   payeeId: number | null;
   payeeName: string | null;
+  /** Where it was added. */
+  source: TransactionSource;
   addedByUserId: string;
   addedByInitials: string | null;
   createdAt: Date;
@@ -215,6 +219,9 @@ function buildListConditions(budgetId: number, opts: GetTransactionsOpts) {
   } else if (opts.label !== undefined) {
     conditions.push(sql`${financeTransactions.labels} @> ${JSON.stringify([opts.label])}::jsonb`);
   }
+  if (opts.source !== undefined) {
+    conditions.push(eq(financeTransactions.source, opts.source));
+  }
   if (opts.addedByUserId !== undefined) {
     conditions.push(eq(financeTransactions.addedByUserId, opts.addedByUserId));
   }
@@ -260,6 +267,7 @@ function buildListQuery(budgetId: number, opts: GetTransactionsOpts, extraCondit
       groupName: financeGroups.name,
       payeeId: financeTransactions.payeeId,
       payeeName: financePayees.name,
+      source: financeTransactions.source,
       addedByUserId: financeTransactions.addedByUserId,
       addedByUserName: users.name,
       addedByUserEmail: users.email,
@@ -313,6 +321,7 @@ function rowToListItem(row: Awaited<ReturnType<typeof buildListQuery>>[number]):
     groupName: row.groupName ?? null,
     payeeId: row.payeeId ?? null,
     payeeName: row.payeeName ?? null,
+    source: row.source,
     addedByUserId: row.addedByUserId,
     addedByInitials: computeInitials(row.addedByUserName, row.addedByUserEmail),
     createdAt: row.createdAt,

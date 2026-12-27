@@ -111,6 +111,8 @@ Personal cabinet with the following sections:
 Auth: Google OAuth via NextAuth.js (single-user / small invite group). Users are automatically provisioned in the `users` table on first sign-in.
 Protected Hub API routes in `packages/hub/src/app/api/**` use a shared auth route-wrapper that resolves the DB user from NextAuth session context (short-lived in-process cache for lookup efficiency).
 
+Scripts and phones call `/api/external/**` with an API key (made on the Profile page, one permission each) instead of a session; see `docs/requirements/platform/feature-external-api.md`.
+
 ---
 
 ### Reverse Proxy (Traefik)

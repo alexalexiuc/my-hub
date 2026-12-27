@@ -2,18 +2,22 @@
 import type { ZodType } from 'zod';
 import { z } from 'zod';
 import { NextResponse } from 'next/server';
+import type { ApiKeyScope } from '@my-hub/shared/constants';
 import { getAuthUser } from '@/lib/auth-user';
+import { authenticateApiKey } from './api-key-auth';
+import { RouteHttpError, type RouteJsonValue } from './route-error';
 import { formatZodError, writeApiLog } from './with-error-logging';
 import { logger, UserInputError } from '@my-hub/shared/utils';
+import type { User } from '@my-hub/shared/types';
 import { hubEnvConfig } from '@/config/env';
+
+export { RouteHttpError };
 
 type MaybePromise<T> = T | Promise<T>;
 
 type HandlerResult<TResponse extends ZodType | undefined> = TResponse extends ZodType
   ? z.infer<TResponse> | Response
   : RouteResult;
-
-type RouteJsonValue = string | number | boolean | null | object | unknown[];
 
 export type RouteResult = Response | RouteJsonValue;
 
@@ -80,6 +84,8 @@ type ProtectedRouteOptions<
   TResponse extends ZodType | undefined = undefined,
 > = RouteSchemas<TParams, TBody, TQuery, TResponse> & {
   public?: false;
+  /** Called with an API key of this scope instead of a session. The path must be under `/api/external/`. */
+  apiKey?: ApiKeyScope;
 };
 
 type PublicRouteOptions<
@@ -97,31 +103,9 @@ type AnyRouteOptions = {
   query?: ZodType;
   response?: ZodType;
   public?: boolean;
+  apiKey?: ApiKeyScope;
   allowEmptyBody?: boolean;
 };
-
-export class RouteHttpError extends Error {
-  readonly status: number;
-  readonly payload: RouteJsonValue;
-
-  constructor(status: number, payload: RouteJsonValue = { error: 'Internal Server Error' }) {
-    const message =
-      typeof payload === 'string'
-        ? payload
-        : typeof payload === 'object' && payload !== null && 'error' in payload && typeof payload.error === 'string'
-          ? payload.error
-          : `HTTP ${status}`;
-    super(message);
-    this.name = 'RouteHttpError';
-    this.status = status;
-    this.payload = payload;
-  }
-
-  toResponse(): Response {
-    const payload = typeof this.payload === 'string' ? { error: this.payload } : this.payload;
-    return NextResponse.json(payload, { status: this.status });
-  }
-}
 
 export function routeHttpError(status: number, payload: RouteJsonValue = { error: 'Internal Server Error' }): never {
   throw new RouteHttpError(status, payload);
@@ -199,19 +183,28 @@ function createRouteHandler<
   options?:
     | (RouteSchemas<TParams, TBody, TQuery, TResponse> & {
         public?: TPublic;
+        apiKey?: ApiKeyScope;
       })
     | null,
 ): NextRouteHandler {
   return async (req, context) => {
     const start = Date.now();
     let userId: string | undefined;
+    let apiKeyId: string | undefined;
     const log = (statusCode: number, error?: string, userId?: string) =>
-      writeApiLog(req, statusCode, Date.now() - start, error, userId ? { userId } : undefined).catch(() => {});
+      writeApiLog(req, statusCode, Date.now() - start, error, { userId, apiKeyId }).catch(() => {});
     const payloads: Record<string, unknown> = {};
 
     try {
       const isPublicRoute = options?.public === true;
-      const authUser = await getAuthUser();
+      let authUser: User | null;
+      if (options?.apiKey) {
+        const auth = await authenticateApiKey(req, options.apiKey);
+        authUser = auth.user;
+        apiKeyId = auth.apiKeyId;
+      } else {
+        authUser = await getAuthUser();
+      }
       if (!isPublicRoute && !authUser) {
         void log(401);
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -291,7 +284,7 @@ function createRouteHandler<
       return response;
     } catch (err) {
       if (err instanceof RouteHttpError) {
-        await log(err.status, err.message, userId);
+        if (err.logged) await log(err.status, err.message, userId);
         return err.toResponse();
       }
       if (err instanceof UserInputError) {

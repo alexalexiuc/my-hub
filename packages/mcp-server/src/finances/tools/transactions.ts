@@ -22,7 +22,7 @@ import {
   transferToAmount,
   getOriginalInput,
 } from '@my-hub/shared/services';
-import { TransactionTypes, AccountTypes } from '@my-hub/shared/constants';
+import { TransactionTypes, TransactionSources, PaymentLabels, AccountTypes } from '@my-hub/shared/constants';
 import type { TransactionInsert } from '@my-hub/shared/services';
 import type {
   FinanceAccount,
@@ -846,6 +846,17 @@ export const itemizeTransactionTool: ToolHandler<typeof ItemizeTransactionSchema
   return toolResponse({
     transactionId: updated.id,
     ...withItemsHint(updated.extras, updated.type),
+    ...(updated.labels.includes(PaymentLabels.Check) && {
+      check: {
+        labels: updated.labels,
+        categoryId: updated.categoryId,
+        instruction:
+          'This payment is labelled "check": its category or payee was guessed or is missing. Decide now from the items. ' +
+          'Call finances_update_transaction with the right categoryId (and payeeName if the payee is wrong) and with ' +
+          'labels as listed here but without "check". If the payee is only the bank\'s spelling of a known shop, use ' +
+          'finances_merge_payees instead of payeeName, so the spelling is recognised next time. If the items do not make it clear, ask the user.',
+      },
+    }),
   });
 };
 
@@ -932,6 +943,12 @@ export const QueryTransactionsSchema = z.object({
     .optional()
     .describe('When true, include balance-correction transactions. Excluded by default.'),
   addedByUserId: z.string().optional().describe('Filter by the user who added the transaction.'),
+  source: z
+    .enum(TransactionSources)
+    .optional()
+    .describe(
+      'Filter by where it was added: "hub" (web app), "mcp" (Claude), "api" (API key, e.g. bank messages), "automation" (receipts), "import" (CSV).',
+    ),
   search: z.string().optional().describe('Partial (case-insensitive substring) match against transaction notes.'),
   itemName: z
     .string()
@@ -986,6 +1003,7 @@ export const queryTransactionsTool: ToolHandler<typeof QueryTransactionsSchema> 
     amountLte: input.amountLte,
     includeCorrections: input.includeCorrections,
     addedByUserId: input.addedByUserId,
+    source: input.source,
     search: input.search,
     itemName: input.itemName,
     limit: input.limit,
@@ -1009,6 +1027,7 @@ export const queryTransactionsTool: ToolHandler<typeof QueryTransactionsSchema> 
       notes: tx.notes,
       labels: tx.labels,
       isCorrection: tx.isCorrection,
+      source: tx.source,
       account: { id: tx.accountId, name: tx.accountName, currency: tx.accountCurrency },
       ...(tx.toAccountId != null
         ? { toAccount: { id: tx.toAccountId, name: tx.toAccountName, currency: tx.toAccountCurrency } }

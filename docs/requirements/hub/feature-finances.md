@@ -96,6 +96,12 @@ mostly through the Finances MCP; the Hub is for looking, correcting and planning
   `check`. Nothing is added by itself when the same purchase may already be there (within 30 minutes),
   when the receipt is over 7 days old, or when the user removed or deleted the payment before. _Rejected:_ adding card payments at once, because the bank's
   entry usually comes within minutes and names the right card.
+- **Bank messages are added without AI.** The payee is found by name or alias and the category is its usual one. An
+  unknown spelling gets its own payee, no category and the label `check`; merging that payee into the right one teaches
+  the spelling. _Rejected:_ Claude deciding per payment, which was slower and sometimes picked the wrong shop.
+- **A receipt settles a payment labelled `check`.** Its items show what was bought, which the bank's message does not. A
+  model picks from the existing categories and payees only, once per receipt; what stays unclear keeps the label. When
+  Claude adds the items in a chat, it is asked to do the same.
 - **When two could fit, nothing is matched and the user picks.** The user can also change or remove a match, and a receipt
   they have decided about is never matched automatically again. _Rejected:_ taking the closest one, because a wrong match
   is harder to notice than a missing one.
@@ -113,17 +119,17 @@ mostly through the Finances MCP; the Hub is for looking, correcting and planning
 
 ## Rules
 
-| ID   | Rule                                                                                                             | Why                                                                         |
-| ---- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| R-01 | Every cross-account sum uses the frozen budget-currency value; per-account figures stay in the account currency. | Reports must not move when exchange rates do.                               |
-| R-02 | An account's currency can change only while it has no transactions.                                              | Existing amounts would silently change meaning.                             |
-| R-03 | Clients never send derived money fields (rates, reporting value, balances).                                      | One place computes money; the Hub and Claude cannot disagree.               |
-| R-04 | Every transaction write updates payee stats and the monthly plan.                                                | Otherwise the plan and payee totals drift from the ledger.                  |
-| R-05 | Duplicate detection warns, never blocks.                                                                         | Two identical coffees on one day are real; Claude asks instead of refusing. |
-| R-06 | Every figure the Hub explains ("How is this calculated?") lists the same rows the figure uses.                   | An explanation from a second source drifts and stops being true.            |
-| R-07 | Only income can be a refund, of a non-correction expense; an expense with refunds cannot be deleted or retyped.  | A refund must never end up linked to nothing or counted twice.              |
-| R-08 | The receipt reader gets the user id from the session only, and answers only for that user's own scans.           | The reader trusts the Hub; a client-sent id would open other users' photos. |
-| R-09 | A scanned receipt never changes the amount, date, category or payee of a payment it did not make.                | The bank's record is the truth; the receipt only explains it.               |
+| ID   | Rule                                                                                                                                                   | Why                                                                                |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| R-01 | Every cross-account sum uses the frozen budget-currency value; per-account figures stay in the account currency.                                       | Reports must not move when exchange rates do.                                      |
+| R-02 | An account's currency can change only while it has no transactions.                                                                                    | Existing amounts would silently change meaning.                                    |
+| R-03 | Clients never send derived money fields (rates, reporting value, balances).                                                                            | One place computes money; the Hub and Claude cannot disagree.                      |
+| R-04 | Every transaction write updates payee stats and the monthly plan.                                                                                      | Otherwise the plan and payee totals drift from the ledger.                         |
+| R-05 | Duplicate detection warns, never blocks.                                                                                                               | Two identical coffees on one day are real; Claude asks instead of refusing.        |
+| R-06 | Every figure the Hub explains ("How is this calculated?") lists the same rows the figure uses.                                                         | An explanation from a second source drifts and stops being true.                   |
+| R-07 | Only income can be a refund, of a non-correction expense; an expense with refunds cannot be deleted or retyped.                                        | A refund must never end up linked to nothing or counted twice.                     |
+| R-08 | The receipt reader gets the user id from the session only, and answers only for that user's own scans.                                                 | The reader trusts the Hub; a client-sent id would open other users' photos.        |
+| R-09 | A scanned receipt never changes the amount or date of a payment it did not make, and its category or payee only while the payment is labelled `check`. | The bank's record is the truth, and a choice without that label is the user's own. |
 
 ## Scenarios
 
