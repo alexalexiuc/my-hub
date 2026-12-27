@@ -54,3 +54,5 @@ export { ShareOutlineIcon } from './ShareOutlineIcon';
 export { BellOutlineIcon } from './BellOutlineIcon';
 export { CameraOutlineIcon } from './CameraOutlineIcon';
 export { ReceiptOutlineIcon } from './ReceiptOutlineIcon';
+export { ImageOutlineIcon } from './ImageOutlineIcon';
+export { BankCardOutlineIcon } from './BankCardOutlineIcon';

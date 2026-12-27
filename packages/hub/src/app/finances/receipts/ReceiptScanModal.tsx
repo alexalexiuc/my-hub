@@ -4,12 +4,18 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { apiFetch } from '@/lib/utils';
 import { Button, Modal } from '@/components';
-import { SpinnerIcon } from '@/components/icons';
+import {
+  CameraOutlineIcon,
+  CheckOutlineIcon,
+  PlusOutlineIcon,
+  ReceiptOutlineIcon,
+  SpinnerIcon,
+} from '@/components/icons';
 import { RECEIPT_MAX_PHOTOS, ReceiptScanStatuses } from '@my-hub/shared/constants';
-import { ReceiptPayment } from './ReceiptPayment';
-import { ReceiptPhotos, receiptPhotoUrls } from './ReceiptPhotos';
+import { ReceiptActionRow } from './ReceiptActionRow';
+import { ReceiptCameraBar } from './ReceiptCameraBar';
+import { ReceiptScanFrame } from './ReceiptScanFrame';
 import { ReceiptScanResult } from './ReceiptScanResult';
-import { RecentReceiptScans } from './RecentReceiptScans';
 import { RECEIPT_SCANNED_EVENT } from './receiptScanEvents';
 import { photoErrorMessage, sendReceiptPhoto } from './sendReceiptPhoto';
 import type { FinishedReceiptScan, ReceiptScan } from './receipt-scan.schema';
@@ -31,8 +37,8 @@ type State =
   | { step: 'error'; message: string };
 
 /**
- * On a phone the camera opens at once. Once the photo is sent the user can wait for the result or leave: reading goes on
- * without the window, and the receipt is in the recent list later. Several chosen photos are separate receipts; a receipt
+ * On a phone the camera opens at once. Once the photo is sent the user is done: reading goes on without the window, and
+ * the receipt is on the receipts page later. Whoever stays sees the result here. Several chosen photos are separate receipts; a receipt
  * too long for one photo gets the other parts added to it.
  */
 export function ReceiptScanModal({ onClose }: ReceiptScanModalProps) {
@@ -141,121 +147,138 @@ export function ReceiptScanModal({ onClose }: ReceiptScanModalProps) {
     window.location.assign(HISTORY_PATH);
   }
 
-  function openRecent(scan: FinishedReceiptScan) {
-    setPreview(null);
-    setState({ step: 'done', scan });
-  }
-
   function showChange(scan: FinishedReceiptScan) {
     setState({ step: 'done', scan });
     window.dispatchEvent(new Event(RECEIPT_SCANNED_EVENT)); // a list behind this window
   }
 
-  const uploading = state.step === 'uploading';
-  /** Nothing left to wait for: closing is the likely next step. */
-  const finished = state.step === 'done' || (state.step === 'pick' && !!state.sent);
+  const { step } = state;
+  const uploading = step === 'uploading';
   /** The receipt on screen, which can still get another part. */
   const current = state.step === 'reading' ? state : state.step === 'done' ? state.scan : null;
-  const photos =
-    state.step === 'done' ? receiptPhotoUrls(state.scan) : state.step !== 'pick' && preview ? [preview] : [];
+  /** The photo is taken, so closing is the likely next step; the camera is the main button before that. */
+  const taken = uploading || !!current || (state.step === 'pick' && !!state.sent);
 
   return (
-    <Modal title="Scan receipt" onClose={close} className="md:max-w-[460px]">
-      <div className="flex flex-col gap-4">
-        <input
-          ref={cameraRef}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          aria-label="Take a photo of the receipt"
-          className="hidden"
-          onChange={handleReceipts}
-        />
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          multiple
-          aria-label="Choose photos of receipts"
-          className="hidden"
-          onChange={handleReceipts}
-        />
-        <input
-          ref={partRef}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          aria-label="Take a photo of another part of this receipt"
-          className="hidden"
-          onChange={handlePart}
-        />
+    <Modal
+      title={step === 'done' ? 'Receipt' : 'Scan receipt'}
+      onClose={close}
+      scrollable={false}
+      className="min-h-0 md:max-w-[460px]"
+    >
+      <input
+        ref={cameraRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        aria-label="Take a photo of the receipt"
+        className="hidden"
+        onChange={handleReceipts}
+      />
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        multiple
+        aria-label="Choose photos of receipts"
+        className="hidden"
+        onChange={handleReceipts}
+      />
+      <input
+        ref={partRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        aria-label="Take a photo of another part of this receipt"
+        className="hidden"
+        onChange={handlePart}
+      />
 
-        <ReceiptPhotos urls={photos} fallback={preview} />
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 md:flex-none md:overflow-visible md:p-0 md:pb-5">
+        {state.step === 'done' ? (
+          <ReceiptScanResult key={state.scan.id} scan={state.scan} onChanged={showChange} fallback={preview} />
+        ) : (
+          <ReceiptScanFrame photo={step === 'pick' ? null : preview} scanning={step === 'reading'}>
+            {step === 'pick' && !taken && (
+              <>
+                <ReceiptOutlineIcon className="mx-auto size-14 text-[var(--subtle)]" />
+                <p className="mt-3 text-lg font-semibold text-[var(--text)]">Lay the receipt flat</p>
+                <p className="mt-1 text-[13px] text-balance text-[var(--muted)]">
+                  Keep the QR code in the picture if there is one: the numbers are then exact.
+                </p>
+              </>
+            )}
+            {step === 'pick' && taken && <CheckOutlineIcon className="mx-auto size-16 text-[var(--green)]" />}
+          </ReceiptScanFrame>
+        )}
 
-        {(uploading || state.step === 'reading') && (
-          <div role="status" className="flex items-center justify-center gap-2 text-[13px] text-[var(--muted)]">
+        {state.step === 'uploading' && (
+          <div role="status" className="flex items-center justify-center gap-2 text-sm text-[var(--muted)]">
             <SpinnerIcon />
-            {state.step === 'reading'
-              ? `Saved. Reading the receipt, ${state.photos > 1 ? 'up to a minute' : 'about 10–20 seconds'}…`
-              : state.of === 1
-                ? 'Sending the photo…'
-                : `Sending photo ${state.n} of ${state.of}…`}
+            {state.of === 1 ? 'Sending the photo…' : `Sending photo ${state.n} of ${state.of}…`}
           </div>
         )}
         {state.step === 'reading' && (
-          <div className="flex flex-col items-center gap-2 text-center text-[13px] text-[var(--muted)]">
-            You don’t have to wait: it is approved by default, and you can review it later.
-            <Button variant="neutral" onClick={close}>
-              Review later
-            </Button>
-          </div>
-        )}
-        {state.step === 'error' && (
-          <div role="alert" className="text-center text-[13px] text-[var(--red)]">
-            {state.message}
+          <div role="status" className="text-center">
+            <div className="flex items-center justify-center gap-1.5 text-lg font-semibold text-[var(--text)]">
+              <CheckOutlineIcon className="size-5 text-[var(--green)]" />
+              Saved
+            </div>
+            <div className="text-[13px] text-[var(--muted)]">It is read in the background. You don’t have to wait.</div>
           </div>
         )}
         {state.step === 'pick' && state.sent && (
-          <div role="status" className="text-center text-[13px] text-[var(--muted)]">
-            {state.sent} receipts saved. You don’t have to wait: they are approved by default, and you can review them
-            later.
+          <div role="status" className="text-center">
+            <div className="text-lg font-semibold text-[var(--text)]">{state.sent} receipts saved</div>
+            <div className="text-[13px] text-[var(--muted)]">
+              They are read in the background. You don’t have to wait.
+            </div>
           </div>
         )}
-        {state.step === 'done' && (
-          <>
-            <ReceiptScanResult scan={state.scan} onChanged={showChange} />
-            <ReceiptPayment key={state.scan.id} scan={state.scan} onChanged={showChange} />
-          </>
+        {state.step === 'error' && (
+          <div role="alert" className="text-center text-sm text-[var(--red)]">
+            {state.message}
+          </div>
         )}
+        {current && current.photos < RECEIPT_MAX_PHOTOS && (
+          <ReceiptActionRow
+            icon={<PlusOutlineIcon />}
+            title="Add another part"
+            hint="For a receipt too long for one photo"
+            onClick={() => partRef.current?.click()}
+          />
+        )}
+      </div>
 
-        {finished && (
-          <Button variant="accent" onClick={close} className="w-full">
-            Done
-          </Button>
-        )}
-        {!uploading && (
-          <div className="flex flex-wrap justify-center gap-2">
-            <Button variant={finished ? 'neutral' : 'accent'} onClick={() => cameraRef.current?.click()}>
-              {state.step === 'pick' ? 'Take photo' : 'Next receipt'}
+      <div className="shrink-0 border-t border-[var(--border)] bg-[var(--shell)] px-4 pt-3.5 pb-6 md:sticky md:-bottom-5 md:-mx-5 md:-mb-5 md:pb-4">
+        {taken ? (
+          <div className="flex items-center gap-3">
+            <Button
+              variant="accent"
+              disabled={uploading}
+              onClick={close}
+              className="h-[54px] flex-1 rounded-2xl text-[17px] font-bold"
+            >
+              Done
             </Button>
-            {current && current.photos < RECEIPT_MAX_PHOTOS && (
-              <Button variant="neutral" onClick={() => partRef.current?.click()}>
-                Add another part
-              </Button>
-            )}
-            {!current && (
-              <Button variant="neutral" onClick={() => fileRef.current?.click()}>
-                Choose photos
-              </Button>
-            )}
-            {state.step !== 'pick' && (
-              <Button variant="neutral" onClick={() => setState({ step: 'pick' })}>
-                Recent
-              </Button>
-            )}
+            <button
+              type="button"
+              aria-label="Next receipt"
+              title="Next receipt"
+              disabled={uploading}
+              onClick={() => cameraRef.current?.click()}
+              className="flex size-[54px] shrink-0 cursor-pointer items-center justify-center rounded-full border-2 border-[var(--accent)] text-[var(--accent)] transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <CameraOutlineIcon className="size-6" />
+            </button>
           </div>
+        ) : (
+          <ReceiptCameraBar
+            onTakePhoto={() => cameraRef.current?.click()}
+            onChoosePhotos={() => fileRef.current?.click()}
+            onSeeAll={seeAll}
+          />
         )}
-        {state.step === 'pick' && <RecentReceiptScans onOpen={openRecent} onSeeAll={seeAll} />}
       </div>
     </Modal>
   );

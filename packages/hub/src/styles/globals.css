@@ -72,6 +72,15 @@
   }
 }
 
+@keyframes scanLine {
+  from {
+    top: 6%;
+  }
+  to {
+    top: 92%;
+  }
+}
+
 @keyframes checkDraw {
   from {
     stroke-dashoffset: 1;

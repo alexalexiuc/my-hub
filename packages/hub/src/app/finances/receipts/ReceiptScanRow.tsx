@@ -7,13 +7,11 @@ import type { FinishedReceiptScan, RecentReceiptScan } from './receipt-scan.sche
 type ReceiptScanRowProps = {
   scan: RecentReceiptScan;
   onOpen: (scan: FinishedReceiptScan) => void;
-  /** Shows a small picture of the receipt. */
-  picture?: boolean;
   /** Without it a receipt that could not be read does not open. */
   onOpenFailed?: (scan: RecentReceiptScan) => void;
 };
 
-export function ReceiptScanRow({ scan, onOpen, picture = false, onOpenFailed }: ReceiptScanRowProps) {
+export function ReceiptScanRow({ scan, onOpen, onOpenFailed }: ReceiptScanRowProps) {
   const done = scan.status === ReceiptScanStatuses.Done ? scan : null;
   let open: (() => void) | undefined;
   if (done) open = () => onOpen(done);
@@ -25,15 +23,13 @@ export function ReceiptScanRow({ scan, onOpen, picture = false, onOpenFailed }: 
       onClick={open}
       className="flex w-full items-center gap-3 py-2 text-left text-[13px] text-[var(--text)] enabled:cursor-pointer"
     >
-      {picture && (
-        // eslint-disable-next-line @next/next/no-img-element -- a private per-user photo
-        <img
-          src={`/api/finances/receipts/${scan.id}/thumb${photoVersion(scan)}`}
-          alt=""
-          loading="lazy"
-          className="h-12 w-9 shrink-0 rounded-[6px] bg-[var(--border)] object-cover"
-        />
-      )}
+      {/* eslint-disable-next-line @next/next/no-img-element -- a private per-user photo */}
+      <img
+        src={`/api/finances/receipts/${scan.id}/thumb${photoVersion(scan)}`}
+        alt=""
+        loading="lazy"
+        className="h-12 w-9 shrink-0 rounded-[6px] bg-[var(--border)] object-cover"
+      />
       <span className="min-w-0 flex-1">
         <span className="block truncate">
           {done ? (done.receipt.shop ?? done.receipt.company ?? 'Unknown shop') : 'Receipt'}
