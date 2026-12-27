@@ -12,12 +12,12 @@
   "dependencies": {
     "@my-hub/shared": "workspace:*",
     "dotenv-mono": "^1.5.1",
-    "drizzle-orm": "^0.45.3"
+    "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
     "@playwright/test": "1.65.0",
-    "@types/node": "^26.6.6",
-    "tsx": "^4.23.15",
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
     "typescript": "~6.0.3"
   }
 }
