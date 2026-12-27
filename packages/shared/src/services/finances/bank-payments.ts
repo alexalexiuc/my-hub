@@ -45,6 +45,11 @@ export type BankPaymentInput = BankMessage &
         cashback?: string | undefined;
       }
     | { kind: 'transfer_to_card'; fromAccount: string; toCard: string }
+    | {
+        /** Collected cashback paid into the account: income. */
+        kind: 'cashback_payout';
+        account: string;
+      }
   );
 
 export interface BankPaymentResult {
@@ -52,6 +57,14 @@ export interface BankPaymentResult {
   status: 'added' | 'exists' | 'failed';
   reason?: string;
 }
+
+const CASHBACK_PAYEE = 'Cashback';
+
+const PaymentTypes = {
+  card_purchase: TransactionTypes.Expense,
+  transfer_to_card: TransactionTypes.Transfer,
+  cashback_payout: TransactionTypes.Income,
+} as const;
 
 const inTurn = createQueue();
 
@@ -67,7 +80,7 @@ function oneAccount(accounts: FinanceAccount[], number: string, bank?: string): 
  * another known shop is another payment; when the shop is not known yet, the same amount is taken for the same one.
  */
 async function isKnown(budgetId: number, p: BankPaymentInput, accountId: number, payeeId: number | null) {
-  const type = p.kind === 'card_purchase' ? TransactionTypes.Expense : TransactionTypes.Transfer;
+  const type = PaymentTypes[p.kind];
   const rows = await db
     .select({
       type: financeTransactions.type,
@@ -125,20 +138,24 @@ async function addOne(userId: string, budgetId: number, accounts: FinanceAccount
     return true;
   }
 
-  const account = oneAccount(accounts, p.card, p.bank);
-  const known = await findPayeeByNameOrAlias(userId, budgetId, p.merchant);
+  const isPurchase = p.kind === 'card_purchase';
+  const number = isPurchase ? p.card : p.account;
+  const payeeName = isPurchase ? p.merchant : CASHBACK_PAYEE;
+  const type = PaymentTypes[p.kind];
+  const account = oneAccount(accounts, number, p.bank);
+  const known = await findPayeeByNameOrAlias(userId, budgetId, payeeName);
   if (await isKnown(budgetId, p, account.id, known?.id ?? null)) return false;
-  const payee = known ?? (await upsertPayee(userId, budgetId, p.merchant));
-  const { categoryId, sure } = await getUsualCategory(budgetId, payee.id);
+  const payee = known ?? (await upsertPayee(userId, budgetId, payeeName));
+  const { categoryId, sure } = await getUsualCategory(budgetId, payee.id, type);
   await addTransaction(userId, budgetId, {
     ...common,
-    type: TransactionTypes.Expense,
+    type,
     accountId: account.id,
     payeeId: payee.id,
     categoryId,
     notes: payee.name,
     labels: sure ? [PaymentLabels.Auto] : [PaymentLabels.Auto, PaymentLabels.Check],
-    extras: extras(p.card, { merchant: p.merchant, ...omitNullish({ cashback: p.cashback }) }),
+    extras: extras(number, isPurchase ? { merchant: p.merchant, ...omitNullish({ cashback: p.cashback }) } : {}),
   });
   return true;
 }
