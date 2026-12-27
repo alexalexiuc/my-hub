@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ageOn,
+  birthDateError,
+  profileAge,
   dayMacroTargets,
   gymDayExtraCarbsG,
   calculateBMR,
@@ -20,6 +23,46 @@ import {
   signedWeeklyRateKg,
 } from './calories';
 import { MealTypesValues } from '../constants';
+
+describe('ageOn', () => {
+  it('goes up on the birthday, not at New Year', () => {
+    expect(ageOn('1990-06-15', '2026-01-01')).toBe(35);
+    expect(ageOn('1990-06-15', '2026-06-14')).toBe(35);
+    expect(ageOn('1990-06-15', '2026-06-15')).toBe(36);
+  });
+
+  it('counts a 29 February birthday from 1 March in other years', () => {
+    expect(ageOn('2000-02-29', '2026-02-28')).toBe(25);
+    expect(ageOn('2000-02-29', '2026-03-01')).toBe(26);
+    expect(ageOn('2000-02-29', '2028-02-29')).toBe(28);
+  });
+});
+
+describe('birthDateError', () => {
+  it('takes ages 13 to 120 and refuses the rest, future dates included', () => {
+    expect(birthDateError('2013-06-15', '2026-06-15')).toBeNull();
+    expect(birthDateError('1906-06-15', '2026-06-15')).toBeNull();
+    for (const bad of ['2013-06-16', '1905-06-15', '2030-01-01', '0199-01-01']) {
+      expect(birthDateError(bad, '2026-06-15'), bad).toBe('Birth date must give an age between 13 and 120');
+    }
+  });
+});
+
+describe('profileAge', () => {
+  it('prefers the birth date, then the fixed age', () => {
+    expect(profileAge({ birthDate: '1990-06-15', age: 20 }, '2026-06-15')).toBe(36);
+    expect(profileAge({ birthDate: null, age: 34 }, '2026-06-15')).toBe(34);
+    expect(profileAge(undefined, '2026-06-15')).toBeNull();
+  });
+
+  it("gives each day the target of that day's age", () => {
+    const profile = { birthDate: '1990-06-15', sex: 'male', heightCm: 178, activityLevel: 'sedentary' } as const;
+    const target = (date: string) => dayCalorieTargets(profile, 78, date).target!;
+    // One year is 5 kcal of BMR, × 1.2.
+    expect(target('2026-06-14') - target('2026-06-15')).toBe(6);
+    expect(target('2026-06-15')).toBe(profileToTargets({ ...profile, age: 36 }, 78).maxCalories);
+  });
+});
 
 describe('calculateBMR', () => {
   // Mifflin-St Jeor: 10w + 6.25h − 5a, +5 male / −161 female.

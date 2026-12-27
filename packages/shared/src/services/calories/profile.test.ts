@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { CalorieProfileError, deleteCalorieProfile, upsertCalorieProfile } from './profile';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CalorieProfileError, deleteCalorieProfile, getCalorieProfile, upsertCalorieProfile } from './profile';
 
 vi.mock('../../db/client.js', () => ({
   db: {
@@ -24,6 +24,8 @@ import { freezeDayTargets } from './day-targets';
 // `vi.mocked` only re-types the top level, and `db.query.calorieProfiles.findFirst` keeps its real
 // Drizzle signature — which has no `mockResolvedValueOnce`. Alias the mock once, typed as one.
 const findFirst = db.query.calorieProfiles.findFirst as unknown as ReturnType<typeof vi.fn>;
+
+const findUser = db.query.users.findFirst as unknown as ReturnType<typeof vi.fn>;
 
 const PROFILE = { id: 1, userId: 'user-1', age: 34, sex: 'male', heightCm: 178 };
 
@@ -62,6 +64,78 @@ function mockDelete(rows: unknown[]) {
     returning: vi.fn().mockResolvedValue(rows),
   } as any);
 }
+
+describe('birth date', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers({ now: new Date('2026-06-15T12:00:00Z') });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const BORN = { ...PROFILE, age: null, birthDate: '1990-06-15' };
+
+  it('reads the age from the birth date', async () => {
+    findFirst.mockResolvedValueOnce(BORN);
+    expect((await getCalorieProfile('user-1'))?.age).toBe(36);
+    findFirst.mockResolvedValueOnce({ ...PROFILE, birthDate: null });
+    expect((await getCalorieProfile('user-1'))?.age).toBe(34);
+  });
+
+  it("goes up at the user's own midnight, on reads and on saves", async () => {
+    vi.setSystemTime(new Date('2026-06-14T21:30:00Z'));
+    for (const [timezone, age] of [
+      ['Europe/Chisinau', 36], // 00:30 on the birthday
+      ['Europe/London', 35], // 22:30 the day before
+    ] as const) {
+      findUser.mockResolvedValueOnce({ timezone });
+      findFirst.mockResolvedValueOnce(BORN);
+      expect((await getCalorieProfile('user-1'))?.age, timezone).toBe(age);
+
+      findUser.mockResolvedValueOnce({ timezone });
+      findFirst.mockResolvedValueOnce(BORN);
+      mockUpdate([BORN]);
+      expect((await upsertCalorieProfile('user-1', { notes: 'x' })).age, timezone).toBe(age);
+    }
+  });
+
+  it('drops the fixed age when a birth date is saved', async () => {
+    findFirst.mockResolvedValueOnce(PROFILE);
+    const set = mockUpdate([BORN]);
+    const result = await upsertCalorieProfile('user-1', { birthDate: '1990-06-15' });
+    expect(set).toHaveBeenCalledWith(expect.objectContaining({ birthDate: '1990-06-15', age: null }));
+    expect(result.age).toBe(36);
+  });
+
+  // Claude reads the age and sends it back with a new goal: refusing that lost the goal.
+  it('takes the age the birth date gives, without storing it', async () => {
+    findFirst.mockResolvedValueOnce(BORN);
+    const set = mockUpdate([BORN]);
+    await upsertCalorieProfile('user-1', { age: 36, heightCm: 180 });
+    expect(set).toHaveBeenCalledWith(expect.objectContaining({ heightCm: 180, age: null }));
+  });
+
+  it('refuses a different age next to a birth date, and an impossible birth date, before writing', async () => {
+    findFirst.mockResolvedValueOnce(BORN);
+    await expect(upsertCalorieProfile('user-1', { age: 40 })).rejects.toThrow(CalorieProfileError);
+    findFirst.mockResolvedValueOnce(PROFILE);
+    await expect(upsertCalorieProfile('user-1', { birthDate: '2020-01-01' })).rejects.toThrow(/between 13 and 120/);
+    expect(db.update).not.toHaveBeenCalled();
+    expect(freezeDayTargets).not.toHaveBeenCalled();
+  });
+
+  it('goes back to a fixed age when the birth date is cleared, and leaves the age alone otherwise', async () => {
+    findFirst.mockResolvedValueOnce(BORN);
+    const set = mockUpdate([PROFILE]);
+    await upsertCalorieProfile('user-1', { birthDate: null, age: 34 });
+    expect(set).toHaveBeenCalledWith(expect.objectContaining({ birthDate: null, age: 34 }));
+
+    // The Hub form sends a blank birth date as null: a profile that only has an age keeps it.
+    findFirst.mockResolvedValueOnce(PROFILE);
+    const blank = mockUpdate([PROFILE]);
+    await upsertCalorieProfile('user-1', { birthDate: null });
+    expect(blank.mock.calls[0]![0]).not.toHaveProperty('age');
+  });
+});
 
 describe('upsertCalorieProfile', () => {
   beforeEach(() => vi.clearAllMocks());

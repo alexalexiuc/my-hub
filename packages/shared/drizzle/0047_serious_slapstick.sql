@@ -1,0 +1,1 @@
+ALTER TABLE "calorie_profiles" ADD COLUMN "birth_date" date;

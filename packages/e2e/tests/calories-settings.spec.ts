@@ -12,6 +12,12 @@ function todayChipLabel(): string {
   return DAY_LABELS_SHORT[dayOfWeekMon0(dateToString(new Date()))];
 }
 
+/** A birth date that makes someone `age` years old all year. */
+const birthDateForAge = (age: number) => `${new Date().getFullYear() - age}-01-01`;
+
+/** By name: the field's info button repeats its label. */
+const birthDateInput = (page: Page) => page.locator('input[name="birthDate"]');
+
 /** The Profile card. Locators resolve lazily, so one instance keeps working across `page.reload()`. */
 function profileCard(page: Page) {
   return page.getByText('Profile').locator('xpath=ancestor::div[contains(@class,"overflow-hidden")][1]');
@@ -41,7 +47,7 @@ test.describe('Calories — Settings page', () => {
     await card.getByRole('button', { name: /^edit$/i }).click();
 
     // ── 2. Fill in fields ─────────────────────────────────────────────────────
-    await page.getByRole('spinbutton', { name: /^age$/i }).fill('28');
+    await birthDateInput(page).fill(birthDateForAge(28));
     await page.getByRole('combobox', { name: /^sex$/i }).selectOption('female');
     await page.getByRole('spinbutton', { name: /height/i }).fill('165');
     await page.getByRole('combobox', { name: /activity level/i }).selectOption('lightly_active');
@@ -78,7 +84,7 @@ test.describe('Calories — Settings page', () => {
     await page.waitForLoadState('networkidle');
     await card.getByRole('button', { name: /^edit$/i }).click();
 
-    await page.getByRole('spinbutton', { name: /^age$/i }).fill('34');
+    await birthDateInput(page).fill(birthDateForAge(34));
     await page.getByRole('combobox', { name: /^sex$/i }).selectOption('male');
     await page.getByRole('spinbutton', { name: /height/i }).fill('178');
     await page.getByRole('spinbutton', { name: /weight/i }).fill('78');
@@ -109,7 +115,7 @@ test.describe('Calories — Settings page', () => {
     const card = profileCard(page);
 
     await card.getByRole('button', { name: /^edit$/i }).click();
-    await page.getByRole('spinbutton', { name: /^age$/i }).fill('35');
+    await birthDateInput(page).fill(birthDateForAge(35));
     await page.getByRole('combobox', { name: /^sex$/i }).selectOption('male');
     await page.getByRole('spinbutton', { name: /height/i }).fill('178');
     await page.getByRole('combobox', { name: /activity level/i }).selectOption('moderately_active');
@@ -125,7 +131,7 @@ test.describe('Calories — Settings page', () => {
     await page.waitForLoadState('networkidle');
 
     await card.getByRole('button', { name: /^edit$/i }).click();
-    await expect(page.getByRole('spinbutton', { name: /^age$/i })).toHaveValue('35');
+    await expect(birthDateInput(page)).toHaveValue(birthDateForAge(35));
     await expect(page.getByRole('combobox', { name: /^sex$/i })).toHaveValue('male');
     await expect(page.getByRole('spinbutton', { name: /height/i })).toHaveValue('178');
     await expect(page.getByRole('combobox', { name: /activity level/i })).toHaveValue('moderately_active');
@@ -148,7 +154,7 @@ test.describe('Calories — Settings page', () => {
     const card = profileCard(page);
 
     await card.getByRole('button', { name: /^edit$/i }).click();
-    await page.getByRole('spinbutton', { name: /^age$/i }).fill('34');
+    await birthDateInput(page).fill(birthDateForAge(34));
     await page.getByRole('combobox', { name: /^sex$/i }).selectOption('male');
     await page.getByRole('spinbutton', { name: /height/i }).fill('178');
     await page.getByRole('combobox', { name: /activity level/i }).selectOption('moderately_active');

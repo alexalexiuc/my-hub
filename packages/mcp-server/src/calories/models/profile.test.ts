@@ -6,6 +6,7 @@ import { rowToProfile } from './profile';
 const EMPTY_ROW: CalorieProfile = {
   id: 1,
   userId: 'user-1',
+  birthDate: null,
   age: null,
   sex: null,
   heightCm: null,
@@ -53,9 +54,9 @@ const FULL_ROW: CalorieProfile = {
 
 /**
  * Columns deliberately withheld from the assistant: internal keys, a bookkeeping timestamp,
- * and the automation secret. Everything else must reach it.
+ * and the birth date (it gets the age). Everything else must reach it.
  */
-const NOT_EXPOSED: (keyof CalorieProfile)[] = ['id', 'userId', 'createdAt'];
+const NOT_EXPOSED: (keyof CalorieProfile)[] = ['id', 'userId', 'createdAt', 'birthDate'];
 
 /** Columns exposed under the name `calories_update_profile` takes them by, so reads and writes match. */
 const EXPOSED_AS: Partial<Record<keyof CalorieProfile, string>> = {
@@ -95,6 +96,12 @@ describe('rowToProfile', () => {
     expect(profile).not.toHaveProperty('gymTime');
     expect(profile).not.toHaveProperty('notes');
     expect(profile.updatedAt).toBe('2026-01-02T00:00:00.000Z');
+  });
+
+  it('gives out the age, never the birth date', () => {
+    const profile = rowToProfile({ ...EMPTY_ROW, age: 36, birthDate: '1990-06-15' });
+    expect(profile.age).toBe(36);
+    expect(profile).not.toHaveProperty('birthDate');
   });
 
   it('passes through the values that are set', () => {

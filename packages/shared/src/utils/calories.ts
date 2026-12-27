@@ -1,5 +1,8 @@
 /**
  * Calorie / TDEE calculation utilities
+ * - ageOn(birthDate, date) — age in whole years on a date
+ * - birthDateError(birthDate, today) — why a birth date can't be saved, or null
+ * - profileAge(profile, date) — a profile's age on a date: from its birth date, else the age it was given
  * - calculateBMR(age, sex, heightCm, weightKg) — Basal Metabolic Rate via Mifflin-St Jeor; returns null if inputs missing
  * - calculateCalorieTargets(params) — derives tdee, goalCalories, minCalories, maxCalories from profile + goal settings
  * - profileToTargets(profile, weightKg?) — maps a (possibly partial/null) calorie profile + latest weight to calculateCalorieTargets
@@ -41,6 +44,7 @@ import {
   MealType,
   MealTypes,
   MeasurementTypes,
+  CalorieInputLimits,
   DEFAULT_GYM_DAY_CALORIE_BONUS,
   DayTargetStatus,
   DayTargetStatuses,
@@ -90,6 +94,27 @@ export interface CalorieTargetParams {
   goalWeeklyRateKg: number | null; // kg/week
   goalMinCalories: number | null;
   goalMaxCalories: number | null;
+}
+
+/** Age in whole years on `date` of someone born on `birthDate`, both YYYY-MM-DD. Negative before the birth. */
+export function ageOn(birthDate: string, date: string): number {
+  const years = Number(date.slice(0, 4)) - Number(birthDate.slice(0, 4));
+  return date.slice(5) < birthDate.slice(5) ? years - 1 : years;
+}
+
+/** Why a birth date can't be saved (an age outside `CalorieInputLimits`, or not born yet), or null when it can. */
+export function birthDateError(birthDate: string, today: string): string | null {
+  const { ageMin, ageMax } = CalorieInputLimits;
+  const age = ageOn(birthDate, today);
+  return age < ageMin || age > ageMax ? `Birth date must give an age between ${ageMin} and ${ageMax}` : null;
+}
+
+/** A profile's age on `date`: worked out from its birth date, else the fixed age it was given. */
+export function profileAge(
+  profile: { birthDate?: string | null; age?: number | null } | null | undefined,
+  date: string,
+): number | null {
+  return profile?.birthDate ? ageOn(profile.birthDate, date) : (profile?.age ?? null);
 }
 
 /**
@@ -264,6 +289,7 @@ export function dayMacroTargets(
 
 /** A calorie profile plus the training fields a day's target depends on. Every field may be absent. */
 export type DayTargetProfileLike = CalorieProfileLike & {
+  birthDate?: string | null;
   gymDays?: number[] | null;
   gymDayCalorieBonus?: number | null;
 };
@@ -288,13 +314,15 @@ export interface DayCalorieTargets {
  * is decided, and what the bonus falls back to. Each of those was restated per screen, and the
  * copies disagreed: that is exactly how the same day came to read as over target on one tab and
  * on track on another.
+ *
+ * With a birth date, the age is the one on `date`, so a birthday never moves the days before it (R-03).
  */
 export function dayCalorieTargets(
   profile: DayTargetProfileLike | null | undefined,
   weightKg: number | null,
   date: string,
 ): DayCalorieTargets {
-  const targets = profileToTargets(profile, weightKg);
+  const targets = profileToTargets({ ...profile, age: profileAge(profile, date) }, weightKg);
   const base = targets.maxCalories ?? targets.goalCalories;
   const isGymDay = (profile?.gymDays ?? []).includes(dayOfWeekMon0(date));
   const gymDayBonus = profile?.gymDayCalorieBonus ?? DEFAULT_GYM_DAY_CALORIE_BONUS;
