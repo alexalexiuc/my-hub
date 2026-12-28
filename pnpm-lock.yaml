@@ -258,7 +258,7 @@ importers:
         version: 1.5.1
       drizzle-orm:
         specifier: ^0.45.4
-        version: 0.45.4(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(postgres@3.4.11)
+        version: 0.45.4(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(postgres@4.4.0)
     devDependencies:
       '@playwright/test':
         specifier: 1.66.1
@@ -594,7 +594,7 @@ importers:
         version: 1.4.0
       drizzle-orm:
         specifier: ^0.45.4
-        version: 0.45.4(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(postgres@3.4.11)
+        version: 0.45.4(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(postgres@4.4.0)
       jose:
         specifier: ^6.3.1
         version: 6.3.1
@@ -602,8 +602,8 @@ importers:
         specifier: ^12.2.9
         version: 12.2.9
       postgres:
-        specifier: ^3.4.11
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       promise-cachex:
         specifier: ^2.0.0
         version: 2.0.0
@@ -4531,9 +4531,9 @@ packages:
     resolution: {integrity: sha512-9ZhXKM/rw350N1ovuWHbGxnGh/SNJ4cnxHiM0rxE4VN41wsg8P8zWn9hv/buK00RP4WvlOyr/RBDiptyxVbkZQ==}
     engines: {node: '>=0.10.0'}
 
-  postgres@3.4.11:
-    resolution: {integrity: sha512-Nq+91BoO4YpEuINyPO+Vq61gyZSqLnhYxxlmTM4yFnJNljC8awbwLlIfUyWlLFLb05Vkx3pPfv6FSvCu/CA2CA==}
-    engines: {node: '>=12'}
+  postgres@4.4.0:
+    resolution: {integrity: sha512-OR7jbRWqjJO0XIKDPkNF7la2bG0ANYGYsrdOsU/CuaPmU+ACp8KsUrlrRlXA6BghcImnLswCI3NZABcdguKs6w==}
+    engines: {node: '>=18'}
 
   potpack@2.1.0:
     resolution: {integrity: sha512-pcaShQc1Shq0y+E7GqJqvZj8DTthWV1KeHGdi0Z6IAin2Oi3JnLCOfwnCo84qc+HAp52wT9nK9H7FAJp5a44GQ==}
@@ -7526,12 +7526,12 @@ snapshots:
       esbuild: 0.25.12
       tsx: 4.23.16
 
-  drizzle-orm@0.45.4(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(postgres@3.4.11):
+  drizzle-orm@0.45.4(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(postgres@4.4.0):
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
       '@types/pg': 8.23.1
       pg: 8.23.1
-      postgres: 3.4.11
+      postgres: 4.4.0
 
   earcut@3.3.0: {}
 
@@ -8650,7 +8650,7 @@ snapshots:
     dependencies:
       xtend: 4.0.2
 
-  postgres@3.4.11: {}
+  postgres@4.4.0: {}
 
   potpack@2.1.0: {}
 
