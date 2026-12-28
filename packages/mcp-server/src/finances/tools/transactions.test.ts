@@ -532,6 +532,15 @@ describe('updateTransactionTool', () => {
     vi.mocked(getUserActiveBudget).mockResolvedValue({ id: 1, defaultCurrency: 'USD' } as never);
   });
 
+  it('lets another budget member edit a transaction', async () => {
+    vi.mocked(getTransactionById).mockResolvedValue({ ...baseTransaction, addedByUserId: 'someone-else' } as never);
+    vi.mocked(updateTransaction).mockResolvedValue({ ...baseTransaction, notes: 'Dinner', labels: [] } as never);
+
+    await updateTransactionTool({ transactionId: 10, notes: 'Dinner' } as never, financesContext);
+
+    expect(updateTransaction).toHaveBeenCalledWith('user-1', 1, 10, expect.objectContaining({ notes: 'Dinner' }));
+  });
+
   it('throws when changing to transfer without a destination account', async () => {
     vi.mocked(getTransactionById).mockResolvedValue(baseTransaction as never);
 
@@ -911,17 +920,30 @@ describe('finances_itemize_transaction', () => {
     );
   });
 
-  it("throws when another member's transaction already has items", async () => {
+  it("lets another budget member change a transaction's existing items", async () => {
     vi.mocked(getTransactionById).mockResolvedValue({
       ...baseTransaction,
       extras: { kind: 'receipt', items: [{ name: 'Milk', totalPrice: 20 }] },
       addedByUserId: 'someone-else',
     } as never);
+    const items = [
+      { name: 'Milk', totalPrice: 20 },
+      { name: 'Eggs', totalPrice: 30 },
+    ];
+    vi.mocked(updateTransaction).mockResolvedValue({
+      ...baseTransaction,
+      labels: [],
+      extras: { kind: 'receipt', items },
+    } as never);
 
-    await expect(
-      itemizeTransactionTool({ ...baseItemizeInput, transactionId: 10, taxAmount: 5 }, financesContext),
-    ).rejects.toThrow('only the member who added it can change them');
-    expect(updateTransaction).not.toHaveBeenCalled();
+    await itemizeTransactionTool({ ...baseItemizeInput, transactionId: 10, items }, financesContext);
+
+    expect(updateTransaction).toHaveBeenCalledWith(
+      'user-1',
+      1,
+      10,
+      expect.objectContaining({ extras: expect.objectContaining({ items }) }),
+    );
   });
 
   it('throws when the transaction does not exist', async () => {

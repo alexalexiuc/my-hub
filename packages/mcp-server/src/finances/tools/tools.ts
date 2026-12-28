@@ -287,7 +287,7 @@ const financeTools = [
   defineTool({
     name: 'finances_update_transaction',
     description:
-      'Edit an existing transaction. Only transactions you added can be updated. ' +
+      'Edit an existing transaction, no matter which budget member added it. ' +
       'Account balances are recomputed atomically when amount, account, or type changes. ' +
       'amount is in the account currency unless currency is given; pass rate for a manual exchange rate and toAmount for the received ' +
       'side of a cross-currency transfer. The budget-currency reporting value is re-frozen only when money fields or the date change. ' +
@@ -304,8 +304,7 @@ const financeTools = [
     name: 'finances_itemize_transaction',
     description:
       'Add or update receipt metadata (line items, tax/tip/delivery/discount amounts, receipt number, payee address) on a ' +
-      'transaction that already exists. Any budget member can itemize a transaction that has no line items yet; once it has items, ' +
-      'only the member who added it can change them. Use this when a transaction was ' +
+      'transaction that already exists, no matter which budget member added it. Use this when a transaction was ' +
       "logged quickly without a receipt and one becomes available later, or to merge a second receipt's line items " +
       'into an existing transaction. ' +
       'items fully REPLACES the existing items array — it is not a merge, so pass the complete set of items you want ' +

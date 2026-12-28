@@ -60,6 +60,10 @@ mostly through the Finances MCP; the Hub is for looking, correcting and planning
   removed.
 - **Receipts are itemized after logging** (a separate tool), and each write reports when an expense has no
   items, so a dropped itemization is visible right away.
+- **Any budget member can edit any payment and its items through Claude,** also one somebody else added, because the
+  person with the receipt is often not the one who paid or logged it, and its items may show that the category or payee
+  is wrong. Deleting through Claude stays limited to the member who added it, because it cannot be undone.
+  _Rejected:_ only the member who added the payment changing it, which blocked scanning a bill for a shared payment.
 - **A logged shop purchase checks off the shopping list.** Finances has no server instructions, so the receipt tools
   (add transactions, itemize) tell Claude to check off the bought items on the Shopping & Deals lists when that
   connector is on (`feature-deals.md`); items it is unsure about stay open.
