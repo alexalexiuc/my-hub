@@ -911,17 +911,30 @@ describe('finances_itemize_transaction', () => {
     );
   });
 
-  it("throws when another member's transaction already has items", async () => {
+  it("lets another budget member change a transaction's existing items", async () => {
     vi.mocked(getTransactionById).mockResolvedValue({
       ...baseTransaction,
       extras: { kind: 'receipt', items: [{ name: 'Milk', totalPrice: 20 }] },
       addedByUserId: 'someone-else',
     } as never);
+    const items = [
+      { name: 'Milk', totalPrice: 20 },
+      { name: 'Eggs', totalPrice: 30 },
+    ];
+    vi.mocked(updateTransaction).mockResolvedValue({
+      ...baseTransaction,
+      labels: [],
+      extras: { kind: 'receipt', items },
+    } as never);
 
-    await expect(
-      itemizeTransactionTool({ ...baseItemizeInput, transactionId: 10, taxAmount: 5 }, financesContext),
-    ).rejects.toThrow('only the member who added it can change them');
-    expect(updateTransaction).not.toHaveBeenCalled();
+    await itemizeTransactionTool({ ...baseItemizeInput, transactionId: 10, items }, financesContext);
+
+    expect(updateTransaction).toHaveBeenCalledWith(
+      'user-1',
+      1,
+      10,
+      expect.objectContaining({ extras: expect.objectContaining({ items }) }),
+    );
   });
 
   it('throws when the transaction does not exist', async () => {
