@@ -664,10 +664,8 @@ export const updateTransactionTool: ToolHandler<typeof UpdateTransactionSchema.s
   const budget = await getUserActiveBudget(userId);
   if (!budget) throw new HandledError('No active budget.');
 
-  // Fetch existing to verify ownership
   const existing = await getTransactionById(userId, budget.id, input.transactionId);
   if (!existing) throw new HandledError('Transaction not found');
-  if (existing.addedByUserId !== userId) throw new HandledError('You can only edit your own transactions');
 
   const nextType = input.type ?? existing.type;
   const nextToAccountId = input.toAccountId !== undefined ? input.toAccountId : existing.toAccountId;

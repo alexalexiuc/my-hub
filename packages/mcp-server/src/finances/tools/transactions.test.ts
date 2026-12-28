@@ -532,6 +532,15 @@ describe('updateTransactionTool', () => {
     vi.mocked(getUserActiveBudget).mockResolvedValue({ id: 1, defaultCurrency: 'USD' } as never);
   });
 
+  it('lets another budget member edit a transaction', async () => {
+    vi.mocked(getTransactionById).mockResolvedValue({ ...baseTransaction, addedByUserId: 'someone-else' } as never);
+    vi.mocked(updateTransaction).mockResolvedValue({ ...baseTransaction, notes: 'Dinner', labels: [] } as never);
+
+    await updateTransactionTool({ transactionId: 10, notes: 'Dinner' } as never, financesContext);
+
+    expect(updateTransaction).toHaveBeenCalledWith('user-1', 1, 10, expect.objectContaining({ notes: 'Dinner' }));
+  });
+
   it('throws when changing to transfer without a destination account', async () => {
     vi.mocked(getTransactionById).mockResolvedValue(baseTransaction as never);
 

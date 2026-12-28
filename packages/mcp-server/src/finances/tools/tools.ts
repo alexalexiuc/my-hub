@@ -287,7 +287,7 @@ const financeTools = [
   defineTool({
     name: 'finances_update_transaction',
     description:
-      'Edit an existing transaction. Only transactions you added can be updated. ' +
+      'Edit an existing transaction, no matter which budget member added it. ' +
       'Account balances are recomputed atomically when amount, account, or type changes. ' +
       'amount is in the account currency unless currency is given; pass rate for a manual exchange rate and toAmount for the received ' +
       'side of a cross-currency transfer. The budget-currency reporting value is re-frozen only when money fields or the date change. ' +
