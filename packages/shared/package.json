@@ -6,38 +6,31 @@
   "exports": {
     "./schema": {
       "types": "./dist/db/schema/index.d.ts",
-      "import": "./dist/db/schema/index.js",
-      "require": "./dist/db/schema/index.cjs"
+      "import": "./dist/db/schema/index.js"
     },
     "./types": {
       "types": "./dist/types/index.d.ts",
-      "import": "./dist/types/index.js",
-      "require": "./dist/types/index.cjs"
+      "import": "./dist/types/index.js"
     },
     "./auth": {
       "types": "./dist/auth/index.d.ts",
-      "import": "./dist/auth/index.js",
-      "require": "./dist/auth/index.cjs"
+      "import": "./dist/auth/index.js"
     },
     "./db": {
       "types": "./dist/db/client.d.ts",
-      "import": "./dist/db/client.js",
-      "require": "./dist/db/client.cjs"
+      "import": "./dist/db/client.js"
     },
     "./services": {
       "types": "./dist/services/index.d.ts",
-      "import": "./dist/services/index.js",
-      "require": "./dist/services/index.cjs"
+      "import": "./dist/services/index.js"
     },
     "./utils": {
       "types": "./dist/utils/index.d.ts",
-      "import": "./dist/utils/index.js",
-      "require": "./dist/utils/index.cjs"
+      "import": "./dist/utils/index.js"
     },
     "./constants": {
       "types": "./dist/constants/index.d.ts",
-      "import": "./dist/constants/index.js",
-      "require": "./dist/constants/index.cjs"
+      "import": "./dist/constants/index.js"
     }
   },
   "scripts": {

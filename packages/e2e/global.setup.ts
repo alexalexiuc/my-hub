@@ -3,7 +3,7 @@ import { execSync } from 'child_process';
 import path from 'path';
 import { TEST_USER, BASE_URL } from './config';
 
-const AUTH_FILE = path.join(__dirname, '.auth', 'user.json');
+const AUTH_FILE = path.join(import.meta.dirname, '.auth', 'user.json');
 
 setup('write seeds, create test user and authenticate', async ({ request, page }) => {
   // Register (idempotent — 409 = already exists, that's fine)
@@ -45,7 +45,7 @@ setup('write seeds, create test user and authenticate', async ({ request, page }
   if (process.env.IS_LOCAL === 'true') {
     const seedEnv = { ...process.env, E2E_HUB_USER_EMAIL: TEST_USER.email };
     execSync('npx tsx scripts/setup-e2e-db.ts', {
-      cwd: __dirname,
+      cwd: import.meta.dirname,
       stdio: 'inherit',
       env: seedEnv,
     });

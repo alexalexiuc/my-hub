@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 import path from 'path';
 import { BASE_URL } from './config';
 
-export const AUTH_FILE = path.join(__dirname, '.auth', 'user.json');
+export const AUTH_FILE = path.join(import.meta.dirname, '.auth', 'user.json');
 
 export default defineConfig({
   testDir: './tests',

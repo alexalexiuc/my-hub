@@ -3,7 +3,7 @@ import path from 'path';
 import { test as teardown } from '@playwright/test';
 import { BASE_URL } from './config';
 
-const AUTH_FILE = path.join(__dirname, '.auth', 'user.json');
+const AUTH_FILE = path.join(import.meta.dirname, '.auth', 'user.json');
 
 teardown.use({ storageState: AUTH_FILE });
 
