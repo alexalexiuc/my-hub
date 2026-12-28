@@ -53,12 +53,14 @@ test.describe('Calories safeguards', () => {
 
     // ── 5. Weekly menu: Monday starts, and a week that has passed is read-only ───
     // A past week used to be saved with none of its meals, and reported as saved.
-    const lastMonday = shiftDateStr(weekStartStr(today), -7);
+    // Two weeks back: this user has no timezone, so last week only counts as passed once it is over
+    // everywhere, which on a Monday is not until 12:00 UTC.
+    const pastMonday = shiftDateStr(weekStartStr(today), -14);
     const menuMeal = { dayOfWeek: 0, mealType: 'lunch', description: 'Soup' };
     expect(
-      await status(page, 'post', '/api/calories/menu', { weekStart: shiftDateStr(lastMonday, 1), meals: [menuMeal] }),
+      await status(page, 'post', '/api/calories/menu', { weekStart: shiftDateStr(pastMonday, 1), meals: [menuMeal] }),
     ).toBe(400);
-    expect(await status(page, 'post', '/api/calories/menu', { weekStart: lastMonday, meals: [menuMeal] })).toBe(400);
+    expect(await status(page, 'post', '/api/calories/menu', { weekStart: pastMonday, meals: [menuMeal] })).toBe(400);
     const { menus } = await (await page.request.get('/api/calories/menu')).json();
     expect(menus).toEqual([]);
 
